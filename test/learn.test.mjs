@@ -11,7 +11,7 @@ test('fewOf: 1 sin partidos, 0 desde FEW_N (10 en fútbol y básquet, 20 en teni
   assert.equal(fewOf('soccer', undefined), 1);
 });
 
-import { applyModel, parseModel, fitSport, learnModel, currentModel } from '../lib/learn.mjs';
+import { applyModel, parseModel, fitSport, learnModel, currentModel, binsOf, inUse, versionOf, sameVersion, MODEL_V, LEARN } from '../lib/learn.mjs';
 import { MAX_P } from '../lib/pricing.mjs';
 
 const NOW = Date.parse('2026-11-03T09:20:00Z');
@@ -135,9 +135,36 @@ test('fitSport: aprende el sesgo de un lado (el Menos sale más de lo prometido 
   const s = fitSport(data, { now: NOW });
   assert.equal(s.status, 'en_uso');
   assert.ok(s.markets.ou_games.s < -0.2, `s = ${s.markets.ou_games.s}`);
-  const model = { sports: { tennis: s } };
+  const model = { sports: { tennis: { ...s, v: MODEL_V.tennis } } };
   const q = { sport: 'tennis', league: 'atp', market: 'ou_games', p: 0.53, x: {} };
   assert.ok(applyModel(model, { ...q, side: 1 }) > 0.6);
   assert.ok(applyModel(model, { ...q, side: 0 }) < 0.45);
   assert.ok(parseModel(learnModel({ tennis: data }, { now: NOW })), 'lo guardado con s se vuelve a leer');
+});
+
+test('versión del modelo base: un ajuste de otra versión no se aplica y learnModel sella la vigente', () => {
+  assert.ok(MODEL_V.tennis >= 2);
+  assert.deepEqual([versionOf('soccer'), versionOf('tennis')], [1, MODEL_V.tennis]);
+  assert.deepEqual([sameVersion('soccer', undefined), sameVersion('tennis', undefined), sameVersion('tennis', MODEL_V.tennis)], [true, false, true]);
+  const q = { sport: 'tennis', league: 'atp', market: 'ml', side: 0, p: 0.7, x: {} };
+  const old = used('tennis', { markets: { ml: { a: -1, b: 1 } } }); // sin v: aprendido del modelo de antes
+  assert.equal(inUse(old, 'tennis'), false);
+  assert.equal(applyModel(old, q), 0.7);
+  const fresh = used('tennis', { v: MODEL_V.tennis, markets: { ml: { a: -1, b: 1 } } });
+  assert.equal(inUse(fresh, 'tennis'), true);
+  assert.ok(applyModel(fresh, q) < 0.5);
+  const m = learnModel({ soccer: rows(50), tennis: rows(50, { league: 'atp', market: 'ml' }) }, { now: NOW });
+  assert.deepEqual([m.sports.soccer.v, m.sports.tennis.v], [1, MODEL_V.tennis]);
+});
+
+test('binsOf: acierto del registro por mercado y tramo de 10 puntos de la p mostrada; parseModel lo conserva y descarta los rotos sin tumbar el ajuste', () => {
+  assert.equal(LEARN.minBin, 100);
+  const picks = [...Array.from({ length: 4 }, (_, i) => ({ market: 'ml', p: 0.62, won: i < 3 })), { market: 'ml', p: 0.71, won: false }, { market: 'ou', p: 0.55, won: true }, { market: 'ou', p: null, won: true }];
+  const bins = binsOf(picks);
+  assert.deepEqual(bins, { ml: [{ from: 60, n: 4, said: 0.62, hit: 0.75 }, { from: 70, n: 1, said: 0.71, hit: 0 }], ou: [{ from: 50, n: 1, said: 0.55, hit: 1 }] });
+  const model = learnModel({ soccer: rows(50) }, { now: NOW, bins: { soccer: bins } });
+  assert.deepEqual(parseModel(JSON.parse(JSON.stringify(model))).bins, { soccer: bins });
+  const broken = parseModel({ ...model, bins: { soccer: { ml: [{ from: 'x', n: 1, hit: 1 }] } } });
+  assert.ok(broken && !('bins' in broken));
+  assert.ok(!('bins' in learnModel({ soccer: rows(50) }, { now: NOW })));
 });

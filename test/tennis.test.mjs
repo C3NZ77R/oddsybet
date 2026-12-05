@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SURFACE, normScoreboard, normRankings, getHistory, eloFrom, ratingOf, matchProb, serveFromMatchProb, matchDist, winProb, setGames, gapOf, setLengthFrom, firstSetGames } from '../lib/tennis.mjs';
+import { SURFACE, normScoreboard, normRankings, getHistory, eloFrom, ratingOf, matchProb, serveFromMatchProb, matchDist, winProb, setGames, gapOf, setLengthFrom, firstSetGames, matchDistFrom, DAY_FORM } from '../lib/tennis.mjs';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -101,6 +101,30 @@ test('tenis: serveFromMatchProb reproduce la probabilidad pedida', () => {
     const { sa, sb } = serveFromMatchProb(p, bo);
     close(matchDist(sa, sb, bo).pA, p, 1e-4);
   }
+});
+
+test('tenis: la forma del día reproduce la p del partido, suma 1 y junta los sets (más 2-0 y menos games que la cadena sola)', () => {
+  assert.ok(DAY_FORM > 0.02 && DAY_FORM < 0.08);
+  const mean = (d) => d.games.reduce((s, p, k) => s + p * k, 0);
+  for (const [p, bo] of [[0.5, 3], [0.62, 3], [0.3, 3], [0.8, 5], [0.985, 3]]) {
+    const d = matchDistFrom(p, bo), { sa, sb } = serveFromMatchProb(p, bo), plain = matchDist(sa, sb, bo, { slam: bo === 5 });
+    close(d.pA, p, 1e-4);
+    close(sum(d.games), 1, 1e-9);
+    close(sum(Object.values(d.sets)), 1, 1e-9);
+    close(sum(Object.values(d.margin)), 1, 1e-9);
+    assert.ok(d.games.every((x) => x >= 0 && Number.isFinite(x)));
+    const straight = (x) => (bo === 3 ? x.sets['2-0'] + x.sets['0-2'] : x.sets['3-0'] + x.sets['0-3']);
+    assert.ok(straight(d) > straight(plain), `p ${p}: ${straight(d)} vs ${straight(plain)}`);
+    assert.ok(mean(d) < mean(plain), `p ${p}: ${mean(d)} vs ${mean(plain)}`);
+    // Sin forma del día (sigma 0) es la cadena de siempre.
+    const flat = matchDistFrom(p, bo, { sigma: 0 });
+    close(flat.sets[bo === 3 ? '2-0' : '3-0'], plain.sets[bo === 3 ? '2-0' : '3-0'], 1e-4);
+    close(mean(flat), mean(plain), 1e-3);
+  }
+  // Parejo a 3 sets: en la cadena sola el 2-0 o 0-2 sale la mitad de las veces; en la ATP y el Challenger sale 63–64 %.
+  const even = matchDistFrom(0.5, 3);
+  close(even.firstSet, 0.5, 1e-4);
+  assert.ok(even.sets['2-0'] + even.sets['0-2'] > 0.58 && even.sets['2-0'] + even.sets['0-2'] < 0.68);
 });
 
 test('tenis: winProb es la pA de matchDist y serveFromMatchProb acepta otro centro', () => {
