@@ -33,3 +33,6 @@
 .sg-cumplida, .sg-ganada { color: var(--pos); border-color: #1f5a3c; }
 .sg-fallada, .sg-perdida { color: var(--err); border-color: #5a2626; }
 .sg-parcial { color: var(--warn); }
+
+/* Pantallas táctiles: campos de 44 px, parejos con los select */
+@media (pointer: coarse) { .sg-fields input { min-height: 44px; } }

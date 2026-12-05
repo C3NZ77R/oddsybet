@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chat, parseBody, rateOk, SYSTEM } from '../lib/chat.mjs';
-import { outgoing } from '../public/chat.js';
+import { outgoing, chatFit } from '../public/chat.js';
 
 const ok = (text) => async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
 
@@ -111,4 +111,15 @@ test('outgoing: solo los últimos 12 mensajes, de 1000 caracteres, sin los falli
   const failed = [{ role: 'user', text: 'hola' }, { role: 'model', text: 'Hola' }, { role: 'user', text: 'otra', error: true },
     { role: 'model', text: 'Mensaje muy largo', error: true }, { role: 'user', text: 'de nuevo' }];
   assert.deepEqual(outgoing(failed).map((m) => m.text), ['hola', 'Hola', 'de nuevo']);
+});
+
+test('chatFit: sin teclado manda el CSS; con teclado el panel sube y cabe en el área libre', () => {
+  assert.equal(chatFit(800, 0, 800), null); // sin teclado
+  assert.equal(chatFit(744, 0, 800), null); // barra del navegador, no teclado
+  assert.deepEqual(chatFit(500, 0, 800), { kb: 300, max: 484 }); // Android: el layout no cambia
+  assert.deepEqual(chatFit(460, 120, 844), { kb: 264, max: 444 }); // iPhone: la página se desplazó 120 px
+  assert.deepEqual(chatFit(459.6, 0, 800), { kb: 340, max: 443 }); // decimales: nunca más alto que el área
+  const f = chatFit(460, 120, 844); // el panel queda entero dentro del visual viewport (120..580)
+  const bottomEdge = 844 - (f.kb + 8);
+  assert.ok(bottomEdge <= 120 + 460 && bottomEdge - f.max >= 120);
 });

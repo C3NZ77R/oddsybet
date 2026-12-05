@@ -25,6 +25,13 @@
 @media (max-width: 767px) {
   .side a { flex: 1 1 0; min-width: min-content; padding: 6px 1px; font-size: 11px; line-height: 1.15; text-align: center; }
   .side a span { white-space: normal; overflow: visible; }
+  /* 2 px de gap + 1 px de padding a cada lado = 4 px entre etiquetas vecinas. */
+  .side { gap: 2px; padding-left: 2px; padding-right: 2px; }
+}
+/* Menos de 360 px: solo la pestaña activa muestra su nombre; las demás lo dejan para el lector de pantalla (igual que .sr-only). */
+@media (max-width: 359px) {
+  .side a { justify-content: center; }
+  .side a:not([aria-current="page"]) span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .side svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .side a:hover { color: var(--text); }
@@ -67,6 +74,12 @@
 .slip-fab svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fab-count { position: absolute; top: -2px; right: -2px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 999px; background: var(--bg); color: var(--text); border: 1px solid var(--teal); font-size: 12px; font-weight: 800; }
 .slip-fab[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--teal); }
+/* Móvil: 48px, con el chat apilado encima (chat.css); fabs.js lo esconde al bajar */
+@media (max-width: 767px) {
+  .slip-fab { width: 48px; height: 48px; transition: opacity .2s, transform .2s; }
+  .slip-fab .fab-count { top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; }
+  .fabs-hide .slip-fab { opacity: 0; transform: translateY(16px); pointer-events: none; }
+}
 
 @media (max-width: 420px) {
   .brand { font-size: 18px; }

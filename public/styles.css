@@ -89,6 +89,12 @@ th[aria-sort] .th-sort { color: var(--text); }
 .tbl-empty { text-align: center; color: var(--muted); padding: 24px; white-space: normal; }
 .tbl-more { display: flex; margin: 10px auto; }
 
+/* Pista de scroll lateral: scrollhint.js pone data-more; el borde con contenido oculto se desvanece. */
+/* Tres capas de máscara: el degradado + (caja con borde − caja sin borde) = el borde propio se queda entero. */
+[data-more] { --sh-l: #000; --sh-r: #000; mask-image: linear-gradient(to right, var(--sh-l), #000 28px, #000 calc(100% - 28px), var(--sh-r)), linear-gradient(#000, #000), linear-gradient(#000, #000); mask-clip: border-box, border-box, padding-box; mask-composite: add, exclude, add; }
+[data-more="left"], [data-more="both"] { --sh-l: transparent; }
+[data-more="right"], [data-more="both"] { --sh-r: transparent; }
+
 /* Estados */
 .empty { color: var(--muted); padding: 28px 20px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 16px; margin: 0; }
 .error-box { padding: 18px 20px; border: 1px solid rgba(255,107,107,.4); background: rgba(255,107,107,.06); border-radius: 16px; }
@@ -193,3 +199,8 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding: 20px
 /* Accesibilidad: sin animaciones si el usuario las reduce; objetivos táctiles de 44px en pantallas táctiles. */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 @media (pointer: coarse) { .icon-btn, .btn, .pp-btn, .pp-tg, .seg button { min-height: 44px; } .icon-btn { min-width: 44px; } }
+/* Lo mismo para chips, desplegables y select; cada vista añade los suyos al final de su css/*.css */
+@media (pointer: coarse) {
+  .chips > a, .chips > button { display: inline-flex; align-items: center; min-height: 44px; }
+  .dd-btn, .dd-opt, .dd-clear, select { min-height: 44px; }
+}

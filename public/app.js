@@ -6,6 +6,8 @@ import { LEAGUES, leagueById } from './leagues.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
 import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs, hasUserInput } from './shell.js';
 import { initChat } from './chat.js';
+import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
+import { initFabs } from './fabs.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['props', 'games', 'live', 'picks', 'insights', 'popular', 'seguir'];
@@ -216,11 +218,13 @@ function syncSlip() {
 function openSlip() {
   slipOpen = true;
   syncSlip();
+  if (!wide.matches) openOverlay('slip', () => closeSlip()); // cajón: atrás lo cierra
   if (!wide.matches) $('#slip .slip-close').focus();
 }
 function closeSlip(focusFab) {
   slipOpen = false;
   syncSlip();
+  closeOverlay('slip');
   if (focusFab) $('#slipFab').focus();
 }
 
@@ -280,7 +284,7 @@ store.on('settings', (s) => {
   route();
 });
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
 // Tocar un aviso con Oddsy abierto: el service worker pide llevar la página a Mis apuestas.
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const hash = e.data?.type === 'open' ? new URL(e.data.url, location.origin).hash : '';
@@ -290,4 +294,5 @@ syncOddsToggle();
 syncSlip();
 renderSlip();
 initChat();
+initFabs();
 route();

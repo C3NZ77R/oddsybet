@@ -49,3 +49,12 @@
   .ins-who a, .ins-who b { white-space: normal; } /* el nombre completo en dos líneas, no «Ausar Tho…» */
   .ins-who a { padding: 10px 0; margin: -10px 0; }
 }
+
+/* Pantallas táctiles: zonas de 44 px */
+@media (pointer: coarse) {
+  .ins-flt > summary { display: flex; align-items: center; min-height: 44px; }
+  .ins-opts label, .ins-reset, .ins-more { min-height: 44px; }
+  /* «+» de la tarjeta: sigue de 36; el ::after lo lleva a 44 */
+  .ins-add { position: relative; }
+  .ins-add::after { content: ''; position: absolute; inset: -5px; }
+}

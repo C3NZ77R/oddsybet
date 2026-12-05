@@ -226,7 +226,7 @@ async function renderList(root, ctx, lg, state) {
   };
   const setQuery = (qs) => {
     try {
-      history.replaceState(null, '', `#/${lg.id}/games?${qs}`);
+      history.replaceState(history.state, '', `#/${lg.id}/games?${qs}`); // conserva la marca de capa abierta
     } catch { /* sin history: no pasa nada */ }
   };
 

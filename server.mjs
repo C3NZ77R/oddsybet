@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LEAGUES, leagueById } from './public/leagues.js';
+import { pack, packLog } from './public/stats.js';
 import * as espn from './lib/espn.mjs';
 import { getProps } from './lib/props.mjs';
 import { getMarkets, getPicks, getAccuracy, getTennisGames, atpElo } from './lib/markets.mjs';
@@ -48,6 +49,8 @@ function leagueParam(url) {
   return lg.id;
 }
 const isTennis = (id) => leagueById(id).sport === 'tennis';
+// ?pack=1: respuesta compacta (pack / packLog de public/stats.js). Sin él sale la de siempre, para pestañas con el JS viejo.
+const packed = (url) => url.searchParams.get('pack') === '1';
 // Rutas de equipos y jugadores de ESPN: no existen para tenis.
 function teamLeague(url) {
   const id = leagueParam(url);
@@ -94,7 +97,8 @@ const ROUTES = {
     const league = teamLeague(url);
     const ids = [...new Set(param(url, 'ids', RX.ids, true).split(','))];
     const logs = await espn.mapLimit(ids, 2, (id) => espn.getGamelog(league, id).catch(() => null));
-    return { source: 'espn', data: Object.fromEntries(ids.map((id, i) => [id, logs[i]])) };
+    const sport = packed(url) && leagueById(league).sport;
+    return { source: 'espn', data: Object.fromEntries(ids.map((id, i) => [id, sport ? packLog(logs[i], sport) : logs[i]])) };
   },
   '/api/roster': async (url) => ({ source: 'espn', data: await espn.getRoster(teamLeague(url), param(url, 'team', RX.id, true)) }),
   '/api/injuries': async (url) => ({ source: 'espn', data: await espn.getInjuries(teamLeague(url)) }),
@@ -102,7 +106,9 @@ const ROUTES = {
   '/api/props': async (url) => {
     const lg = leagueParam(url);
     const game = param(url, 'game', RX.id);
-    return isTennis(lg) ? { source: 'oddsy', data: [] } : getProps(lg, game); // sin modelo de props de tenis
+    if (isTennis(lg)) return { source: 'oddsy', data: [] }; // sin modelo de props de tenis
+    const body = await getProps(lg, game);
+    return packed(url) ? { ...body, data: pack(body.data) } : body;
   },
   '/api/tennis/rankings': async () => {
     const [rows, { ratings }] = await Promise.all([getRankings(), atpElo()]);

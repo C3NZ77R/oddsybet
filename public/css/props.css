@@ -152,10 +152,19 @@
   .pp-side { position: sticky; top: 68px; max-height: calc(100vh - 84px); overflow-y: auto; }
 }
 
+/* Barra plegable: en escritorio el botón «Filtros» no existe y el contenedor de desplegables no pinta caja. */
+.pp-ftoggle { display: none; }
+.pp-dds { display: contents; }
+
 /* Móvil: los menús se abren como hoja inferior sobre la barra de navegación. */
 @media (max-width: 700px) {
   .pp-bar { padding: 8px; gap: 6px; }
-  .pp-count { flex-basis: 100%; margin-left: 0; }
+  /* Barra plegable: una fila (Filtros · Limpiar · contador); los desplegables salen debajo al abrir. */
+  .pp-ftoggle { display: inline-flex; min-height: 44px; }
+  .pp-ftoggle[aria-expanded="true"] { border-color: var(--teal); }
+  .pp-dds { display: none; }
+  .pp-bar.pp-open .pp-dds { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; order: 1; }
+  .pp-bar:not(.pp-filtered) [data-act="reset"] { display: none; }
   .pp-dd > summary, .pp-tg { padding: 6px 10px; font-size: 13px; }
   .pp-pop, .pp-wide .pp-pop, .pp-filters .pp-pop { position: fixed; z-index: 55; left: 12px; right: 12px; top: auto; bottom: calc(80px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 60vh; }
   .pp-table th, .pp-table td { padding: 7px 8px; }
@@ -174,3 +183,19 @@
 .pp-ev-big { color: var(--warn); }
 .pp-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 [data-dd="betano"] p { margin: 0; }
+
+/* Pantallas táctiles: zonas de 44 px. Va al final para ganarle a los @media de ancho de arriba. */
+@media (pointer: coarse) {
+  /* Crecen: desplegables, casillas, pestañas, Más/Menos, «Mostrar más» y campos (parejos con los select de 44) */
+  .pp-dd > summary, .pp-check, .pp-stabs [role="tab"], .pp-ptabs [role="tab"], .pp-seg button, .pp-more, .pp-field input { min-height: 44px; }
+  .pp-x { min-width: 44px; min-height: 44px; }
+  /* Enlaces de texto: relleno que el margen negativo devuelve */
+  .pp-link { padding: 12px 2px; margin: -8px 0; }
+  /* «+» de la tabla: botón de 36 en columna fija de 48 (36 + 6 + 6); el ::after lo lleva a 44 */
+  .pp-table th:nth-child(1), .pp-table td:nth-child(1) { width: 48px; padding-left: 6px; padding-right: 6px; }
+  .pp-table th:nth-child(2), .pp-table td:nth-child(2) { left: 48px; }
+  .pp-add { position: relative; width: 36px; height: 36px; }
+  .pp-add::after { content: ''; position: absolute; inset: -5px; }
+  /* Deslizador: caja de 44 que ocupa los 18 de siempre; sin fondo ni borde para que no se vea una caja alta */
+  .pp-filters input[type="range"] { height: 44px; margin: -13px 0; border-color: transparent; background: none; }
+}

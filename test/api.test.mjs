@@ -13,7 +13,7 @@ test('api: game logs del mismo tick van juntos y un jugador sin log rechaza solo
   try {
     const [a, b, a2, c] = await Promise.allSettled([api.gamelog('nba', 1), api.gamelog('nba', 2), api.gamelog('nba', '1'), api.gamelog('nba', 3)]);
     assert.equal(urls.length, 1);
-    assert.equal(urls[0], '/api/gamelogs?league=nba&ids=1%2C2%2C3');
+    assert.equal(urls[0], '/api/gamelogs?league=nba&ids=1%2C2%2C3&pack=1');
     assert.deepEqual(a.value, { source: 'espn', data: { games: [1] } });
     assert.deepEqual(b.value.data, { games: [2] });
     assert.equal(a2.value, a.value);
@@ -82,4 +82,28 @@ test('api: una petición colgada se corta a los 15 s con un error claro', async 
     t.mock.timers.tick(15_000);
     await assert.rejects(p, /tardó demasiado/);
   } finally { globalThis.fetch = real; }
+});
+
+test('api: las respuestas compactas (?pack=1) se abren con los mismos datos', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { normGamelog, buildGameLog } = await import('../lib/espn.mjs');
+  const { STATS, statOf, pack, unpack, packLog, unpackLog } = await import('../public/stats.js');
+  const wire = (x) => JSON.parse(JSON.stringify(x));
+  const rows = [{ id: 'a', line: 1.5, athleteId: null, books: [{ key: 'oddsy', price: 1.9 }] }, { id: 'b', line: 0.5, athleteId: '7', books: [] }];
+  assert.deepEqual(unpack(wire(pack(rows))), rows);
+  assert.deepEqual(unpack(rows), rows); // respuesta vieja, sin compactar
+  assert.deepEqual(unpack(wire(pack([]))), []);
+  const log = buildGameLog({ id: '1', name: 'X' }, 'basketball', [normGamelog(JSON.parse(readFileSync(new URL('./fixtures/gamelog-nba.json', import.meta.url))), 'basketball')]);
+  const back = unpackLog(wire(packLog(log, 'basketball')));
+  assert.ok(log.games.length > 0 && back.games.length === log.games.length);
+  const { games, ...head } = log, { games: games2, ...head2 } = back;
+  assert.deepEqual(head2, head);
+  games.forEach((g, i) => {
+    const { stats, ...meta } = g, { stats: stats2, ...meta2 } = games2[i];
+    assert.deepEqual(meta2, meta);
+    for (const d of STATS.basketball) assert.equal(statOf('basketball', d.key, stats2), statOf('basketball', d.key, stats)); // las derivadas se recalculan igual
+    assert.equal(stats2.min, stats.min);
+  });
+  assert.equal(unpackLog(log), log);
+  assert.equal(packLog(null, 'basketball'), null);
 });

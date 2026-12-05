@@ -64,3 +64,21 @@ export function statForMarket(sport, market) {
   const m = String(market || '').replace(/_alternate$/, '');
   return STATS[sport]?.find((d) => d.market === m || d.markets?.includes(m)) ?? null;
 }
+
+// --- respuestas compactas (?pack=1): /api/props y /api/gamelogs sumaban 2,2 MB de JSON al abrir Props ---
+// Una lista de objetos con las mismas claves viaja como { k: claves, r: filas }: el mismo contenido sin repetir las claves.
+export const pack = (list) => { const k = Object.keys(list[0] ?? {}); return { k, r: list.map((o) => k.map((x) => o[x])) }; };
+export const unpack = (t) => (Array.isArray(t) || !t ? t : t.r.map((r) => Object.fromEntries(t.k.map((x, i) => [x, r[i]]))));
+// Game log compacto. Las estadísticas derivadas (pra, dd…) no viajan: quien las lee las recalcula con statOf / def.from.
+export function packLog(log, sport) {
+  if (!log) return log;
+  const derived = new Set((STATS[sport] ?? []).filter((d) => d.from).map((d) => d.key));
+  const sk = [...new Set(log.games.flatMap((g) => Object.keys(g.stats)))].filter((x) => !derived.has(x));
+  const { games, ...rest } = log;
+  return { ...rest, sk, ...pack(games.map(({ opp, stats, ...g }) => ({ ...g, oppId: opp.id, oppAbbr: opp.abbr, s: sk.map((x) => stats[x] ?? null) }))) };
+}
+export function unpackLog(t) {
+  if (!t || t.games) return t; // null o respuesta sin compactar
+  const { sk, k, r, ...rest } = t;
+  return { ...rest, games: unpack({ k, r }).map(({ oppId, oppAbbr, s, ...g }) => ({ ...g, opp: { id: oppId, abbr: oppAbbr }, stats: Object.fromEntries(sk.flatMap((x, i) => (s[i] == null ? [] : [[x, s[i]]]))) })) };
+}

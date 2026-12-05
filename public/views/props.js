@@ -1,6 +1,7 @@
 // Props: lista filtrable de props de jugador (como Outlier) y detalle de cada prop con historial real
 // de ESPN, gráfico por partido, filtros de splits, matchup, lineup e insights.
 import * as bm from '../betmath.js';
+import { openOverlay, closeOverlay } from '../overlay.js';
 import * as S from '../stats.js';
 import { leagueById } from '../leagues.js';
 import * as ui from '../ui.js';
@@ -124,7 +125,12 @@ const check = (name, value, label, on, extra = '') => `<label class="pp-check"><
 // Cierra los menús desplegables al abrir otro, al hacer clic fuera o con Escape.
 function popovers(root) {
   const closeAll = (except) => root.querySelectorAll('details.pp-dd[open]').forEach((d) => d !== except && d.removeAttribute('open'));
-  root.addEventListener('toggle', (e) => e.target.open && e.target.matches?.('.pp-dd') && closeAll(e.target), true);
+  const sheet = window.matchMedia('(max-width: 700px)'); // ahí el menú es una hoja inferior y atrás la cierra
+  root.addEventListener('toggle', (e) => {
+    if (!e.target.matches?.('.pp-dd')) return;
+    if (e.target.open) { closeAll(e.target); if (sheet.matches) openOverlay(root, () => closeAll()); }
+    else if (!root.querySelector('details.pp-dd[open]')) closeOverlay(root);
+  }, true);
   const onDoc = (e) => !e.target.closest?.('details.pp-dd') && closeAll();
   const onKey = (e) => {
     const open = e.key === 'Escape' && root.querySelector('details.pp-dd[open]');
@@ -132,7 +138,7 @@ function popovers(root) {
   };
   document.addEventListener('click', onDoc);
   document.addEventListener('keydown', onKey);
-  return () => { document.removeEventListener('click', onDoc); document.removeEventListener('keydown', onKey); };
+  return () => { document.removeEventListener('click', onDoc); document.removeEventListener('keydown', onKey); closeOverlay(root); };
 }
 
 // Búsqueda de cualquier jugador en ESPN: abre su detalle con una línea personalizada.
@@ -195,6 +201,9 @@ function betanoHtml(store) {
 
 // ======================= LISTA =======================
 const memory = {}; // filtros por liga mientras dure la pestaña
+// Barra de filtros plegable en celular (≤ 700 px, ver props.css): arranca plegada y se recuerda en la sesión.
+const BAR_KEY = 'oddsy:pp-bar';
+const barOpen = () => { try { return sessionStorage.getItem(BAR_KEY) === '1'; } catch { return false; } };
 const defaults = () => ({ stats: [], players: [], games: [], side: 'all', minOdds: '', maxOdds: '', minHit: '', hitWin: 'l10', matchup: [], sort: 'l10', dir: 'desc' });
 const WIN_HEAD = { l5: ['Últ. 5', 'Últimos 5'], l10: ['Últ. 10', 'Últimos 10'], l20: ['Últ. 20', 'Últimos 20'], h2h: ['Vs rival', 'Contra este rival'], season: ['Temp.', 'Temporada actual'], prev: ['Temp. ant.', 'Temporada anterior'] };
 
@@ -352,6 +361,10 @@ async function renderList(el, ctx) {
   function badges() {
     const n = { stats: f.stats.length, players: f.players.length, games: f.games.length, side: f.side !== 'all' ? 1 : 0, odds: (f.minOdds !== '') + (f.maxOdds !== ''), hit: f.minHit !== '' ? 1 : 0, matchup: f.matchup.length };
     for (const b of root.querySelectorAll('[data-b]')) b.textContent = n[b.dataset.b] ? ` ${n[b.dataset.b]}` : '';
+    // Total para el botón «Filtros» de la barra plegada (celular); «Limpiar» solo sale ahí si hay alguno.
+    const total = Object.values(n).reduce((a, b) => a + b, 0);
+    root.querySelector('[data-total]').textContent = total ? ` ${total}` : '';
+    root.querySelector('.pp-bar').classList.toggle('pp-filtered', total > 0);
   }
   function presetsHtml() {
     return `<ul class="pp-presets">${presets().map((x, i) => `<li><button type="button" class="pp-link" data-act="load" data-i="${i}">${esc(x.name)}</button><button type="button" class="pp-x" data-act="del" data-i="${i}" aria-label="Borrar ${esc(x.name)}">×</button></li>`).join('') || '<li class="pp-muted">Aún no hay filtros guardados.</li>'}</ul>
@@ -368,7 +381,9 @@ async function renderList(el, ctx) {
     }).join('');
     const radio = (v, label) => `<label class="pp-check"><input type="radio" name="pp-side" data-f="side" value="${v}"${f.side === v ? ' checked' : ''}> <span>${label}</span></label>`;
     const winOpts = WINS.map((w) => `<option value="${w}"${f.hitWin === w ? ' selected' : ''}>${WIN_HEAD[w][1]}</option>`).join('');
-    return `<div class="pp-bar" role="group" aria-label="Filtros de props">
+    return `<div class="pp-bar${barOpen() ? ' pp-open' : ''}" role="group" aria-label="Filtros de props">
+      <button type="button" class="pp-tg pp-ftoggle" data-act="bar" aria-expanded="${barOpen()}" aria-controls="pp-dds">Filtros<span class="pp-n" data-total></span></button>
+      <div class="pp-dds" id="pp-dds">
       ${dd('presets', 'Filtros guardados', presetsHtml())}
       ${dd('stats', 'Estadísticas', `<div class="pp-list">${stats || '<p class="pp-muted">Sin props.</p>'}</div>`)}
       ${dd('players', 'Jugadores', searchBox(`<div class="pp-list" data-plist>${players}</div>`), 'pp-wide')}
@@ -378,6 +393,7 @@ async function renderList(el, ctx) {
       ${dd('hit', 'Acierto', `<div class="pp-row"><label class="pp-field">Mínimo % <input type="number" min="0" max="100" step="5" data-f="minHit" value="${esc(f.minHit)}" placeholder="60"></label><label class="pp-field">Periodo <select data-f="hitWin">${winOpts}</select></label></div>`)}
       ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.</p>`)}
       ${league === 'nba' ? dd('betano', 'Betano', betanoHtml(store), 'pp-wide') : ''}
+      </div>
       <button type="button" class="pp-link" data-act="reset">Limpiar</button>
       <span class="pp-count" data-count role="status"></span>
     </div>`;
@@ -403,7 +419,13 @@ async function renderList(el, ctx) {
       paintTable();
       root.querySelector(`[data-sort="${key}"]`)?.focus(); // la tabla se redibuja: el foco vuelve al mismo botón
     } else if (act === 'more') { shown += PAGE; paintTable(); }
-    else if (act === 'reset') { Object.assign(f, defaults()); paintBar(); refresh(); }
+    else if (act === 'bar') {
+      const open = !barOpen();
+      try { sessionStorage.setItem(BAR_KEY, open ? '1' : ''); } catch { /* sin almacenamiento: solo no se recuerda */ }
+      t.closest('.pp-bar').classList.toggle('pp-open', open);
+      t.setAttribute('aria-expanded', String(open));
+      if (!open) root.querySelectorAll('details.pp-dd[open]').forEach((d) => d.removeAttribute('open'));
+    } else if (act === 'reset') { Object.assign(f, defaults()); paintBar(); refresh(); }
     else if (act === 'add') {
       const r = rowMap.get(t.dataset.k);
       if (r) togglePick(ctx, r.key, `${r.p.player} · ${propText(r.p.side, r.p.line, r.def, r.p.stat)}`, oddsy(r.p), r.p.gameId);

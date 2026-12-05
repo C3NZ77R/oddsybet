@@ -159,3 +159,10 @@
   .gm-acc > summary h3 { font-size: 14px; }
 }
 
+/* Pantallas táctiles: zonas de 44 px */
+@media (pointer: coarse) {
+  .gm-tabs button, .gm-dates button { min-height: 44px; }
+  /* Acordeón: relleno que el margen negativo devuelve; z-index para que la tabla de abajo no tape la zona */
+  .gm-acc > summary { padding-top: 10px; padding-bottom: 10px; margin: -10px 0; z-index: 1; }
+}
+

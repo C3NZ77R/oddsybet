@@ -100,7 +100,7 @@ const SORTS = {
   time: (a, b) => new Date(a.start || 8.64e15) - new Date(b.start || 8.64e15) || b.pct - a.pct,
 };
 
-const PAGE = 60;
+const PAGE = 20; // 60 tarjetas eran 2.100 nodos y 16.700 px de alto en un celular; el resto sale con «Mostrar más»
 const fresh = () => ({ cat: new Set(), game: new Set(), player: new Set(), team: new Set(), stat: new Set(), oMin: null, oMax: null, minPct: 0, split: 'all', side: 'all', sort: 'pct' });
 
 export default {

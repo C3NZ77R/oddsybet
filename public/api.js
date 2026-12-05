@@ -1,5 +1,7 @@
 // Cliente del API de server.mjs. Cada función devuelve el cuerpo completo { source, data, remaining? }.
 // Caché en memoria de 60 s por URL y deduplicación de peticiones simultáneas.
+import { unpack, unpackLog } from './stats.js';
+
 const TTL = 60_000;
 const TIMEOUT = 15_000; // sin límite, una petición colgada dejaba «Cargando…» para siempre
 const MAX = 200; // un lote de /api/gamelogs pesa ~2 MB: en sessionStorage llenaba la cuota y dejaba de cachear
@@ -78,8 +80,8 @@ function flush(lg) {
   const ids = [...q.keys()];
   for (let i = 0; i < ids.length; i += BATCH) {
     const chunk = ids.slice(i, i + BATCH);
-    get('/api/gamelogs', { league: lg, ids: chunk.join(',') }).then(
-      (body) => chunk.forEach((id) => (body.data?.[id] ? q.get(id).resolve({ source: body.source, data: body.data[id] }) : q.get(id).reject(new Error('ESPN no devolvió el game log de este jugador.')))),
+    get('/api/gamelogs', { league: lg, ids: chunk.join(','), pack: 1 }).then(
+      (body) => chunk.forEach((id) => (body.data?.[id] ? q.get(id).resolve({ source: body.source, data: unpackLog(body.data[id]) }) : q.get(id).reject(new Error('ESPN no devolvió el game log de este jugador.')))),
       (err) => chunk.forEach((id) => q.get(id).reject(err)),
     );
   }
@@ -93,7 +95,7 @@ export const api = {
   games: (league, date) => get('/api/games', { league, date }),
   game: (league, id) => get('/api/game', { league, id }),
   gamelog,
-  props: (league, gameId) => get('/api/props', { league, game: gameId }),
+  props: (league, gameId) => get('/api/props', { league, game: gameId, pack: 1 }).then((b) => ({ ...b, data: unpack(b.data) })),
   injuries: (league) => get('/api/injuries', { league }),
   roster: (league, team) => get('/api/roster', { league, team }),
   search: (league, q) => get('/api/search', { league, q }),

@@ -21,3 +21,6 @@
 .pop-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .pop-hit, .pop-odds { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .pop-hit small, .pop-odds small, .pop-counts { color: var(--muted); font-size: 12px; }
+
+/* Pantallas táctiles: zonas de 44 px */
+@media (pointer: coarse) { .pop-tabs button { min-height: 44px; } }
