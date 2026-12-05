@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findPicks, filterPicks, normName, verdictOf, oddsNote } from '../lib/predict.mjs';
+import { LEAGUES } from '../public/leagues.js';
 
 const game = (id, home, away, state = 'pre') => ({ id, start: '2026-11-11T20:00:00Z', status: { state }, home: { name: home }, away: { name: away } });
 const pick = (p, extra = {}) => ({ market: '1x2', label: '1X2', name: 'Local', line: null, side: 0, raw: p, p: p + 0.0011, fair: +(1 / p).toFixed(2), minOdds: Math.ceil(Math.round(10500 / p) / 100) / 100, record: { hit: 0.8, n: 40 }, ...extra });
@@ -68,7 +69,7 @@ test('findPicks con sport consulta solo las ligas de ese deporte', async () => {
   const asked = [];
   const spy = async (league) => (asked.push(league), picksOf(league));
   await findPicks({ sport: 'tennis' }, { picksOf: spy, gamesOf });
-  assert.deepEqual(asked, ['atp', 'challenger']);
+  assert.deepEqual(asked, LEAGUES.filter((l) => l.sport === 'tennis').map((l) => l.id)); // las que haya: la lista de ligas cambia
 });
 
 test('findPicks descarta la liga que no responde a tiempo y redondea p a 2 decimales', async () => {
@@ -94,4 +95,15 @@ test('findPicks pasa la lectura de Betano, devuelve cuota y ventaja cuando exist
   assert.deepEqual(r.picks.map((p) => [p.market, p.betano, p.edge, p.value]), [['ou', 1.3, -0.09, false]]);
   const plain = (await findPicks({ league: 'colombia' }, { picksOf, gamesOf })).picks[0];
   assert.ok(!('betano' in plain) && !('edge' in plain) && !('value' in plain));
+});
+
+test('findPicks da la hora de Colombia ya escrita (when) y entiende «pasado mañana»', async () => {
+  const now = Date.parse('2026-11-11T12:00:00-05:00');
+  const r = await findPicks({ league: 'colombia' }, { picksOf, gamesOf, now });
+  assert.equal(r.picks[0].when, 'hoy 3:00 p. m.'); // 20:00 UTC: Gemini mostraba la hora UTC como local
+  let seen;
+  const spy = async (league, opts) => { seen = opts; return { data: [] }; };
+  const later = await findPicks({ league: 'epl', day: 'pasado mañana' }, { picksOf: spy, gamesOf, now });
+  assert.equal(seen.date, '20261113');
+  assert.equal(later.day, '2026-11-13');
 });
