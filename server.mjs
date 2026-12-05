@@ -8,13 +8,14 @@ import { LEAGUES, leagueById } from './public/leagues.js';
 import { pack, packLog } from './public/stats.js';
 import * as espn from './lib/espn.mjs';
 import { getProps } from './lib/props.mjs';
-import { getMarkets, getPicks, getAccuracy, getTennisGames, atpElo } from './lib/markets.mjs';
+import { getMarkets, getPicks, getAccuracy, getTennisGames, tourElo, tennisSource } from './lib/markets.mjs';
 import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel } from './lib/learn.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { chat, parseBody, rateOk } from './lib/chat.mjs';
 import { dbFromEnv } from './lib/db.mjs';
+import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -28,10 +29,11 @@ const RX = {
   date: { test: (v) => /^(19|20)\d{6}$/.test(v) && new Date(Date.UTC(v.slice(0, 4), v.slice(4, 6) - 1, v.slice(6))).toISOString().slice(0, 10).replaceAll('-', '') === v },
   id: /^\d{1,12}$/,
   num: /^-?\d{1,3}(\.\d{1,2})?$/,
-  game: /^(ls)?\d{1,12}$/, // ls: partidos del Challenger (LiveScore, lib/challenger.mjs)
+  game: /^(ls)?\d{1,12}$/, // ls: partidos del Challenger y del WTA 125 (LiveScore, lib/challenger.mjs)
   ids: /^\d{1,12}(,\d{1,12}){0,39}$/,
   season: /^(19|20)\d\d$/,
   q: /^[\p{L}\p{M}0-9 .'’-]{2,40}$/u,
+  name: /^[\p{L}\p{M}0-9 .'’&-]{2,60}$/u, // /api/photo: un nombre de persona o de club
 };
 const bad = (msg) => espn.httpError(400, msg);
 function param(url, name, rx, required = false) {
@@ -49,6 +51,11 @@ function leagueParam(url) {
   return lg.id;
 }
 const isTennis = (id) => leagueById(id).sport === 'tennis';
+function tourParam(url) {
+  const t = url.searchParams.get('tour') ?? 'atp';
+  if (t !== 'atp' && t !== 'wta') throw bad('Parámetro inválido: tour (atp o wta)');
+  return t;
+}
 // ?pack=1: respuesta compacta (pack / packLog de public/stats.js). Sin él sale la de siempre, para pestañas con el JS viejo.
 const packed = (url) => url.searchParams.get('pack') === '1';
 // Rutas de equipos y jugadores de ESPN: no existen para tenis.
@@ -83,7 +90,7 @@ const ROUTES = {
   '/api/games': async (url) => {
     const lg = leagueParam(url);
     const date = param(url, 'date', RX.date);
-    return { source: lg === 'challenger' ? 'livescore' : 'espn', data: await (isTennis(lg) ? getTennisGames(lg, date) : espn.getGames(lg, date)) };
+    return { source: isTennis(lg) ? tennisSource(lg) : 'espn', data: await (isTennis(lg) ? getTennisGames(lg, date) : espn.getGames(lg, date)) };
   },
   '/api/game': async (url) => ({ source: 'espn', data: await espn.getGame(teamLeague(url), param(url, 'id', RX.id, true)) }),
   '/api/live': async (url) => ({ source: 'espn', data: await espn.getLive(teamLeague(url)) }),
@@ -110,13 +117,15 @@ const ROUTES = {
     const body = await getProps(lg, game);
     return packed(url) ? { ...body, data: pack(body.data) } : body;
   },
-  '/api/tennis/rankings': async () => {
-    const [rows, { ratings }] = await Promise.all([getRankings(), atpElo()]);
+  // Ranking y ficha de jugador de ESPN: ?tour=atp (por defecto) o wta.
+  '/api/tennis/rankings': async (url) => {
+    const tour = tourParam(url);
+    const [rows, { ratings }] = await Promise.all([getRankings(tour), tourElo(tour)]);
     return { source: 'espn', data: rows.map((r) => ({ ...r, elo: ratings.get(r.player.id)?.all ?? null })) };
   },
   '/api/tennis/player': async (url) => {
-    const id = param(url, 'id', RX.id, true);
-    const [p, rows, { ratings }] = await Promise.all([getPlayer(id), getRankings(), atpElo()]);
+    const id = param(url, 'id', RX.id, true), tour = tourParam(url);
+    const [p, rows, { ratings }] = await Promise.all([getPlayer(id, tour), getRankings(tour), tourElo(tour)]);
     if (!p.player) throw espn.httpError(404, 'Jugador no encontrado');
     return { source: 'espn', data: { ...p, points: rows.find((r) => r.player.id === id)?.points ?? null, elo: ratings.get(id) ?? null } };
   },
@@ -177,6 +186,24 @@ async function picklogRoute(req, res, url) {
   json(res, 200, await picklog()[job]());
 }
 
+// Foto por nombre (lib/photos.mjs) para cuando los datos no traen imagen: 302 a la imagen en Wikimedia, o 404. Las dos
+// respuestas se guardan en el navegador (1 día) y en la CDN; un fallo de Wikidata (corta las ráfagas) sale 404 sin caché
+// para que se vuelva a intentar. kind=team busca el escudo de un club en vez de un jugador.
+async function photoRoute(res, url) {
+  const name = param(url, 'name', RX.name, true);
+  const sport = url.searchParams.get('sport'), kind = url.searchParams.get('kind') ?? 'player';
+  if (!Object.hasOwn(PHOTO_SPORTS, sport ?? '') || !Object.hasOwn(PHOTO_SPORTS[sport], kind)) throw bad('Parámetro inválido: sport (soccer, basketball o tennis) o kind (player o team)');
+  let found;
+  try {
+    found = await getPhoto(name, sport, kind);
+  } catch {
+    return json(res, 404, { error: 'No pudimos buscar la foto' });
+  }
+  const head = (edge) => ({ 'cache-control': `public, max-age=86400, s-maxage=${edge}`, 'x-content-type-options': 'nosniff' });
+  if (!found) return res.writeHead(404, { ...head(3 * 86400), 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ error: 'Sin foto' }));
+  res.writeHead(302, { ...head(30 * 86400), location: found }).end();
+}
+
 // Lecturas de Betano: las manda el script lector con el secreto del seguimiento (lib/betano-read.mjs).
 async function betanoRoute(req, res, url) {
   if (req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
@@ -205,6 +232,7 @@ export async function handler(req, res) {
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw espn.httpError(405, 'Método no permitido');
+      if (url.pathname === '/api/photo') return await photoRoute(res, url);
       const route = ROUTES[url.pathname];
       if (!route) throw espn.httpError(404, 'No encontrado');
       json(res, 200, await route(url), EDGE_S[url.pathname] ?? 300);

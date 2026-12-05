@@ -1,4 +1,4 @@
-// Ficha de jugador ATP (#/tennis-player/{id}): ranking, puntos y Elo (general y por superficie), % de "más de X" en
+// Ficha de jugador ATP (#/tennis-player/{id}) o WTA (…?tour=wta): ranking, puntos y Elo (general y por superficie), % de "más de X" en
 // L5/L10/L20 para games totales, games ganados y sets ganados, y tabla de los últimos partidos con filtro de superficie.
 // Datos de /api/tennis/player.
 import { h, hitBar, dropdown, sortableTable, teamLogo, sourceBadge } from '../ui.js';
@@ -40,7 +40,7 @@ export function perspective(m, id) {
 
 export function headHtml({ player: p, rank, points, elo }) {
   const kpi = (dt, dd) => h`<div><dt>${dt}</dt><dd>${dd ?? '—'}</dd></div>`;
-  return h`<header class="tn-head card">${teamLogo({ logo: p.flag, name: p.name }, { size: 48 })}
+  return h`<header class="tn-head card">${teamLogo({ logo: p.flag, name: p.name, photo: p.photo ?? null }, { size: 56 })}
     <div class="tn-name"><h1>${p.name}</h1>${p.country ? h`<p class="hint">${p.country}</p>` : ''}</div>
     <dl class="tn-kpis">${kpi('Ranking', rank ? `#${rank}` : null)}${kpi('Puntos', points?.toLocaleString('es-CO'))}${kpi('Elo', elo ? Math.round(elo.all) : null)}
       ${Object.entries(SURF).map(([k, t]) => kpi(`Elo ${t.toLowerCase()}`, elo?.ns?.[k] ? Math.round(elo[k]) : null))}</dl></header>`;
@@ -56,10 +56,10 @@ export function hitsHtml(rows, stat, line) {
   })}</ul>`;
 }
 
-const COLUMNS = [
+const columns = (q = '') => [
   { key: 'date', label: 'Fecha', render: (r) => dateTxt(r.date), sort: (r) => Date.parse(r.date) },
   { key: 'opp', label: 'Rival', sort: (r) => r.opp.name, defaultDir: 'asc',
-    render: (r) => h`<a class="tn-player" href="#/tennis-player/${encodeURIComponent(r.opp.id)}">${teamLogo({ logo: r.opp.flag, name: r.opp.name }, { size: 20 })}${r.opp.name}</a>` },
+    render: (r) => h`<a class="tn-player" href="#/tennis-player/${encodeURIComponent(r.opp.id)}${q}">${teamLogo({ logo: r.opp.flag, name: r.opp.name }, { size: 20 })}${r.opp.name}</a>` },
   { key: 'tournament', label: 'Torneo', defaultDir: 'asc', render: (r) => h`${r.tournament}${r.round ? h`<br><small class="tn-muted">${r.round}</small>` : ''}` },
   { key: 'surface', label: 'Superficie', defaultDir: 'asc', render: (r) => SURF[r.surface] ?? r.surface },
   { key: 'won', label: 'Resultado', sort: (r) => Number(r.won), render: (r) => h`<b class="${r.won ? 'tn-w' : 'tn-l'}">${r.won ? 'Ganó' : 'Perdió'}</b>` },
@@ -71,16 +71,17 @@ const COLUMNS = [
 
 export default {
   title: 'Jugador ATP',
-  async render(el, { api, params }) {
-    const { data } = await api.tennisPlayer(params.id);
+  async render(el, { api, params, query }) {
+    const wta = query?.get('tour') === 'wta', q = wta ? '?tour=wta' : '';
+    const { data } = await (wta ? api.get('/api/tennis/player', { id: params.id, tour: 'wta' }) : api.tennisPlayer(params.id));
     const rows = data.matches.map((m) => perspective(m, data.player.id)).sort((x, y) => Date.parse(y.date) - Date.parse(x.date));
     const state = { surface: '', stat: 'total_games', line: LINES.total_games[0] };
-    el.innerHTML = h`<a class="gm-back" href="#/tennis-rankings">← Ranking ATP</a>
+    el.innerHTML = h`<a class="gm-back" href="#/tennis-rankings${q}">← Ranking ${wta ? 'WTA' : 'ATP'}</a>
       ${headHtml(data)}
       <div class="toolbar" data-bar><span class="tn-muted">${sourceBadge('espn')} Elo: nivel del jugador según Oddsy, con sus partidos desde 2018</span></div>
       <section class="card tn-sec"><h2 data-title></h2><div data-hits></div></section>
       <section class="tn-sec"><h2>Últimos partidos</h2><div data-table></div></section>`;
-    const table = sortableTable({ columns: COLUMNS, sortKey: 'date', sortDir: 'desc', pageSize: 25, caption: `Últimos partidos de ${data.player.name}`, emptyText: 'Sin partidos en esta superficie.' });
+    const table = sortableTable({ columns: columns(q), sortKey: 'date', sortDir: 'desc', pageSize: 25, caption: `Últimos partidos de ${data.player.name}`, emptyText: 'Sin partidos en esta superficie.' });
     el.querySelector('[data-table]').append(table);
     const draw = () => {
       const list = rows.filter((r) => !state.surface || r.surface === state.surface);

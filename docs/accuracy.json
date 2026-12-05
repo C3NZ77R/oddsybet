@@ -2957,15 +2957,47 @@
   "challenger": {
     "season": 2026,
     "from": "2026-05-01",
-    "n": 4175,
-    "brier": 0.2339,
-    "logloss": 0.66,
+    "n": 4908,
+    "brier": 0.233,
+    "logloss": 0.658,
     "slope": 0.7,
     "baseline": {
-      "brier": 0.2441,
-      "logloss": 0.6812
+      "brier": 0.2446,
+      "logloss": 0.6823
     },
     "publish": true,
     "note": "Partidos del Challenger desde mayo de 2026. La referencia es la forma: victorias de cada jugador en las 52 semanas previas."
+  },
+  "wta": {
+    "season": 2026,
+    "slope": 0.94,
+    "n": 6291,
+    "brier": 0.2142,
+    "logloss": 0.6161,
+    "baseline": {
+      "brier": 0.2411,
+      "logloss": 0.6752
+    },
+    "publish": true,
+    "tour": {
+      "n": 4982,
+      "brier": 0.2125,
+      "logloss": 0.6121
+    },
+    "note": "Partidos de 2026 del feed de WTA de ESPN (incluye WTA 125). La referencia es la forma: victorias de cada jugadora en las 52 semanas previas."
+  },
+  "wta125": {
+    "season": 2026,
+    "from": "2026-05-01",
+    "slope": 0.58,
+    "n": 1020,
+    "brier": 0.2283,
+    "logloss": 0.6483,
+    "baseline": {
+      "brier": 0.2473,
+      "logloss": 0.6877
+    },
+    "publish": true,
+    "note": "Partidos del WTA 125 desde mayo de 2026. La referencia es la forma: victorias de cada jugadora en las 52 semanas previas."
   }
 }
