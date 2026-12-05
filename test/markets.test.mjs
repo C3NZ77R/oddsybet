@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketsFor, getMarkets } from '../lib/markets.mjs';
+import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
 import { matchDist, setGames, getHistory, getEloHistory, eloFrom, matchProb } from '../lib/tennis.mjs';
 import { calibrate } from '../lib/challenger.mjs';
@@ -438,4 +438,12 @@ test('básquet: hándicap y total se cotizan en la media línea de la casa; la d
   const ms = marketsFor('basketball', NBA, bookLines(line));
   assert.equal(pick(ms, 'spread').label, 'Hándicap local -6.5');
   assert.equal(pick(ms, 'ou').selections[0].line, 221.5);
+});
+
+test('WTA: un torneo que LiveScore trae como WTA 125 sale de la liga WTA aunque una fuente escriba el apellido primero', () => {
+  const m = (tournament, a, b) => ({ tournament, a: { name: a }, b: { name: b } });
+  const espn = [m('Open Angers', 'Aliona Falei', 'Zhang Shuai'), m('Open Angers', 'Clara Burel', 'Teodora Kostovic'), m('WTA Finals', 'Iga Swiatek', 'Coco Gauff')];
+  const ls = [m('Angers, France', 'Aliona Falei', 'Shuai Zhang'), m('Angers, France', 'Clara Burel', 'Teodora Kostovic')];
+  assert.deepEqual(dropWta125(espn, ls).map((x) => x.tournament), ['WTA Finals']);
+  assert.equal(dropWta125(espn, []).length, 3); // LiveScore caído: se dejan todos
 });
