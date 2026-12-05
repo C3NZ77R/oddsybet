@@ -79,7 +79,9 @@ async function route() {
   // Vista nueva: fundido corto entre la anterior y la que entra (View Transitions); sin soporte, o con movimiento
   // reducido, el cambio es directo. Se espera al cambio para que la vista se pinte ya dentro del documento.
   if (fresh && lastKey && document.startViewTransition && !reduced.matches) {
-    await document.startViewTransition(swap).updateCallbackDone.catch(() => {});
+    const t = document.startViewTransition(swap);
+    t.ready.catch(() => {}); // girar el teléfono a mitad del fundido lo aborta: no es un error
+    await t.updateCallbackDone.catch(() => {});
     if (my !== seq) return;
   } else swap();
   // También al abrir un detalle o cambiar de liga: el enlace pulsado desaparece y el foco caería en <body>.
