@@ -4,7 +4,7 @@
   "short_name": "Oddsy",
   "description": "Estadísticas, cuotas propias y mejores apuestas de fútbol, básquet y tenis, con avisos de tus apuestas.",
   "lang": "es-CO",
-  "start_url": "/#/nba/seguir",
+  "start_url": "/#/nba/picks",
   "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
@@ -15,7 +15,7 @@
   ],
   "shortcuts": [
     { "name": "Mejores apuestas", "url": "/#/nba/picks", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Mis apuestas", "url": "/#/nba/seguir", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Mis apuestas", "url": "/#/mis-apuestas", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "En vivo", "url": "/#/nba/live", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "share_target": {

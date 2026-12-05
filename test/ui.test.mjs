@@ -255,7 +255,7 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   const pub = (f) => new URL(`../public/${f}`, import.meta.url);
   const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8'));
   assert.equal(m.display, 'standalone');
-  assert.equal(m.start_url, '/#/nba/seguir');
+  assert.equal(m.start_url, '/#/nba/picks');
   const size = (src) => { const png = readFileSync(pub(src.replace(/^\//, ''))); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
   for (const px of [192, 512]) {
     const icon = m.icons.find((i) => i.sizes === `${px}x${px}`);
@@ -274,7 +274,7 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   assert.doesNotMatch(sw, /caches\.match\(event\.request/); // sin caché offline: el fetch solo atiende el pantallazo compartido
   assert.ok(sw.includes(`SHARE_PATH = '${m.share_target.action}'`), 'share_target apunta a la ruta que atiende sw.js');
   assert.equal(m.share_target.params.files[0].name, 'ticket');
-  for (const s of m.shortcuts) assert.match(s.url, /^\/#\/nba\/(picks|seguir|live)$/);
+  for (const s of m.shortcuts) assert.match(s.url, /^\/#\/(nba\/(picks|live)|mis-apuestas)$/);
   assert.match(html, /serviceWorker\?\.register\('\/sw\.js'\)/); // al cargar: instalable y listo para recibir pantallazos
   assert.match(sw, /clients\.claim\(\)/); // navigate() del clic necesita controlar la página abierta
 });
