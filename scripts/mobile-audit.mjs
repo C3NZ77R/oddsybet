@@ -32,7 +32,7 @@ const ROUTES = [
   { id: 'nba-picks', hash: '#/nba/picks' },
   { id: 'nba-insights', hash: '#/nba/insights' },
   { id: 'nba-popular', hash: '#/nba/popular' },
-  { id: 'nba-seguir', hash: '#/nba/seguir' },
+  { id: 'mis-apuestas', hash: '#/mis-apuestas' }, // abre el panel Mis picks en la pestaña Mis apuestas
   { id: 'colombia-props', hash: '#/colombia/props' },
   { id: 'colombia-games', hash: '#/colombia/games' },
   { id: 'colombia-game-detalle', from: 'colombia-games', sel: 'a.gm-more[href*="/games/"]' },
