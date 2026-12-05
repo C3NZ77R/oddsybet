@@ -2,7 +2,7 @@
 // cruzadas con las cuotas propias de /api/props (modelo Oddsy). Las de equipo van sin cuota (ESPN solo trae líneas de casas).
 import { leagueById } from '../leagues.js';
 import { STATS, statForMarket } from '../stats.js';
-import { insightsFor, teamInsights, decimalToAmerican } from '../betmath.js';
+import { insightsFor, teamInsights } from '../betmath.js';
 import { dataOf, propKey, ymd } from '../ui.js';
 
 // --- Utilidades compartidas con popular.js (mismo dueño, fuera del contrato público) ---
@@ -12,10 +12,10 @@ export const H = (x) => x ?? ''; // HTML de un helper de texto de ui.js
 export const statDef = (sport, p) => STATS[sport]?.find((s) => s.key === p.stat) ?? statForMarket(sport, p.market);
 export const statName = (def, p) => def?.name ?? def?.label ?? p.stat;
 export const matchup = (g, p) => (g ? `${g.away.abbr} @ ${g.home.abbr}` : [p?.team, p?.opp].filter(Boolean).join(' vs '));
-// Cuota americana escrita a mano: el teclado o un texto copiado pueden traer «−» (U+2212) o «+» al inicio.
-export const americanIn = (v) => {
-  const s = String(v ?? '').trim().replace(/^\+/, '').replace(/^\u2212/, '-');
-  return s && Number.isFinite(Number(s)) ? Number(s) : null;
+// Cuota decimal escrita a mano (1.85 o 1,85) para el rango del filtro; lo que no sea una cuota válida no filtra.
+export const oddsIn = (v) => {
+  const n = Number(String(v ?? '').trim().replace(',', '.'));
+  return n > 1 ? n : null;
 };
 
 // Cuota Oddsy (con margen) y justa (1/p) del prop; hay una sola por jugador, estadística, línea y lado.
@@ -127,8 +127,8 @@ export default {
       <form class="ins-bar" aria-label="Filtros de tendencias">
         ${multi('cat', 'Tipo')}${multi('game', 'Partidos')}${multi('player', 'Jugadores')}${multi('team', 'Equipos')}
         <details class="ins-flt" data-name="odds"><summary>Cuotas<span class="ins-n"></span></summary><div class="ins-opts ins-range">
-          <label>Desde (americana) <input name="oMin" type="text" placeholder="-300"></label>
-          <label>Hasta (americana) <input name="oMax" type="text" placeholder="+200"></label>
+          <label>Desde <input name="oMin" type="text" inputmode="decimal" placeholder="1.50"></label>
+          <label>Hasta <input name="oMax" type="text" inputmode="decimal" placeholder="2.50"></label>
         </div></details>
         ${multi('stat', 'Estadísticas')}
         ${sel('minPct', 'Acierto mínimo', [['0', 'Cualquiera'], ['50', '50 %'], ['60', '60 %'], ['70', '70 %'], ['80', '80 %'], ['90', '90 %'], ['100', '100 %']])}
@@ -174,7 +174,7 @@ export default {
       const fd = new FormData(form);
       const num = (k) => (fd.get(k) === '' || fd.get(k) == null ? null : Number(fd.get(k)));
       for (const k of Object.keys(optLists)) f[k] = new Set(fd.getAll(k));
-      Object.assign(f, { oMin: americanIn(fd.get('oMin')), oMax: americanIn(fd.get('oMax')), minPct: num('minPct') ?? 0, split: fd.get('split'), side: fd.get('side'), sort: fd.get('sort') });
+      Object.assign(f, { oMin: oddsIn(fd.get('oMin')), oMax: oddsIn(fd.get('oMax')), minPct: num('minPct') ?? 0, split: fd.get('split'), side: fd.get('side'), sort: fd.get('sort') });
     }
     const pass = (it) => {
       if (f.cat.size && !f.cat.has(it.cat)) return false;
@@ -187,8 +187,7 @@ export default {
       if (f.side !== 'all' && it.side !== f.side) return false;
       if (f.oMin != null || f.oMax != null) {
         if (!it.price) return false;
-        const a = decimalToAmerican(it.price);
-        if ((f.oMin != null && a < f.oMin) || (f.oMax != null && a > f.oMax)) return false;
+        if ((f.oMin != null && it.price < f.oMin) || (f.oMax != null && it.price > f.oMax)) return false;
       }
       return true;
     };

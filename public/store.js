@@ -1,9 +1,8 @@
 // Estado del usuario en localStorage (con respaldo en memoria si el navegador lo bloquea).
-// Claves: picks, settings, views, presets, league (última liga), heroSeen, track, betano.
+// Claves: picks, views, presets, league (última liga), heroSeen, track, betano.
 const PREFIX = 'oddsy.';
 const DEFAULTS = {
   picks: [], // [{ id, label, price (decimal), book, league, gameId, addedAt, shared? (vino de un enlace, sin verificar) }]
-  settings: { oddsFormat: 'decimal' },
   views: {}, // { [propKey]: { view, add, last } } → "Populares" con actividad local
   presets: {}, // { [vista]: [{ name, ... }] }
   league: 'nba',
@@ -22,7 +21,6 @@ function load(k) {
     if (raw != null) v = JSON.parse(raw);
   } catch { /* bloqueado o corrupto: se usan los valores por defecto */ }
   if (v === undefined) return clone(DEFAULTS[k]);
-  if (k === 'settings') return { ...DEFAULTS.settings, ...v };
   if (k === 'picks' && !Array.isArray(v)) return [];
   return v;
 }

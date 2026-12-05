@@ -59,13 +59,3 @@ export function slipText(picks, url, fmt) {
 
 // Mínimo 7 s y más para textos largos (~60 ms por carácter).
 export const toastMs = (msg) => Math.max(7000, 60 * String(msg).length);
-
-// ¿La vista tiene algo escrito o elegido por el usuario? Texto no vacío, una casilla marcada o una lista fuera de su primera opción.
-export function hasUserInput(root) {
-  for (const x of root?.querySelectorAll?.('input, textarea, select') ?? []) {
-    const type = (x.type || '').toLowerCase();
-    if (x.disabled || ['radio', 'file', 'hidden', 'button', 'submit'].includes(type)) continue;
-    if (type === 'checkbox' ? x.checked : x.tagName === 'SELECT' ? x.selectedIndex > 0 : String(x.value ?? '').trim() !== '') return true;
-  }
-  return false;
-}

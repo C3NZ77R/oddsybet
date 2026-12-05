@@ -105,7 +105,7 @@ test('pantallazo compartido: sw.js lo guarda, redirige a Mis apuestas y takeShar
   body.append('ticket', new File(['png'], 'boleto.png', { type: 'image/png' }));
   const res = await fire(new Request('https://oddsybet.vercel.app/compartir-ticket', { method: 'POST', body }));
   assert.equal(res.status, 303);
-  assert.equal(new URL(res.headers.get('location'), 'https://x').hash, '#/nba/seguir');
+  assert.equal(new URL(res.headers.get('location'), 'https://x').hash, '#/mis-apuestas');
 
   const hadWindow = 'window' in globalThis;
   globalThis.caches = caches;

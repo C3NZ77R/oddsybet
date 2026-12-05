@@ -159,8 +159,8 @@ export default {
         rows = rows.sort((a, b) => b.hit.pct - a.hit.pct || b.hit.n - a.hit.n).slice(0, TOP);
       }
       root.querySelector('.pop-note').innerHTML = mode === 'act'
-        ? 'Los props que más abriste o agregaste al boleto aquí. No vemos lo que hacen otros usuarios.'
-        : `Aún no has ${tab === 'view' ? 'abierto' : 'agregado al boleto'} props de esta liga aquí. Mientras, van los que más se cumplieron en los últimos 10 partidos.`;
+        ? 'Lo que más abriste o agregaste al boleto en este dispositivo.'
+        : `Aún no has ${tab === 'view' ? 'abierto' : 'agregado al boleto'} props de esta liga: van los que más se cumplieron en los últimos 10 partidos.`;
       root.querySelector('.pop-progress').innerHTML = loadingLogs
         ? `Calculando aciertos: faltan ${loadingLogs} jugadores…`
         : data.source ? H(ui.sourceBadge(data.source)) : '';

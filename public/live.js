@@ -120,10 +120,10 @@ const evenness = (m) => Math.abs(m.selections[0].p - 0.5);
 export const mainTotal = (markets) => (markets ?? []).filter((m) => m.key === 'ou')
   .reduce((a, m) => (a && evenness(a) <= evenness(m) ? a : m), null)?.selections[0].line ?? null;
 
-// Cuota decimal (1.91 o 1,91) o americana (-110, +150). iOS escribe el menos como U+2212.
+// Cuota decimal escrita a mano (1.91 o 1,91). Oddsy solo maneja decimal: una combinada de 150.00 es 150, no +150.
 export function parseOdds(v) {
-  const x = Number(String(v ?? '').trim().replace('−', '-').replace(',', '.'));
-  return Math.abs(x) >= 100 ? americanToDecimal(x) : x > 1 ? x : null;
+  const x = Number(String(v ?? '').trim().replace(',', '.'));
+  return x > 1 ? x : null;
 }
 
 // Parte del total que se anota, en promedio, al terminar el 1.º, 2.º y 3.er cuarto, de la temporada anterior a la del

@@ -18,7 +18,7 @@ test('isPushEndpoint: solo https de los servicios de push conocidos', () => {
 
 const keys = { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:hola@oddsy.bet' };
 const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } };
-const msg = { title: 'Jokić · Más de 24.5 puntos', body: 'Lleva 22', tag: 'b1', url: '/#/nba/seguir' };
+const msg = { title: 'Jokić · Más de 24.5 puntos', body: 'Lleva 22', tag: 'b1', url: '/#/mis-apuestas' };
 
 test('send: entrega con VAPID, TTL de 10 min y urgencia alta', async () => {
   let got;

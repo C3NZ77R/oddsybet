@@ -9,6 +9,7 @@ function fake() {
   const flush = () => { while (q.length) q.shift()(); };
   const hist = {
     get state() { return entries[i].state; },
+    get length() { return entries.length; },
     pushState(state, _t, url = entries[i].url) { entries.splice(i + 1, Infinity, { state, url }); i++; },
     replaceState(state, _t, url = entries[i].url) { entries[i] = { state, url }; },
     back() { q.push(() => go(-1)); },
@@ -20,7 +21,8 @@ function fake() {
   return {
     ov, hist, flush,
     back: () => go(-1),
-    nav(url) { const old = entries[i].url; hist.pushState(null, '', url); hash(old); flush(); },
+    // Un cambio de hash también dispara popstate en el navegador, antes del hashchange.
+    nav(url) { const old = entries[i].url; hist.pushState(null, '', url); ov.popped(); hash(old); flush(); },
     get urls() { return entries.map((e) => e.url + (e.state?.overlay ? '+' : '')); },
     get at() { return i; },
     get routed() { return routed; },

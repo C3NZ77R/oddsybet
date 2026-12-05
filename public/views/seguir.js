@@ -1,5 +1,6 @@
-// Mis apuestas (#/nba/seguir): activar avisos en el celular, registrar una apuesta hecha en otra casa (foto o texto del
-// ticket, que lee Gemini, o a mano), confirmarla y ver cómo va. Los avisos los manda el servidor aunque Oddsy esté cerrado.
+// Mis apuestas (pestaña del panel Mis picks, #/mis-apuestas): activar avisos en el celular, registrar una apuesta hecha en
+// otra casa (foto o texto del ticket, que lee Gemini, o a mano), confirmarla y ver cómo va. Los avisos los manda el servidor
+// aunque Oddsy esté cerrado. app.js la monta una sola vez y la deja viva; al volver a verse le manda «oddsy:show».
 import { h, raw, empty, fmtOdds } from '../ui.js';
 import { STATS } from '../stats.js';
 import { store } from '../store.js';
@@ -53,7 +54,7 @@ const when = (iso) => new Date(iso).toLocaleString('es-CO', { weekday: 'short', 
 
 function pushHtml(state, err) {
   const msg = err ? h`<p class="sg-msg" role="alert">${err}</p>` : '';
-  if (state === 'active') return h`<h2>Avisos activados</h2>${msg}`;
+  if (state === 'active') return h`<h2 title="Los datos vienen de ESPN, que publica las jugadas con unos minutos de atraso: los avisos pueden llegar después de lo que ves en tu casa">Avisos activados</h2>${msg}`;
   if (state === 'ios-install') {
     return h`<h2>Primero, agrega Oddsy a tu inicio</h2><p class="hint">En iPhone los avisos solo funcionan con Oddsy instalado (iOS 16.4 o más nuevo):</p>
       <ol class="sg-steps"><li>Toca <b>Compartir</b> en Safari (el cuadro con la flecha).</li><li>Elige <b>Agregar a inicio</b>.</li><li>Abre Oddsy desde el ícono nuevo y vuelve a esta sección.</li></ol>${msg}`;
@@ -79,8 +80,7 @@ export default {
     let rows = null, meta = { book: '', odds: '' }, games = [], busy = false, pushErr = '', addMsg = '';
     const rosters = new Map(); // teamId → atletas
 
-    el.innerHTML = h`<header class="view-head"><div><h1>Mis apuestas · NBA</h1></div></header>
-      <section class="card sg-push" data-push></section>
+    el.innerHTML = h`<section class="card sg-push" data-push></section>
       <section class="card sg-add" data-add hidden></section>
       <section class="sg-list" data-list aria-labelledby="sgListTitle"></section>`;
     const $ = (s) => el.querySelector(s);
@@ -115,7 +115,7 @@ export default {
             <label>Estadística <select data-f="stat">${PROP_STATS.map((d) => opt(d.key, d.name, r.stat))}</select></label>` : ''}
           <label>${r.market === 'ml' || r.market === 'spread' ? 'Equipo' : 'Lado'} <select data-f="side">${opt('', 'Elige', r.side)}${sides.map(([k, v]) => opt(k, v, r.side))}</select></label>
           ${r.market !== 'ml' && !BINARY.has(r.stat) ? h`<label>Línea <input data-f="line" inputmode="decimal" autocomplete="off" placeholder="${r.market === 'spread' ? '-5.5' : '24.5'}" value="${r.line}"></label>` : ''}
-          <label>Cuota <input data-f="odds" autocomplete="off" placeholder="1.85 o -110" value="${r.odds}"></label>
+          <label>Cuota <input data-f="odds" autocomplete="off" placeholder="1.85" value="${r.odds}"></label>
         </div>
         <button type="button" class="btn sm" data-remove aria-label="Quitar la selección ${i + 1}">Quitar</button>
       </li>`;
@@ -136,8 +136,7 @@ export default {
           <div class="sg-paste" data-pastebox hidden><label>Texto del ticket <textarea rows="5" maxlength="4000" data-text></textarea></label>
             <button type="button" class="btn" data-read-text>Leer el ticket</button></div>
           ${busy ? h`<p class="sg-msg" role="status">Leyendo el ticket…</p>` : msg}
-          <p class="sg-note"><small>La foto la lee Gemini de Google en su capa gratis, donde Google puede revisar lo que se envía. Antes de subirla, recorta o tapa tu usuario, el saldo y el número de ticket (el editor de pantallazos del celular lo hace). Oddsy no guarda la foto ni el texto.</small></p>
-          <p class="sg-note"><small>Los datos vienen de ESPN, que publica las jugadas con unos minutos de atraso: los avisos pueden llegar después de lo que ves en tu casa.</small></p>`;
+          <p class="sg-note"><small>La foto la lee Gemini de Google, que puede revisar lo que se envía: antes de subirla, tapa tu usuario, el saldo y el número de ticket. Oddsy no guarda la foto ni el texto.</small></p>`;
         return;
       }
       box.innerHTML = h`<h2>Revisa tu apuesta</h2>
@@ -280,7 +279,10 @@ export default {
     const off = store.on('track', paintAll); // un 401 borra el dispositivo: vuelve el botón de activar
     paintAll();
     readShared();
-    const refresh = setInterval(() => { if (!document.hidden && active()) paintList(); }, REFRESH_MS);
-    return () => { clearInterval(refresh); off(); };
+    // offsetParent: con el panel cerrado o en la pestaña Boleto no se pide nada.
+    const refresh = setInterval(() => { if (!document.hidden && el.offsetParent && active()) paintList(); }, REFRESH_MS);
+    const shown = () => { paintList(); readShared(); };
+    el.addEventListener('oddsy:show', shown);
+    return () => { clearInterval(refresh); off(); el.removeEventListener('oddsy:show', shown); };
   },
 };

@@ -17,7 +17,7 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(SHARE_CACHE);
       await cache.put(SHARED_TICKET, new Response(file, { headers: { 'content-type': file.type } }));
     }
-    return Response.redirect(new URL('/#/nba/seguir', self.location.origin).href, 303);
+    return Response.redirect(new URL('/#/mis-apuestas', self.location.origin).href, 303);
   })());
 });
 
@@ -31,7 +31,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(msg.title || 'Oddsy', {
     body: msg.body || '',
     tag: msg.tag, // el aviso nuevo de una apuesta reemplaza al anterior en la bandeja
-    data: { url: msg.url || '/#/nba/seguir' },
+    data: { url: msg.url || '/#/mis-apuestas' },
     icon: '/icons/icon-192.png',
     lang: 'es-CO',
   }));
@@ -40,7 +40,7 @@ self.addEventListener('push', (event) => {
 // Tocar el aviso: enfoca una ventana de Oddsy abierta y la lleva a "Mis apuestas"; si no hay, abre una.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/#/nba/seguir', self.location.origin).href;
+  const url = new URL(event.notification.data?.url || '/#/mis-apuestas', self.location.origin).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const win = wins.find((w) => new URL(w.url).origin === self.location.origin);

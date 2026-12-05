@@ -155,13 +155,12 @@ test('mainTotal: la línea del total más parejo; el fútbol trae seis y la NBA 
   assert.equal(L.mainTotal([]), null);
 });
 
-test('parseOdds: decimal con punto o coma, americana con −, - o +', () => {
-  near(L.parseOdds('-110'), 1 + 100 / 110);
-  near(L.parseOdds('−110'), 1 + 100 / 110); // U+2212 del teclado de iOS/Mac
-  assert.equal(L.parseOdds('+150'), 2.5);
+test('parseOdds: solo decimal, con punto o coma; una cuota de 100 o más no se lee como americana', () => {
   assert.equal(L.parseOdds(' 1,91 '), 1.91);
-  assert.equal(L.parseOdds('110'), 2.1);
-  for (const v of ['', null, 'abc', '1', '0.9']) assert.equal(L.parseOdds(v), null);
+  assert.equal(L.parseOdds('2.5'), 2.5);
+  assert.equal(L.parseOdds('150'), 150); // combinada de 150.00
+  assert.equal(L.parseOdds(3.4), 3.4);
+  for (const v of ['', null, 'abc', '1', '0.9', '-110', '−110']) assert.equal(L.parseOdds(v), null);
 });
 
 test('stopOf y windowLeft: tipos de pausa de ESPN y cuenta regresiva estimada', () => {
