@@ -13,7 +13,8 @@ import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel } from './lib/learn.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
-import { chat, parseBody, rateOk } from './lib/chat.mjs';
+import { parseBody, rateOk } from './lib/chat.mjs';
+import { chatFromEnv } from './lib/chat-service.mjs';
 import { dbFromEnv } from './lib/db.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 
@@ -194,13 +195,17 @@ export async function handler(req, res) {
     if (url.pathname.startsWith('/api/picklog/')) return await picklogRoute(req, res, url);
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);
     if (url.pathname === '/api/chat') {
+      if (req.method === 'GET' || req.method === 'HEAD') { // el resumen del día: lo leen el chat (por la CDN) y las sugerencias de la burbuja
+        const data = await chatFromEnv().digest();
+        return json(res, 200, { source: 'oddsy', data }, data?.text ? 600 : 0); // uno vacío (base caída) no se guarda
+      }
       if (req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
       const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
       if (!rateOk(ip)) throw espn.httpError(429, 'Demasiados mensajes seguidos. Espera un minuto.');
       let raw = '';
       req.setEncoding('utf8'); // sin esto, un carácter multibyte partido entre trozos se corrompe
       for await (const c of req) if ((raw += c).length > 20_000) throw espn.httpError(413, 'Mensaje muy largo');
-      json(res, 200, await chat(parseBody(raw), { key: process.env.GEMINI_API_KEY, learned: await currentModel(), book: await betanoBook() }));
+      json(res, 200, await chatFromEnv().reply(parseBody(raw)));
       return;
     }
     if (url.pathname.startsWith('/api/')) {
