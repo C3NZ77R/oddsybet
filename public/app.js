@@ -32,8 +32,8 @@ function parse(hash) {
   const r = (name, league = null, id) => ({ name, league, params: id != null ? { id } : {}, query });
   if (seg[0] === 'share' && seg.length === 1) return r('share');
   if (seg[0] === 'betano' && seg.length === 1) return r('betano');
-  // '#/<liga>/seguir' era la vista antes del panel: avisos y accesos viejos siguen llegando a Mis apuestas.
-  if ((seg[0] === 'mis-apuestas' && seg.length === 1) || (seg[1] === 'seguir' && seg.length === 2 && leagueById(seg[0]))) return r('mis-apuestas');
+  // '#/nba/seguir' era el arranque de las instalaciones viejas: no abre el panel, cae en parse → null y va a los pronósticos.
+  if (seg[0] === 'mis-apuestas' && seg.length === 1) return r('mis-apuestas');
   if (seg[0] === 'tennis-rankings' && seg.length === 1) return r('tennis-rankings');
   if (seg[0] === 'tennis-player' && seg.length === 2) return r('tennis-player', null, seg[1]);
   const lg = leagueById(seg[0]);
