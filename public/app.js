@@ -1,24 +1,28 @@
 // Shell de Oddsy Bet: router por hash, montaje de vistas, chips de liga y boleto "Mis picks".
 import { api } from './api.js';
 import { store, encodePicks, decodePicks } from './store.js';
-import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw } from './ui.js';
+import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw, waIcon } from './ui.js';
 import { LEAGUES, leagueById } from './leagues.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
-import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs, hasUserInput } from './shell.js';
+import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
 import { initChat } from './chat.js';
 import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initFabs } from './fabs.js';
+import { initTips } from './tips.js';
+import { initScrollHints } from './scrollhint.js';
 
 const $ = (s) => document.querySelector(s);
-const LEAGUE_VIEWS = ['props', 'games', 'live', 'picks', 'insights', 'popular', 'seguir'];
+const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
 const DETAIL_VIEWS = ['props', 'games', 'live'];
-const KEEP_INPUT = ['seguir', 'live', 'insights'];
-const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP', seguir: 'Mis apuestas' };
+const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
-// El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares). Mis apuestas: solo la NBA.
-const viewsOf = (lg) => (lg.sport === 'tennis' ? ['games', 'picks'] : lg.id === 'nba' ? LEAGUE_VIEWS : LEAGUE_VIEWS.filter((v) => v !== 'seguir'));
-const home = (lg) => `#/${lg.id}/${viewsOf(lg).includes('props') ? 'props' : 'games'}`;
+// El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares).
+const viewsOf = (lg) => (lg.sport === 'tennis' ? ['games', 'picks'] : LEAGUE_VIEWS);
+// Oddsy abre en los pronósticos de la liga.
+const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
+const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // '#/nba/props/abc?x=1' → { name, league, params, query } | null
 function parse(hash) {
@@ -28,6 +32,8 @@ function parse(hash) {
   const r = (name, league = null, id) => ({ name, league, params: id != null ? { id } : {}, query });
   if (seg[0] === 'share' && seg.length === 1) return r('share');
   if (seg[0] === 'betano' && seg.length === 1) return r('betano');
+  // '#/<liga>/seguir' era la vista antes del panel: avisos y accesos viejos siguen llegando a Mis apuestas.
+  if ((seg[0] === 'mis-apuestas' && seg.length === 1) || (seg[1] === 'seguir' && seg.length === 2 && leagueById(seg[0]))) return r('mis-apuestas');
   if (seg[0] === 'tennis-rankings' && seg.length === 1) return r('tennis-rankings');
   if (seg[0] === 'tennis-player' && seg.length === 2) return r('tennis-player', null, seg[1]);
   const lg = leagueById(seg[0]);
@@ -43,7 +49,7 @@ function navigate(hash, { replace = false } = {}) {
 }
 
 // ---------- router ----------
-let seq = 0, cleanup = null, lastKey = '', curView = '';
+let seq = 0, cleanup = null, lastKey = '';
 function runCleanup() {
   const fn = cleanup;
   cleanup = null;
@@ -55,25 +61,29 @@ async function route() {
   if (!r) return location.replace(defaultHash());
   if (r.name === 'share') return importShare(r.query);
   if (r.name === 'betano') return importBetano(r.query);
+  if (r.name === 'mis-apuestas') { openSlip('apuestas', r.query); return location.replace('#/nba/picks'); }
   const my = ++seq;
   runCleanup();
-  curView = r.name;
   if (r.league && r.league.id !== store.get('league')) store.set('league', r.league.id);
   const league = r.league ?? lastLeague();
   updateChrome(r, league);
 
   const main = $('#view');
   const el = document.createElement('div');
-  el.className = `view view-${r.name}`;
+  el.className = `view view-${r.name} view-enter`;
   el.innerHTML = ui.loading();
-  main.replaceChildren(el);
   main.setAttribute('aria-busy', 'true');
   const key = `${r.name}/${league.id}/${r.params.id ?? ''}`;
-  if (key !== lastKey) {
-    window.scrollTo(0, 0);
-    // También al abrir un detalle o cambiar de liga: el enlace pulsado desaparece y el foco caería en <body>.
-    if (lastKey) main.focus({ preventScroll: true });
-  }
+  const fresh = key !== lastKey;
+  const swap = () => { if (my !== seq) return; main.replaceChildren(el); if (fresh) window.scrollTo(0, 0); }; // my !== seq: ya entró otra vista
+  // Vista nueva: fundido corto entre la anterior y la que entra (View Transitions); sin soporte, o con movimiento
+  // reducido, el cambio es directo. Se espera al cambio para que la vista se pinte ya dentro del documento.
+  if (fresh && lastKey && document.startViewTransition && !reduced.matches) {
+    await document.startViewTransition(swap).updateCallbackDone.catch(() => {});
+    if (my !== seq) return;
+  } else swap();
+  // También al abrir un detalle o cambiar de liga: el enlace pulsado desaparece y el foco caería en <body>.
+  if (fresh && lastKey) main.focus({ preventScroll: true });
   lastKey = key;
   setTitle(NAMES[r.name], r.league);
 
@@ -95,6 +105,8 @@ async function route() {
     el.innerHTML = ui.errorBox(err);
   } finally {
     if (my === seq) main.removeAttribute('aria-busy');
+    // .view-enter anima lo que entra mientras la vista carga; se quita después para que los repintados no se animen.
+    setTimeout(() => el.classList.remove('view-enter'), 700);
   }
 }
 
@@ -110,6 +122,7 @@ function updateChrome(r, league) {
     else a.removeAttribute('aria-current');
   }
   $('.brand').href = home(league);
+  document.body.dataset.sport = league.sport; // acento de color del deporte (styles.css)
   const chips = $('#leagues');
   chips.hidden = !r.league;
   if (r.league) {
@@ -194,17 +207,16 @@ function renderSlip() {
       <ul>${list.map(pickLi)}</ul></section>`)}
     ${shared.length ? h`<section class="slip-group slip-shared" aria-labelledby="slipSharedTitle">
       <header class="slip-ghead"><h3 id="slipSharedTitle">Picks que te compartieron</h3><span class="slip-n">${shared.length}/${picks.length}</span></header>
-      <p class="slip-gnote">Los armó otra persona con el modelo de Oddsy. Cuota del enlace, sin verificar: no entra en la cuota combinada.</p>
+      <p class="slip-gnote">Cuota del enlace, sin verificar: no entra en la combinada.</p>
       <ul>${shared.map(pickLi)}</ul>
       <p class="slip-gnote"><button type="button" class="btn sm" data-drop-shared>Descartar los compartidos</button></p></section>` : ''}`;
   foot.innerHTML = h`<dl class="slip-total">
       <div><dt>Picks</dt><dd>${picks.length}</dd></div>
-      <div><dt>Cuota combinada</dt><dd>${fmtOdds(total)}</dd></div>
-      <div><dt>Probabilidad implícita en la cuota, con el margen de Oddsy</dt><dd>${fmtPct(total ? 1 / total : null, 1)}</dd></div>
+      <div><dt title="Solo una referencia: picks del mismo partido se influyen entre sí y cada casa combina a su manera">Cuota combinada</dt><dd>${fmtOdds(total)}</dd></div>
+      <div><dt title="Probabilidad implícita en la cuota combinada, con el margen de Oddsy">Probabilidad</dt><dd>${fmtPct(total ? 1 / total : null, 1)}</dd></div>
     </dl>
-    <p class="slip-note">La cuota combinada es solo una referencia: picks del mismo partido se influyen entre sí y cada casa combina a su manera.</p>
     <p class="slip-note"><b>${RG_LINE}</b></p>
-    <div class="slip-actions"><button type="button" class="btn btn-primary" data-share>Compartir</button><button type="button" class="btn" data-share-wa>WhatsApp</button><button type="button" class="btn" data-clear>Vaciar</button></div>`;
+    <div class="slip-actions"><button type="button" class="btn btn-primary" data-share>Compartir</button><button type="button" class="btn btn-wa" data-share-wa>${waIcon}WhatsApp</button><button type="button" class="btn" data-clear>Vaciar</button></div>`;
 }
 
 const wide = window.matchMedia('(min-width: 1280px)');
@@ -215,9 +227,26 @@ function syncSlip() {
   $('#slip').classList.toggle('open', drawer && slipOpen);
   $('#slipFab').setAttribute('aria-expanded', String(drawer && slipOpen));
 }
-function openSlip() {
+// ---------- pestañas del panel: Boleto y Mis apuestas ----------
+let slipTab = 'boleto', betsView = null; // betsView: la vista de Mis apuestas se monta una vez y queda viva (no pierde lo escrito)
+function showSlipTab(tab, query = new URLSearchParams()) {
+  slipTab = tab;
+  const bets = tab === 'apuestas';
+  for (const b of document.querySelectorAll('[data-slip-tab]')) b.setAttribute('aria-pressed', String(b.dataset.slipTab === tab));
+  $('#slipBody').hidden = $('#slipFoot').hidden = bets;
+  const el = $('#slipBets');
+  el.hidden = !bets;
+  if (!bets) return;
+  if (betsView) return el.dispatchEvent(new Event('oddsy:show')); // vuelve a verse: refresca la lista y lee el pantallazo compartido
+  el.innerHTML = ui.loading(3);
+  betsView = import('./views/seguir.js').then((m) => m.default.render(el, { api, store, ui, query }))
+    .catch((err) => { betsView = null; el.innerHTML = ui.errorBox(err); });
+}
+
+function openSlip(tab = slipTab, query) {
   slipOpen = true;
   syncSlip();
+  showSlipTab(tab, query);
   if (!wide.matches) openOverlay('slip', () => closeSlip()); // cajón: atrás lo cierra
   if (!wide.matches) $('#slip .slip-close').focus();
 }
@@ -226,11 +255,6 @@ function closeSlip(focusFab) {
   syncSlip();
   closeOverlay('slip');
   if (focusFab) $('#slipFab').focus();
-}
-
-let lastFormat = store.get('settings').oddsFormat;
-function syncOddsToggle() {
-  for (const b of document.querySelectorAll('[data-odds]')) b.setAttribute('aria-pressed', String(b.dataset.odds === lastFormat));
 }
 
 // ---------- utilidades del shell ----------
@@ -257,15 +281,14 @@ document.addEventListener('keydown', (e) => {
   if (slipOpen && !wide.matches) closeSlip(true);
 });
 
-for (const b of document.querySelectorAll('[data-odds]')) {
-  b.addEventListener('click', () => store.set('settings', { ...store.get('settings'), oddsFormat: b.dataset.odds }));
-}
-
 $('#slipFab').addEventListener('click', () => (slipOpen ? closeSlip() : openSlip()));
 $('#slip').addEventListener('click', (e) => {
   const rm = e.target.closest('[data-remove]');
   if (rm) { store.removePick(rm.dataset.remove); $('#slipTitle').focus(); return; }
   if (e.target.closest('[data-slip-close]')) return closeSlip(true);
+  const tab = e.target.closest('[data-slip-tab]');
+  if (tab) return showSlipTab(tab.dataset.slipTab);
+  if (e.target.closest('[data-retry]')) return showSlipTab('apuestas'); // no cargó Mis apuestas
   if (e.target.closest('[data-share-wa]')) return shareWhatsApp();
   if (e.target.closest('[data-share]')) return sharePicks();
   if (e.target.closest('[data-drop-shared]')) { store.set('picks', store.get('picks').filter((p) => !p.shared)); $('#slipTitle').focus(); return; }
@@ -274,25 +297,18 @@ $('#slip').addEventListener('click', (e) => {
 wide.addEventListener('change', syncSlip);
 
 store.on('picks', renderSlip);
-store.on('settings', (s) => {
-  if (s?.oddsFormat === lastFormat) return;
-  lastFormat = s.oddsFormat;
-  syncOddsToggle();
-  renderSlip();
-  // Mis apuestas, En vivo y Tendencias no guardan lo escrito: si hay algo, se deja la vista como está.
-  if (KEEP_INPUT.includes(curView) && hasUserInput($('#view'))) return toast('Formato cambiado en el boleto. Esta vista lo usará cuando la vuelvas a abrir, así no pierdes lo que escribiste.');
-  route();
-});
 
 window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
-// Tocar un aviso con Oddsy abierto: el service worker pide llevar la página a Mis apuestas.
+// Tocar un aviso con Oddsy abierto: el service worker pide abrir Mis apuestas (sin sacar a la persona de su vista).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const hash = e.data?.type === 'open' ? new URL(e.data.url, location.origin).hash : '';
-  if (hash) location.hash = hash;
+  if (hash === BETS_HASH) openSlip('apuestas');
+  else if (hash) location.hash = hash;
 });
-syncOddsToggle();
 syncSlip();
 renderSlip();
 initChat();
 initFabs();
+initTips();
+initScrollHints();
 route();

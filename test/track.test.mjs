@@ -151,7 +151,7 @@ test('combinada: una fallada la tumba y solo se nombra esa', () => {
   assert.ok(r.push.body.includes('Jugador 3') && r.push.body.includes('Ya no te avisamos de las demás.'));
   assert.ok(!r.push.body.includes('Jugador 1') && !r.push.body.includes('Jugador 2'));
   assert.equal(r.push.tag, 'b1');
-  assert.equal(r.push.url, '/#/nba/seguir');
+  assert.equal(r.push.url, '/#/mis-apuestas');
 });
 
 test('combinada ganada: cuota total, o recalculada si hubo anuladas', () => {

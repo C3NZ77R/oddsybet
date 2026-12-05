@@ -1,7 +1,7 @@
 // Shell: boleto, enlace compartido y toast (public/shell.js). Sin DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RG_LINE, importPicks, exclusivePairs, slipModel, slipText, toastMs, hasUserInput } from '../public/shell.js';
+import { RG_LINE, importPicks, exclusivePairs, slipModel, slipText, toastMs } from '../public/shell.js';
 import { propKey } from '../public/ui.js';
 
 const game = (side, key = 'ml', label = 'Ganador') => ({ id: `oddsy:nba:401:${key}:${label}:${side}`, label: `${side} (${label})`, price: 1.9, book: 'oddsy' });
@@ -44,17 +44,6 @@ test('slipText: lleva el enlace y la línea de juego responsable', () => {
 test('toastMs: mínimo 7 s y más tiempo para textos largos', () => {
   assert.equal(toastMs('Enlace copiado.'), 7000);
   assert.equal(toastMs('x'.repeat(200)), 12000);
-});
-
-test('hasUserInput: texto, casilla o lista cambiada cuentan; vacío, radios y deshabilitados no', () => {
-  const root = (...els) => ({ querySelectorAll: () => els });
-  assert.equal(hasUserInput(root({ type: 'text', value: '  ' }, { type: 'radio', checked: true }, { tagName: 'SELECT', selectedIndex: 0 }, { type: 'checkbox', checked: false })), false);
-  assert.equal(hasUserInput(root({ type: 'text', value: '1.85', disabled: true })), false);
-  assert.equal(hasUserInput(root({ type: 'text', value: '-110' })), true);
-  assert.equal(hasUserInput(root({ tagName: 'TEXTAREA', value: 'Ticket' })), true);
-  assert.equal(hasUserInput(root({ tagName: 'SELECT', selectedIndex: 2 })), true);
-  assert.equal(hasUserInput(root({ type: 'checkbox', checked: true })), true);
-  assert.equal(hasUserInput(null), false);
 });
 
 test('exclusivePairs: en un mercado de varias líneas (tarjetas) la línea va en el id: Más 3.5 y Menos 5.5 pueden ganar juntas', () => {

@@ -205,6 +205,8 @@ const memory = {}; // filtros por liga mientras dure la pestaña
 const BAR_KEY = 'oddsy:pp-bar';
 const barOpen = () => { try { return sessionStorage.getItem(BAR_KEY) === '1'; } catch { return false; } };
 const defaults = () => ({ stats: [], players: [], games: [], side: 'all', minOdds: '', maxOdds: '', minHit: '', hitWin: 'l10', matchup: [], sort: 'l10', dir: 'desc' });
+// shortcut: los filtros guardados antes de 2.0 traen el rango de cuotas en americana (−300, 200); se pasan a decimal al cargarlos.
+const toDecimal = (v) => (v !== '' && Math.abs(Number(v)) >= 100 ? String(Math.round(bm.americanToDecimal(Number(v)) * 100) / 100) : v);
 const WIN_HEAD = { l5: ['Últ. 5', 'Últimos 5'], l10: ['Últ. 10', 'Últimos 10'], l20: ['Últ. 20', 'Últimos 20'], h2h: ['Vs rival', 'Contra este rival'], season: ['Temp.', 'Temporada actual'], prev: ['Temp. ant.', 'Temporada anterior'] };
 
 async function renderList(el, ctx) {
@@ -253,14 +255,14 @@ async function renderList(el, ctx) {
   }
 
   function visible() {
-    const minA = f.minOdds === '' ? null : Number(f.minOdds), maxA = f.maxOdds === '' ? null : Number(f.maxOdds);
+    const minO = f.minOdds === '' ? null : Number(f.minOdds), maxO = f.maxOdds === '' ? null : Number(f.maxOdds);
     return rows.filter((r) => {
-      const p = r.p, am = bm.decimalToAmerican(r.price);
+      const p = r.p;
       if (f.stats.length && !f.stats.includes(p.stat)) return false;
       if (f.players.length && !f.players.includes(r.who)) return false;
       if (f.games.length && !f.games.includes(String(p.gameId))) return false;
       if (f.side !== 'all' && p.side !== f.side) return false;
-      if ((minA != null && am < minA) || (maxA != null && am > maxA)) return false;
+      if ((minO != null && r.price < minO) || (maxO != null && r.price > maxO)) return false;
       if (f.minHit !== '') {
         const h = hits(r); // sin cargar todavía: se muestra hasta que llegue su historial
         if (h === null || (h && !(h[f.hitWin].pct * 100 >= Number(f.minHit)))) return false;
@@ -389,7 +391,7 @@ async function renderList(el, ctx) {
       ${dd('players', 'Jugadores', searchBox(`<div class="pp-list" data-plist>${players}</div>`), 'pp-wide')}
       ${dd('games', 'Partidos', `<div class="pp-list">${games || '<p class="pp-muted">Sin partidos.</p>'}</div>`)}
       ${dd('side', 'Más/Menos', `${radio('all', 'Ambos')}${radio('Over', 'Más de (Over)')}${radio('Under', 'Menos de (Under)')}`)}
-      ${dd('odds', 'Cuotas', `<p class="pp-muted">Rango en formato americano, por ejemplo −300 a +200.</p><div class="pp-row"><label class="pp-field">Mínima <input type="number" step="5" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="-300"></label><label class="pp-field">Máxima <input type="number" step="5" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="200"></label></div>`)}
+      ${dd('odds', 'Cuotas', `<div class="pp-row"><label class="pp-field">Mínima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="1.50"></label><label class="pp-field">Máxima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="2.50"></label></div>`)}
       ${dd('hit', 'Acierto', `<div class="pp-row"><label class="pp-field">Mínimo % <input type="number" min="0" max="100" step="5" data-f="minHit" value="${esc(f.minHit)}" placeholder="60"></label><label class="pp-field">Periodo <select data-f="hitWin">${winOpts}</select></label></div>`)}
       ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.</p>`)}
       ${league === 'nba' ? dd('betano', 'Betano', betanoHtml(store), 'pp-wide') : ''}
@@ -433,7 +435,7 @@ async function renderList(el, ctx) {
       const name = root.querySelector('[data-pname]').value.trim() || `Filtro ${presets().length + 1}`;
       savePresets([...presets().filter((x) => x.name !== name), { name, f: { ...f } }]);
       t.closest('.pp-pop').innerHTML = presetsHtml();
-    } else if (act === 'load') { Object.assign(f, defaults(), presets()[t.dataset.i]?.f); paintBar(); refresh(); }
+    } else if (act === 'load') { Object.assign(f, defaults(), presets()[t.dataset.i]?.f); f.minOdds = toDecimal(f.minOdds); f.maxOdds = toDecimal(f.maxOdds); paintBar(); refresh(); }
     else if (act === 'del') { savePresets(presets().filter((_, i) => i !== Number(t.dataset.i))); t.closest('.pp-pop').innerHTML = presetsHtml(); }
     else if (act === 'btlink') e.preventDefault(); // se arrastra a los marcadores; aquí no hace nada
     else if (act === 'btcopy') {

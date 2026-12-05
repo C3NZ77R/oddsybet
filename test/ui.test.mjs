@@ -3,16 +3,11 @@ import assert from 'node:assert/strict';
 import { h, esc, raw, fmtOdds, fmtPct, bookInfo, bookChip, hitBar, barChart } from '../public/ui.js';
 import { store, encodePicks, decodePicks } from '../public/store.js';
 
-test('fmtOdds: decimal por defecto y americano', () => {
-  assert.equal(fmtOdds(2.5, 'american'), '+150');
-  assert.equal(fmtOdds(1.5, 'american'), '-200');
-  assert.equal(fmtOdds(2, 'american'), '+100');
-  assert.equal(fmtOdds(1.909, 'decimal'), '1.91');
-  assert.equal(fmtOdds(2.5), '2.50'); // settings.oddsFormat por defecto = decimal
+test('fmtOdds: siempre decimal con dos cifras', () => {
+  assert.equal(fmtOdds(1.909), '1.91');
+  assert.equal(fmtOdds(2.5), '2.50');
+  assert.equal(fmtOdds(2.5, 'american'), '2.50'); // ya no hay otro formato
   for (const bad of [null, undefined, 1, 0.5, NaN, 'x']) assert.equal(fmtOdds(bad), '—');
-  store.set('settings', { ...store.get('settings'), oddsFormat: 'american' });
-  assert.equal(fmtOdds(2.5), '+150');
-  store.set('settings', { ...store.get('settings'), oddsFormat: 'decimal' });
 });
 
 test('fmtPct', () => {
@@ -217,14 +212,19 @@ test('Mejores apuestas: junto a la probabilidad, el historial del tramo; con men
   assert.match(s, /81\s?% <small>en 105 picks<\/small>/);
   assert.match(s, /muestra pequeña/);
   assert.doesNotMatch(s, /90\s?%/); // el 90 % de 22 picks no se muestra
+  // Tarjeta del partido: nombres completos de los dos lados, barra con la probabilidad y color según qué tan probable es.
+  assert.match(s, /<b>Millonarios<\/b><\/span> <i class="pk-vs">vs<\/i> <span class="pk-side">.*<b>Nacional<\/b>/s);
+  assert.match(s, /class="pk-pick tone-hi".*--p:0\.840/s);
+  assert.match(s, /class="pk-pick tone-mid".*--p:0\.600/s);
+  assert.match(s, /href="#\/colombia\/games\/g1"/);
+  assert.doesNotMatch(s, /Apuesta solo si tu casa paga <b>/); // el párrafo de arriba se fue: queda como ayuda de «Cuota mínima»
 });
 
-test('Tendencias: el rango de cuotas acepta «−» (U+2212) y «+» al inicio', async () => {
-  const { americanIn } = await import('../public/views/insights.js');
-  assert.equal(americanIn('−300'), -300);
-  assert.equal(americanIn('+200'), 200);
-  assert.equal(americanIn(' -150 '), -150);
-  for (const blank of ['', '  ', null, '-', 'abc']) assert.equal(americanIn(blank), null);
+test('Tendencias: el rango de cuotas es decimal, con punto o coma', async () => {
+  const { oddsIn } = await import('../public/views/insights.js');
+  assert.equal(oddsIn('1.85'), 1.85);
+  assert.equal(oddsIn(' 2,5 '), 2.5);
+  for (const blank of ['', '  ', null, '-', 'abc', '1', '-300']) assert.equal(oddsIn(blank), null);
 });
 
 test('Props: la línea por defecto del detalle es la misma que la del servidor (propLine)', async () => {
@@ -306,7 +306,9 @@ test('registro: la tarjeta muestra ayer 7 de 10, cada pick con ✓/✗ y la raz�
   assert.match(s, /Millonarios o empate/);
   assert.equal((s.match(/✗/g) ?? []).length, 3);
   assert.match(s, /Se perdió por poco \(por 2 goles\)/);
-  assert.match(s, /Últimos 7 días: <b>31 de 40<\/b> \(78%\) · Oddsy prometía 76%/);
+  assert.match(s, /7 días<\/span><b>78%<\/b><small>31 de 40 · prometía 76%<\/small>/);
+  assert.match(s, /^<details class="card pk-record"><summary>/); // plegado: los picks van primero
+  assert.match(s, /aria-label="Acierto 70%"/); // la barra del resumen: 7 de 10
   assert.match(s, /Doble oportunidad/);
   assert.match(s, /en uso/);
   assert.equal(String(recordHtml(null)), '');
@@ -459,7 +461,7 @@ test('Mejores apuestas: con cuota de Betano, la ventaja con signo; "sin valor" s
   await view.render(el, { api: { games: async () => ({ data: [game] }), get: async (path) => (path === '/api/record' ? { data: null } : { accuracy: { publish: true }, data: [{ gameId: 'g1', picks, betano: { at: Date.now(), fresh: true } }] }) }, leagueInfo: { id: 'colombia', title: 'Liga BetPlay' } });
   const s = String(el.innerHTML);
   assert.match(s, /<b>1\.25<\/b><small class="">Betano 1\.10 · -8 % · sin valor<\/small>/);
-  assert.match(s, /<td><b>1\.75<\/b><\/td>/); // el pick sin cuota de Betano queda como antes
+  assert.match(s, /<dd><b>1\.75<\/b><\/dd>/); // el pick sin cuota de Betano queda como antes
 });
 
 test('Mejores apuestas: los errores de cuota de Betano van arriba, de mayor a menor ventaja; con lectura y sin ninguno se dice; sin lectura, nada', async () => {

@@ -59,7 +59,7 @@ function sigCard(sig, sport, inputs) {
     <ul class="lv-why"><li>${paceText(sig, sport)}</li>${sig.script ? h`<li>${sig.script.s > 0 ? 'A favor' : 'En contra'}: ${sig.script.text}</li>` : ''}</ul>
     <div class="lv-calc">
       <label>Línea en vivo de tu casa <input name="line" inputmode="decimal" autocomplete="off" placeholder="${sig.line}" value="${v.line ?? ''}"></label>
-      <label>Cuota para «${SIDE[sig.side]}» <input name="odds" autocomplete="off" placeholder="1.91 o -110" value="${v.odds ?? ''}"></label>
+      <label>Cuota para «${SIDE[sig.side]}» <input name="odds" autocomplete="off" placeholder="1.91" value="${v.odds ?? ''}"></label>
       <output aria-live="polite">${calcText(sig, v)}</output>
     </div>
   </article>`;

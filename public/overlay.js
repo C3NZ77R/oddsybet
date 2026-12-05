@@ -10,11 +10,12 @@ export function createOverlays(hist, defer = (fn) => setTimeout(fn, 0)) {
   let was = marked(); // la entrada en la que estábamos era la de capa
   let stale = false; // se acaba de bajar de la entrada de capa a su vista
   let queued = false;
+  let len = 0; // entradas del historial al poner la marca
 
   function sync() {
     queued = false;
     if (leaving) return; // el popstate que viene vuelve a sincronizar
-    if (stack.length && !marked()) { hist.pushState({ ...hist.state, overlay: true }, ''); was = true; }
+    if (stack.length && !marked()) { hist.pushState({ ...hist.state, overlay: true }, ''); was = true; len = hist.length; }
     else if (!stack.length && marked()) { leaving = true; hist.back(); }
   }
   // Aplazado: un clic que cierra la capa y además navega no debe cruzarse con el history.back().
@@ -39,7 +40,10 @@ export function createOverlays(hist, defer = (fn) => setTimeout(fn, 0)) {
       const ours = leaving, from = was;
       leaving = false;
       was = marked();
-      if (from && !was) {
+      // Un cambio de hash también dispara popstate: si el historial creció, es una navegación nueva con la capa abierta
+      // (un enlace del menú con el cajón abierto en tablet), no un «atrás»; la capa sigue y la entrada nueva recibe su marca.
+      // shortcut: con el historial lleno (50 entradas en Chrome) no crece y se toma por «atrás», como antes de este arreglo.
+      if (from && !was && !(hist.length > len)) {
         // shortcut: supone un solo paso atrás; un salto de varias entradas desde una capa se toma por URL vieja. Guardar un id de vista en la marca si molesta.
         stale = true;
         defer(() => { stale = false; });
