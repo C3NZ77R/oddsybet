@@ -1,31 +1,35 @@
-// Íconos PNG de la PWA desde el logo del favicon (public/index.html): fondo #11161f lleno (sirve como maskable) y el arco
-// #c6f432. Sin dependencias: dibuja con supermuestreo 4×4 y escribe el PNG con zlib. Uso: node scripts/make-icons.mjs
+// Íconos PNG de la PWA con el aro del logo de la app (.logo en public/css/shell.css): un conic-gradient
+// teal → mint → peach → rosa → teal con el centro hueco, sobre el negro de fondo de la app (así el ícono no se nota
+// como un cuadro en la pantalla de arranque). Sin dependencias: supermuestreo 4×4 y PNG con zlib.
+// Uso: node scripts/make-icons.mjs
 import { deflateSync, crc32 } from 'node:zlib';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
-const BG = [0x11, 0x16, 0x1f], FG = [0xc6, 0xf4, 0x32];
-// En el viewBox 32×32 del favicon: path 'M22 10a8 8 0 1 0 0 12', trazo 4 con puntas redondas. Centro del arco (16.71, 16), r 8.
-const CX = 22 - Math.sqrt(64 - 36), CY = 16, R = 8, HALF = 2, END = Math.atan2(-6, 22 - CX);
+const BG = [0, 0, 0];
+const STOPS = [[0x2f, 0xe2, 0xc4], [0xa6, 0xe9, 0x8f], [0xf6, 0xa4, 0x7c], [0xd1, 0x4b, 0x8f], [0x2f, 0xe2, 0xc4]];
+const HOLE = 6.5 / 12; // radio del hueco sobre el radio del aro, como la máscara de .logo (24 px, hueco de 6 a 7 px)
 
-function inside(x, y) {
-  const a = Math.atan2(y - CY, x - CX), d = Math.hypot(x - CX, y - CY);
-  if (Math.abs(a) >= -END && Math.abs(d - R) <= HALF) return true; // el arco pasa por la izquierda
-  return Math.hypot(x - 22, y - 10) <= HALF || Math.hypot(x - 22, y - 22) <= HALF; // puntas
+// Color del punto (x, y), con el centro en 0,0 y el lado del ícono = 1. r: radio exterior del aro.
+function colorAt(x, y, r) {
+  const d = Math.hypot(x, y);
+  if (d > r || d < r * HOLE) return BG;
+  const f = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * 4; // 0 arriba y en sentido horario, como conic-gradient
+  const i = Math.min(3, Math.floor(f)), k = f - i;
+  return STOPS[i].map((c, j) => c + (STOPS[i + 1][j] - c) * k);
 }
 
-// scale < 1 achica el logo hacia el centro (margen para la máscara del sistema).
-function png(size, scale = 1) {
+// r ≤ 0.4 deja el aro dentro de la zona segura de un ícono maskable.
+function png(size, r) {
   const S = 4, rows = [];
   for (let py = 0; py < size; py++) {
     const row = Buffer.alloc(1 + size * 3);
     for (let px = 0; px < size; px++) {
-      let hit = 0;
+      const sum = [0, 0, 0];
       for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
-        const x = ((px + (sx + 0.5) / S) / size - 0.5) * 32 / scale + 16, y = ((py + (sy + 0.5) / S) / size - 0.5) * 32 / scale + 16;
-        hit += inside(x, y);
+        const c = colorAt((px + (sx + 0.5) / S) / size - 0.5, (py + (sy + 0.5) / S) / size - 0.5, r);
+        for (let j = 0; j < 3; j++) sum[j] += c[j];
       }
-      const t = hit / (S * S);
-      for (let c = 0; c < 3; c++) row[1 + px * 3 + c] = Math.round(BG[c] + (FG[c] - BG[c]) * t);
+      for (let j = 0; j < 3; j++) row[1 + px * 3 + j] = Math.round(sum[j] / (S * S));
     }
     rows.push(row);
   }
@@ -44,6 +48,6 @@ function png(size, scale = 1) {
 
 const dir = new URL('../public/icons/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-writeFileSync(new URL('icon-192.png', dir), png(192, 0.8));
-writeFileSync(new URL('icon-512.png', dir), png(512, 0.8));
-writeFileSync(new URL('apple-touch-icon.png', dir), png(180, 0.85));
+writeFileSync(new URL('icon-192.png', dir), png(192, 0.3));
+writeFileSync(new URL('icon-512.png', dir), png(512, 0.3));
+writeFileSync(new URL('apple-touch-icon.png', dir), png(180, 0.34));
