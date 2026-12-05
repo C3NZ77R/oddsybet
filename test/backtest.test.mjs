@@ -300,3 +300,34 @@ test('backtest: hitBins agrupa por tramo y cuenta aciertos', async () => {
   assert.equal(fav.n, 3);
   assert.equal(fav.hit, 0.3333);
 });
+
+test('atp: slopeOf encoge un Elo sobreconfiado (pendiente < 1) y deja en paz uno calibrado', async () => {
+  const { slopeOf } = await import('../scripts/backtest.mjs');
+  // 100 favoritos a 80 %: si ganan 72, la pendiente que mejor explica es menor que 1 (rejilla de 0.6 a 1.4); si ganan 80, es 1.
+  const preds = (wins) => Array.from({ length: 100 }, (_, i) => ({ p: 0.8, outcome: i < wins ? 'H' : 'A' }));
+  const over = slopeOf(preds(72));
+  assert.ok(over > 0.6 && over < 0.8, `${over}`);
+  close(1 / (1 + Math.exp(-over * Math.log(4))), 0.72, 0.01); // logit(0.8) = ln 4
+  close(slopeOf(preds(80)), 1, 0.021);
+});
+
+test('tenis: el backtest de mercados cotiza con el Elo previo, arma los picks como producción y los califica', async () => {
+  const { withElo, picksFor, score, binsOf } = await import('../scripts/tennis-markets-backtest.mjs');
+  const T = (id, date, a, b, winner, sets, extra = {}) => ({ ...M(id, date, a, b, winner), sets, bestOf: 3, slam: false, ...extra });
+  const ms = [
+    T('1', '2025-12-30T10:00Z', 'x', 'y', 'a', [[6, 3], [6, 4]]),
+    T('2', '2026-01-05T10:00Z', 'x', 'y', 'a', [[6, 4], [3, 6], [6, 2]]),
+    T('3', '2026-01-06T10:00Z', 'x', 'z', 'a', [[6, 1], [2, 0]], { retired: true }),
+    T('4', '2026-01-07T10:00Z', 'y', 'z', 'b', [[4, 2], [4, 1]], { tournament: 'Next Gen ATP Finals' }),
+  ];
+  const rows = withElo(ms, new Map(), (m) => m.date >= '2026');
+  assert.deepEqual(rows.map((r) => r.m.id), ['2']); // el de 2025 solo mueve el Elo; fuera el retiro y los sets a 4
+  assert.ok(rows[0].p > 0.5, 'x ya le ganó a y');
+  const picks = picksFor(rows, { slope: 1, sigma: 0.045 });
+  assert.ok(picks.length >= 3 && picks.every((k) => k.p >= 0.5 && typeof k.won === 'boolean'));
+  assert.equal(picks.find((k) => k.market === 'ml').won, true);
+  assert.equal(picks.find((k) => k.market === 'ou_sets').won, false); // el pick es Menos de 2.5 sets y hubo tres
+  const sc = score(picks);
+  assert.deepEqual([sc.ml.n, sc.ml.hit, sc.ou_sets.hit], [1, 1, 0]);
+  assert.deepEqual(binsOf([{ market: 'ml', p: 0.62, won: true }, { market: 'ml', p: 0.68, won: false }]), { ml: [{ from: 60, n: 2, said: 0.65, hit: 0.5 }] });
+});

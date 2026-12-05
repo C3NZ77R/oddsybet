@@ -241,12 +241,20 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
 
 const atpMatches = async () => [...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches];
 
+// Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss.
+const flat = (c, ps) => scoreAtp(ps.map((x) => ({ ...x, p: calibrate(x.p, c) })));
+export const slopeOf = (fitPreds) => Array.from({ length: 41 }, (_, i) => 0.6 + i / 50).reduce((a, c) => (flat(c, fitPreds).logloss < flat(a, fitPreds).logloss ? c : a));
+
+// La pendiente se ajusta en la temporada anterior y se mide en ATP_SEASON: el Elo solo sale sobreconfiado (en 2026 el
+// favorito decía 65.5 % y ganó 62.7 %; raw = sin pendiente). El registro de picks vio lo mismo (65.8 % dicho, 63.9 % cumplido).
 async function atpEntry() {
   const matches = finished(uniqueById(await atpMatches()));
   const preds = predictAtp(matches, ATP_SEASON);
-  const m = scoreAtp(preds);
+  const slope = slopeOf(predictAtp(matches, ATP_SEASON - 1));
+  const m = flat(slope, preds), raw = scoreAtp(preds);
   const b = formBaseline(matches, ATP_SEASON);
-  const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
+  const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), raw: { brier: r4(raw.brier), logloss: r4(raw.logloss) },
+    baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
   return { ...out, publish: out.brier < out.baseline.brier,
     note: 'La referencia es la forma: victorias de cada jugador en las 52 semanas previas, convertidas en probabilidad con lo ajustado en la temporada anterior.' };
 }
@@ -260,10 +268,8 @@ async function challengerEntry() {
   const ch = (m) => m.level === 'challenger';
   const test = (m) => ch(m) && m.date >= CH_TEST, fit = (m) => ch(m) && m.date >= CH_FIT && m.date < CH_TEST;
   const preds = (f) => predictAtp(matches, f, Object.assign(new Map(), { newDrop: NEW_DROP }));
-  const at = (c, ps) => scoreAtp(ps.map((x) => ({ ...x, p: calibrate(x.p, c) })));
-  const fitPreds = preds(fit);
-  const slope = Array.from({ length: 41 }, (_, i) => 0.6 + i / 50).reduce((a, c) => (at(c, fitPreds).logloss < at(a, fitPreds).logloss ? c : a));
-  const m = at(slope, preds(test));
+  const slope = slopeOf(preds(fit));
+  const m = flat(slope, preds(test));
   const b = formBaseline(matches, null, { test, fit });
   const out = { season: Number(CH_TEST.slice(0, 4)), from: CH_TEST, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
   return { ...out, publish: out.brier < out.baseline.brier,
@@ -355,7 +361,9 @@ async function main(args) {
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
-  await writeFile(OUT, `${JSON.stringify({ ...old, ...fresh, _bins: { ...old._bins, ...bins } }, null, 2)}\n`);
+  // Cada liga se mezcla con lo que ya tenía: otros scripts le cuelgan sus medidas (atp.set1, atp.markets, nba.absences).
+  const merged = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, { ...old[k], ...v }]));
+  await writeFile(OUT, `${JSON.stringify({ ...old, ...merged, _bins: { ...old._bins, ...bins } }, null, 2)}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

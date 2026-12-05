@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor } from '../lib/book.mjs';
+import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT } from '../lib/book.mjs';
 import { normalOver, scoreGrid } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 
@@ -76,6 +76,9 @@ test('anchor: peso 0 = la línea, peso 1 = el modelo; sin línea, el modelo', ()
   assert.deepEqual(anchor('basketball', nba, line, { mu: 1, total: 1 }), nba);
   close(anchor('basketball', nba, line, { mu: 0.5, total: 0.2 }).total, 0.2 * 230 + 0.8 * 220, 1e-3);
   assert.equal(anchor('basketball', nba, null), nba);
+  // Por defecto (MODEL_WEIGHT) el básquet es la línea sola, también en el total: el 0.2 de antes no aguantó fuera de muestra.
+  assert.deepEqual(MODEL_WEIGHT.basketball, { mu: 0, total: 0 });
+  close(anchor('basketball', nba, line).total, 220, 1e-3);
   // Fútbol: con peso 0 el 1X2 publicado es el de la línea sin margen.
   const soc = anchor('soccer', { kind: 'poisson', lh: 1.1, la: 1.1 }, { ml: [0.55, 0.25, 0.2], total: { line: 2.5, p: 0.55 } }, 0);
   const x = marketsFor('soccer', soc).find((m) => m.key === '1x2').selections.map((s) => s.p);

@@ -214,6 +214,26 @@ test('learn: lee las filas cerradas por deporte y guarda un modelo válido', asy
   assert.deepEqual(Object.keys(db.models[0].sports).sort(), ['basketball', 'soccer', 'tennis']);
 });
 
+test('learn: solo aprende de las filas de la versión vigente del modelo base y guarda el acierto del registro por tramo', async () => {
+  const { MODEL_V } = await import('../lib/learn.mjs');
+  const db = memDb(done);
+  const row = (i, extra) => ({ id: `t${i}`, source: 'live', sport: 'tennis', league: 'atp', market: 'ml', side: 0, pRaw: 0.62, p: 0.66, x: {},
+    status: i % 4 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 3_600_000).toISOString(), ...extra });
+  await db.insertPicks([
+    ...Array.from({ length: 40 }, (_, i) => row(i, {})), // sin x.v: del modelo de antes
+    ...Array.from({ length: 8 }, (_, i) => row(100 + i, { x: { v: MODEL_V.tennis } })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, source: 'live', sport: 'soccer', league: 'colombia', market: 'ou', side: 0, pRaw: 0.55, p: 0.55, x: { mkt: 1 },
+      status: i ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 3_600_000).toISOString() })),
+  ]);
+  const out = await runLearn({ db }, { now: NOW });
+  assert.equal(out.tennis.n, 8);
+  assert.equal(out.soccer.n, 0); // con la línea de la casa: no entra al ajuste…
+  const model = db.models.at(-1);
+  assert.equal(model.sports.tennis.v, MODEL_V.tennis);
+  assert.deepEqual(model.bins.tennis, { ml: [{ from: 60, n: 8, said: 0.66, hit: 0.75 }] });
+  assert.deepEqual(model.bins.soccer, { ou: [{ from: 50, n: 4, said: 0.55, hit: 0.75 }] }); // …pero sí al acierto del registro
+});
+
 test('registro: ayer 7 de 10 con el pick del partido; backfill y picks no destacados no cuentan en el "7 de 10"', () => {
   const y = Date.parse('2026-11-02T23:00:00Z'); // 18:00 del 2 nov en Colombia
   const row = (i, status, extra = {}) => ({ id: `r${i}`, source: 'live', league: 'colombia', sport: 'soccer', market: 'dc', label: 'Doble oportunidad', name: 'Local o empate',
