@@ -81,7 +81,9 @@ async function route() {
   if (fresh && lastKey && document.startViewTransition && !reduced.matches) {
     const t = document.startViewTransition(swap);
     t.ready.catch(() => {}); // girar el teléfono a mitad del fundido lo aborta: no es un error
+    const bail = setTimeout(() => t.skipTransition(), 500); // sin cuadros (pestaña de fondo, equipo lento) el fundido no retiene la vista
     await t.updateCallbackDone.catch(() => {});
+    clearTimeout(bail);
     if (my !== seq) return;
   } else swap();
   // También al abrir un detalle o cambiar de liga: el enlace pulsado desaparece y el foco caería en <body>.

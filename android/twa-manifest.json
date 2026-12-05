@@ -18,7 +18,7 @@
   "maskableIconUrl": "https://oddsybet.vercel.app/icons/icon-512.png",
   "splashScreenFadeOutDuration": 0,
   "signingKey": { "path": "/home/camilo/.oddsy-android/oddsy.keystore", "alias": "oddsy" },
-  "appVersionName": "2.0.0",
+  "appVersion": "2.0.0",
   "appVersionCode": 2,
   "shortcuts": [
     { "name": "Mejores apuestas", "shortName": "Mejores", "url": "https://oddsybet.vercel.app/#/nba/picks", "chosenIconUrl": "https://oddsybet.vercel.app/icons/icon-192.png" },
