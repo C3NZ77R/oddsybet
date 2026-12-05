@@ -116,31 +116,101 @@ export function bookChip(keyOrTitle, { name = true } = {}) {
   return h`<span class="book" title="${b.name}"${name ? '' : raw(` aria-label="${esc(b.name)}" role="img"`)}><i class="book-i" style="--bk:${b.color};--bk-fg:${b.fg}" aria-hidden="true">${b.ini}</i>${name ? h`<span class="book-n">${b.name}</span>` : ''}</span>`;
 }
 
-// ---------- imágenes con respaldo de iniciales ----------
-function avatar(url, ini, size, cls, color) {
-  const u = safeUrl(url);
+// ---------- imágenes con respaldo ----------
+// Cadena de cada imagen: la URL de los datos (ESPN) → /api/photo (Wikimedia, por nombre) → iniciales.
+// photos: lo que ya se sabe de cada /api/photo en esta pestaña ('ok' | 'miss') y dead: URLs de los datos que fallaron;
+// así un repintado (la lista se refresca cada minuto) no vuelve a pedir lo que ya se sabe.
+const photos = new Map();
+const dead = new Set();
+const photoUrl = (name, sport, kind) => (name && sport ? `/api/photo?name=${encodeURIComponent(name)}&sport=${sport}${kind ? `&kind=${kind}` : ''}` : null);
+// Deporte de la liga de la ruta (#/nba/…), para cuando quien pinta no dice la liga.
+const routeSport = () => (typeof location === 'undefined' ? null : leagueById(location.hash.split(/[/?]/)[1])?.sport ?? null);
+function avatar(url, ini, size, cls, color, photo = null) {
   const bg = hexColor(color) ?? '#1f262d';
-  if (!u) return h`<span class="avatar ${cls}" style="--sz:${size}px;--av:${bg}" aria-hidden="true">${ini}</span>`;
-  return h`<img class="${cls}" src="${u}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" data-fallback="${ini}" data-av="${bg}">`;
+  const next = photo && photos.get(photo) !== 'miss' ? photo : null;
+  const data = safeUrl(url);
+  const u = data && !dead.has(data) ? data : next && photos.get(next) === 'ok' ? next : '';
+  const more = next && next !== u ? raw(` data-photo="${esc(next)}"`) : '';
+  // Sin imagen aún: iniciales; si hay /api/photo por probar, se cambia por la foto cuando cargue (abajo).
+  if (!u) return h`<span class="avatar ${cls}" style="--sz:${size}px;--av:${bg}" aria-hidden="true"${more}>${ini}</span>`;
+  return h`<img class="${cls}" src="${u}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" data-fallback="${ini}" data-av="${bg}"${more}>`;
 }
-export const teamLogo = (team, { size = 24 } = {}) => avatar(team?.logo, (team?.abbr || initials(team?.name)).slice(0, 4), size, 'team-logo', team?.color);
-// Sin foto en los datos, se arma la de ESPN con el id del jugador (si falla, quedan las iniciales).
+// Un lado de tenis (trae photo): la foto del jugador con su bandera en la esquina; sin foto, iniciales con la bandera.
+// Un equipo: su escudo; si falta o falla, el de /api/photo. league (o la de la ruta) dice el deporte.
+export function teamLogo(team, { size = 24, league } = {}) {
+  if (team != null && 'photo' in team) {
+    const flag = safeUrl(team.logo);
+    return h`<span class="tn-face" style="--sz:${size}px">${avatar(team.photo, initials(team.name), size, 'headshot', null, photoUrl(team.name, 'tennis'))}${flag ? h`<img class="tn-flag" src="${flag}" alt="" loading="lazy" decoding="async" data-gone>` : ''}</span>`;
+  }
+  const sport = leagueById(league ?? team?.league)?.sport ?? routeSport();
+  return avatar(team?.logo, (team?.abbr || initials(team?.name)).slice(0, 4), size, 'team-logo', team?.color, sport && sport !== 'tennis' ? photoUrl(team?.name, sport, 'team') : null);
+}
+// Sin foto en los datos, se arma la de ESPN con el id del jugador; si falla, /api/photo por nombre y al final las iniciales.
 const espnFace = (id, league) => { const sp = leagueById(league)?.sport; return id && sp ? `https://a.espncdn.com/i/headshots/${league === 'wnba' ? 'wnba' : sp === 'basketball' ? 'nba' : sp}/players/full/${id}.png` : null; };
-export const headshot = (athlete, { size = 40, league } = {}) => avatar(athlete?.headshot ?? espnFace(athlete?.id, league), initials(athlete?.name), size, 'headshot');
+export const headshot = (athlete, { size = 40, league } = {}) => avatar(athlete?.headshot ?? espnFace(athlete?.id, league), initials(athlete?.name), size, 'headshot', null,
+  photoUrl(athlete?.name, leagueById(league)?.sport ?? routeSport()));
 
 if (typeof document !== 'undefined') {
-  // Si la imagen externa falla, se cambia por un círculo con iniciales.
+  // Si la imagen falla, se cambia por un círculo con iniciales (que conserva el /api/photo que falte probar).
   document.addEventListener('error', (e) => {
     const img = e.target;
-    if (!(img instanceof HTMLImageElement) || img.dataset.fallback == null) return;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.dataset.gone != null) return img.remove(); // la bandera de adorno: sin ella queda la foto sola
+    if (img.dataset.fallback == null) return;
+    const src = img.getAttribute('src');
+    if (src?.startsWith('/api/photo')) photos.set(src, 'miss'); else dead.add(src);
     const s = document.createElement('span');
     s.className = `avatar ${img.className}`;
     s.setAttribute('aria-hidden', 'true');
     s.style.setProperty('--sz', `${img.getAttribute('width')}px`);
     s.style.setProperty('--av', img.dataset.av || '#1f262d');
     s.textContent = img.dataset.fallback;
+    if (img.dataset.photo && photos.get(img.dataset.photo) !== 'miss') s.dataset.photo = img.dataset.photo;
     img.replaceWith(s);
   }, true);
+
+  // Iniciales con data-photo: al entrar en pantalla se prueba su /api/photo, de a dos a la vez (el servidor busca en
+  // Wikidata, que corta las ráfagas). Si hay foto, reemplaza a las iniciales en todos los sitios donde esté.
+  if (typeof IntersectionObserver !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    const queue = [];
+    let busy = 0;
+    const swap = (s, url) => {
+      const img = document.createElement('img');
+      img.className = s.className.replace(/\bavatar\b\s*/, '');
+      img.alt = '';
+      const size = parseInt(s.style.getPropertyValue('--sz'), 10) || 24;
+      img.width = img.height = size;
+      img.decoding = 'async';
+      img.dataset.fallback = s.textContent;
+      img.dataset.av = s.style.getPropertyValue('--av') || '#1f262d';
+      img.src = url;
+      s.replaceWith(img);
+    };
+    const pump = () => {
+      while (busy < 2 && queue.length) {
+        const url = queue.shift();
+        if (photos.has(url)) { if (photos.get(url) === 'ok') for (const s of document.querySelectorAll('span[data-photo]')) if (s.dataset.photo === url) swap(s, url); continue; }
+        busy++;
+        const probe = new Image();
+        const done = (ok) => {
+          busy--;
+          photos.set(url, ok ? 'ok' : 'miss');
+          if (ok) for (const s of document.querySelectorAll('span[data-photo]')) if (s.dataset.photo === url) swap(s, url);
+          pump();
+        };
+        probe.onload = () => done(true);
+        probe.onerror = () => done(false);
+        probe.src = url;
+      }
+    };
+    const seen = new IntersectionObserver((entries) => {
+      for (const en of entries) if (en.isIntersecting) { seen.unobserve(en.target); if (en.target.dataset.photo) queue.push(en.target.dataset.photo); }
+      pump();
+    }, { rootMargin: '200px' });
+    const watch = () => { for (const s of document.querySelectorAll('span[data-photo]:not([data-w])')) { s.dataset.w = '1'; seen.observe(s); } };
+    new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true });
+    watch();
+  }
 }
 
 // ---------- barras de acierto ----------

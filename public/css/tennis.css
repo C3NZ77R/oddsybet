@@ -58,3 +58,4 @@
   .tf-sec { padding: 10px; }
   .tf-table td.tf-num:nth-child(3) { white-space: normal; max-width: 9.5em; }
 }
+.tn-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }

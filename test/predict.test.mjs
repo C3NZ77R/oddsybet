@@ -68,7 +68,7 @@ test('findPicks con sport consulta solo las ligas de ese deporte', async () => {
   const asked = [];
   const spy = async (league) => (asked.push(league), picksOf(league));
   await findPicks({ sport: 'tennis' }, { picksOf: spy, gamesOf });
-  assert.deepEqual(asked, ['atp', 'challenger']);
+  assert.deepEqual(asked, ['atp', 'challenger', 'wta', 'wta125']);
 });
 
 test('findPicks descarta la liga que no responde a tiempo y redondea p a 2 decimales', async () => {

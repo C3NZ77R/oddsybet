@@ -180,7 +180,10 @@ test('tick: el relleno arranca en ayer y 120 días atrás, guarda backfill ya ca
   const out = await runTick(deps(db, { board, past, results }), { now: NOW });
   assert.equal(out.backfilled, 2);
   assert.deepEqual([...db.rows.values()].map((r) => [r.id, r.source, r.status]).sort(), [['colombia:p:dc', 'backfill', 'ganada'], ['colombia:p:ou', 'backfill', 'perdida']]);
-  assert.deepEqual(db.state(), { league: LEAGUES.length, day: y, from: y, until: '20261101', fails: 0 }); // colombia 2 días, atp 2 días y fin
+  // 2 días por liga y 8 pasos por tick: colombia, atp, challenger y wta; el siguiente tick hace wta125 y termina.
+  assert.deepEqual(db.state(), { league: col + BACKFILL_STEPS / 2, day: y, from: y, until: '20261101', fails: 0 });
+  await runTick(deps(db), { now: NOW });
+  assert.equal(db.state().league, LEAGUES.length);
 
   let asked = 0;
   const count = (d) => ({ ...d, pastPicks: async () => (asked++, { data: [] }) });
