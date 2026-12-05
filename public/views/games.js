@@ -7,6 +7,7 @@ import { statForMarket } from '../stats.js';
 import { ui as baseUi, dataOf, propKey, ymd } from '../ui.js';
 import { mainTotal } from '../live.js';
 import * as B from '../betano.js';
+import { formDots, formSection } from '../tennis-form.js';
 
 const DAYS = 15; // hoy + 14
 const TENNIS_DAYS = 3; // ESPN solo publica el cuadro de los próximos días
@@ -85,7 +86,7 @@ function teamRow(g, side, tennis, odds = '') {
   const t = g[side];
   const score = g.status?.state !== 'pre' && t.score != null ? `<b class="gm-score">${esc(t.score)}</b>` : '';
   return `<div class="gm-team">${ui.teamLogo(t)}<span class="gm-tname"><span class="gm-tl"><b>${esc(t.abbr || t.name)}</b>${tennis ? '' : ` <small>${esc(t.name)}</small>`}</span>
-      <span class="gm-tl">${t.record ? `<small class="gm-rec">${esc(t.record)}</small>` : ''}${tennis ? '' : `<span class="gm-tr" data-trend="${side}"><span class="gm-trend pp-na" aria-hidden="true">…</span></span>`}</span></span>${score}<span class="gm-odds" data-slot="${side}">${odds}</span></div>`;
+      <span class="gm-tl">${t.record ? `<small class="gm-rec">${esc(t.record)}</small>` : ''}${tennis ? (t.last5 ? formDots(t.last5, t.name) : '') : `<span class="gm-tr" data-trend="${side}"><span class="gm-trend pp-na" aria-hidden="true">…</span></span>`}</span></span>${score}<span class="gm-odds" data-slot="${side}">${odds}</span></div>`;
 }
 
 // Orden de las filas de la tarjeta (de arriba abajo). En tenis home = jugador A, arriba.
@@ -438,15 +439,17 @@ async function renderTennisDetail(root, ctx, lg, id, state) {
   const g = mk.data.game;
   const pc = { league: lg.id, store: ctx.store, picks: [], tennis: true };
   state.cleanups.push(syncPicks(root, pc));
-  // Ranking y ficha de jugador salen de ESPN: solo en la ATP (el Challenger viene de LiveScore).
-  const atp = lg.id === 'atp';
-  const player = (t, cls) => `<div class="gm-hteam ${cls}">${ui.teamLogo(t, { size: 40 })}<div>${atp ? `<a class="tn-player" href="#/tennis-player/${encodeURIComponent(t.id)}"><b>${esc(t.name)}</b></a>` : `<b>${esc(t.name)}</b>`}
-      ${atp ? `<small>${esc(t.record ? `Ranking ${t.record}` : 'Sin ranking')}</small>` : ''}</div>${g.status?.state !== 'pre' && t.score != null ? `<span class="gm-hscore">${esc(t.score)}</span>` : ''}</div>`;
+  // Ranking y ficha de jugador salen de ESPN: solo en ATP y WTA (Challenger y WTA 125 vienen de LiveScore).
+  const tour = lg.espn; // 'atp' | 'wta' | null
+  const href = (t) => `#/tennis-player/${encodeURIComponent(t.id)}${tour === 'wta' ? '?tour=wta' : ''}`;
+  const player = (t, cls) => `<div class="gm-hteam ${cls}">${ui.teamLogo(t, { size: 48 })}<div>${tour ? `<a class="tn-player" href="${href(t)}"><b>${esc(t.name)}</b></a>` : `<b>${esc(t.name)}</b>`}
+      ${tour ? `<small>${esc(t.record ? `Ranking ${t.record}` : 'Sin ranking')}</small>` : ''}</div>${g.status?.state !== 'pre' && t.score != null ? `<span class="gm-hscore">${esc(t.score)}</span>` : ''}</div>`;
   const where = [g.tournament, g.round, SURF[g.surface], g.bestOf && `al mejor de ${g.bestOf} sets`].filter(Boolean).join(' · ');
   const markets = mk.accuracy?.publish === false ? `<p class="gm-note">${NO_PUBLISH}.</p>`
     : mk.data.markets.length ? marketTables(g, mk, pc) : ui.empty('Oddsy no tiene cuotas para este partido.');
   root.querySelector('[data-detail]').innerHTML = `<header class="gm-head"><div class="gm-hrow">${player(g.home, 'gm-away')}<span class="gm-at">vs</span>${player(g.away, 'gm-home')}</div>
       <p class="gm-hstatus">${esc(where)}</p><p class="gm-hstatus">${g.status?.state === 'pre' ? esc(ui.when(g.start)) : statusHtml(g)}</p></header>
+    ${g.home.last5 ? formSection(g) : ''}
     <section class="gm-main" aria-label="Mercados">${markets}</section>`;
   root.addEventListener('click', (e) => onPickClick(e, pc));
 }
