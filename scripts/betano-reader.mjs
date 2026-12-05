@@ -29,6 +29,9 @@ export const ROUTES = {
   // semana normal --only atp dice "sin torneos", mirar la ruta real de un torneo y ajustar match.
   atp: { index: '/sport/tenis/', match: /^\/sport\/tenis\/atp[^/]*\/(?!.*dobles)[^/]+\/\d+g?\/$/ },
   challenger: { index: '/sport/tenis/', match: /^\/sport\/tenis\/challenger\/(?!.*dobles)[^/]+\/\d+g?\/$/ },
+  // Betano junta el WTA y el WTA 125 en /sport/tenis/wta/ (vistos el 2026-12-05: angers-f, quito-f): esta ruta sirve a las
+  // dos ligas de Oddsy, porque la lectura se cruza con el partido por jugadoras y hora, no por liga.
+  wta: { index: '/sport/tenis/', match: /^\/sport\/tenis\/wta\/(?!.*dobles)[^/]+\/\d+g?\/$/ },
 };
 
 export class Blocked extends Error {}

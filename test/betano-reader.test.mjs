@@ -31,11 +31,13 @@ test('la tabla de ligas solo nombra ligas de Oddsy y rutas de betano.co', () => 
 
 test('el tenis toma del índice los torneos de individuales y deja dobles y otras categorías', async () => {
   const urls = ['/sport/tenis/atp-finals/atp-finals/199527/', '/sport/tenis/atp-finals/atp-finals-dobles/199528/', '/sport/tenis/campeonatos/atp-finals/11451/',
-    '/sport/tenis/challenger/kobe/184948/', '/sport/tenis/challenger/kobe-dobles/184950/', '/sport/tenis/itf-hombres/espana/17209/', '/sport/futbol/espana/laliga/5/'];
+    '/sport/tenis/challenger/kobe/184948/', '/sport/tenis/challenger/kobe-dobles/184950/', '/sport/tenis/itf-hombres/espana/17209/', '/sport/futbol/espana/laliga/5/',
+    '/sport/tenis/wta/angers-f/197959/', '/sport/tenis/wta/angers-dobles-f/197961/', '/sport/tenis/campeonatos/wta/10003/', '/sport/tenis/itf-f/grecia-f/17696/'];
   const page = fakePage({ index: { urls } });
-  const out = await readAll(page, { ...quiet, leagues: ['atp', 'challenger'] });
-  assert.deepEqual(page.gone, ['https://www.betano.co/sport/tenis/', 'https://www.betano.co/sport/tenis/atp-finals/atp-finals/199527/', 'https://www.betano.co/sport/tenis/challenger/kobe/184948/']);
-  assert.deepEqual(out, { atp: [EVENT], challenger: [EVENT] });
+  const out = await readAll(page, { ...quiet, leagues: ['atp', 'challenger', 'wta'] });
+  assert.deepEqual(page.gone, ['https://www.betano.co/sport/tenis/', 'https://www.betano.co/sport/tenis/atp-finals/atp-finals/199527/', 'https://www.betano.co/sport/tenis/challenger/kobe/184948/',
+    'https://www.betano.co/sport/tenis/wta/angers-f/197959/']);
+  assert.deepEqual(out, { atp: [EVENT], challenger: [EVENT], wta: [EVENT] });
 });
 
 test('ingestRequest arma el POST a Oddsy con el secreto en la cabecera', () => {
