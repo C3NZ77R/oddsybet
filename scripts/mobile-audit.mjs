@@ -178,6 +178,9 @@ async function settle(page) {
   await page.waitForTimeout(800);
 }
 
+// Una vista lenta (servidor en frío) no detiene la auditoría: se mide lo que haya cargado.
+const open = async (page, url) => { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {}); await settle(page); };
+
 await mkdir(path.join(OUT, 'shots'), { recursive: true });
 const results = [];
 for (const [name, type] of DEVICES) {
@@ -191,7 +194,7 @@ for (const [name, type] of DEVICES) {
     let hash = r.hash;
     if (r.from) {
       if (!links[r.from] && r.hash0) {
-        await page.goto(BASE + r.hash0); await settle(page);
+        await open(page, BASE + r.hash0);
         links[r.from] = await page.$eval(r.sel, (a) => a.getAttribute('href')).catch(() => null);
       }
       hash = links[r.from];
@@ -199,8 +202,7 @@ for (const [name, type] of DEVICES) {
     }
     const t0 = Date.now();
     await page.goto('about:blank');
-    await page.goto(BASE + '/' + hash);
-    await settle(page);
+    await open(page, BASE + '/' + hash);
     const ms = Date.now() - t0;
     if (r.slip) {
       const sel = await page.$('#view [data-pick]');
