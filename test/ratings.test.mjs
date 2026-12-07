@@ -135,6 +135,24 @@ test('ratings: modelo normal recupera margen y total de una liga aditiva (prior 
   close(expected('basketball', ra, 'B', 'C').total, (115 + 110 + 110 + 115) - 230);
 });
 
+test('ratings: descanso (B2) resta b2b a mu del lado en noche seguida; sin b2b no cambia nada', () => {
+  const ra = ratingsFromResults(additive, { sport: 'basketball', prior: 0 });
+  const base = expected('basketball', ra, 'A', 'D');
+  const mu = (rest, o = {}) => expected('basketball', ra, 'A', 'D', { rest, b2b: 2.5, ...o }).mu;
+  assert.deepEqual(expected('basketball', ra, 'A', 'D', { rest: { home: 1, away: 1 } }), base); // b2b por defecto 0
+  assert.deepEqual(expected('basketball', ra, 'A', 'D', { rest: { home: 1, away: 3 } }), base);
+  close(mu({ home: 1, away: 2 }), base.mu - 2.5);
+  close(mu({ home: 3, away: 1 }), base.mu + 2.5);
+  close(mu({ home: 1, away: 1 }), base.mu);
+  close(mu({ home: null, away: null }), base.mu); // primer partido de la temporada: descanso desconocido
+  close(mu({ home: null, away: 1 }), base.mu + 2.5);
+  close(mu(undefined), base.mu);
+  const neutral = expected('basketball', ra, 'A', 'D', { neutral: true }).mu;
+  close(mu({ home: 1, away: 2 }, { neutral: true }), neutral - 2.5); // neutral: sigue sin localía
+  const fut = ratingsFromResults(league(['X', 'Y'], () => [2, 1]), { sport: 'soccer' });
+  assert.deepEqual(expected('soccer', fut, 'X', 'Y', { rest: { home: 1, away: 3 }, b2b: 2.5 }), expected('soccer', fut, 'X', 'Y'));
+});
+
 test('ratings: ajuste por rival distingue un calendario débil', () => {
   // X e Y ganan 2-1 cada partido, pero X solo juega contra el colista Z y Y contra el líder W.
   const rs = [

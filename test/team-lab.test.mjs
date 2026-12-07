@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bootLoss, passes, cacheOnlyFetch } from '../scripts/team-lab.mjs';
+import { bootLoss, passes, cacheOnlyFetch, b2bCoef } from '../scripts/team-lab.mjs';
 
 const DAY = 86_400_000;
 const rows = (ls, t0 = 0) => ls.map((l, i) => ({ id: i, t: t0 + i * DAY, l }));
@@ -38,4 +38,12 @@ test('cacheOnlyFetch: lo que no está en caché falla sin pedir a la red', async
   assert.equal(called, false);
   assert.equal(res.ok, false);
   globalThis.fetch = real;
+});
+
+test('b2bCoef: mínimos cuadrados del residuo del margen sobre (visita en b2b − local en b2b), redondeado a 0.1', () => {
+  const g = (margin, mu, home, away) => ({ margin, model: { mu }, rest: { home, away } });
+  const ps = [g(0, 2, 1, 2), g(1, 2, 1, 3), g(5, 1, 2, 1), g(10, 10, 2, 2), g(4, 4, null, 1), g(0, 0, 1, 1)];
+  // x: −1 (r −2), −1 (r −1), +1 (r 4), 0, +1 (r 0), 0 → Σx·r = 2 + 1 + 4 + 0 = 7, Σx² = 4 → 1.75 → 1.8
+  assert.deepEqual(b2bCoef(ps), { coef: 1.8, n: 4 });
+  assert.deepEqual(b2bCoef([g(3, 1, 2, 2)]), { coef: 0, n: 0 });
 });

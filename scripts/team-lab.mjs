@@ -188,6 +188,17 @@ export function fitLoss(sport, data, variant, key = 'main') {
   return meanL(rs, key);
 }
 
+// B2: puntos por noche seguida por mínimos cuadrados, sin intercepto, del residuo del margen (margen − mu) sobre
+// x = (visita en b2b) − (local en b2b), redondeado a 0.1. n: partidos con x ≠ 0.
+export function b2bCoef(preds) {
+  let sxr = 0, n = 0;
+  for (const p of preds) {
+    const x = (p.rest?.away === 1) - (p.rest?.home === 1);
+    if (x) sxr += x * (p.margin - p.model.mu), n++;
+  }
+  return { coef: n ? Math.round((10 * sxr) / n) / 10 : 0, n };
+}
+
 // ---------- variantes (todas declaradas en el plan) ----------
 export const VARIANTS = {
   soccer: {
@@ -197,6 +208,7 @@ export const VARIANTS = {
   },
   basketball: {
     B1: { grid: { halfLife: [30, 60, 90, 120, 180, 365] } },
+    B2: { grid: { b2b: null } }, // sin grilla: b2bCoef en el tramo de ajuste del publicado, ya calibrado
     B3: { grid: { prior: [2, 3, 5, 8, 12] } },
   },
 };
@@ -228,7 +240,12 @@ async function main(args) {
   const data = await loadSport(sport);
   if (args.includes('--ajustar')) {
     const [[k, vals]] = Object.entries(v.grid);
-    for (const x of vals) console.log(`ajuste ${name} ${k}=${x}: ${f4(fitLoss(sport, data, { [k]: x }, v.target ?? 'main'))}`);
+    if (!vals) {
+      const w = windows(sport, data, {});
+      const { coef, n } = b2bCoef(adjust(w.fit, fitNormal(sport, w.fit)));
+      console.log(`ajuste ${name} ${k}=${coef} (mínimos cuadrados, n=${n} con back-to-back de ${w.fit.length}): ${f4(fitLoss(sport, data, { [k]: coef }))}`);
+    }
+    for (const x of vals ?? []) console.log(`ajuste ${name} ${k}=${x}: ${f4(fitLoss(sport, data, { [k]: x }, v.target ?? 'main'))}`);
     console.log(`publicado: ${f4(fitLoss(sport, data, {}, v.target ?? 'main'))}`);
     return;
   }
