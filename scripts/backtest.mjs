@@ -16,7 +16,7 @@ import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate } from '../lib/challenger.mjs';
+import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
 
 export const LAG = 6 * 3_600_000;
 const DAY = 86_400_000;
@@ -239,7 +239,8 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
   return { c, ...at(c, rows.filter((r) => r.y === 'test')) };
 }
 
-const atpMatches = async () => [...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches];
+// Con el Challenger, como en producción (lib/markets.mjs): predictAtp solo mide los partidos ATP (level ≠ challenger).
+const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
 
 // Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss.
 const flat = (c, ps) => scoreAtp(ps.map((x) => ({ ...x, p: calibrate(x.p, c) })));
@@ -249,10 +250,11 @@ export const slopeOf = (fitPreds) => Array.from({ length: 41 }, (_, i) => 0.6 + 
 // favorito decía 65.5 % y ganó 62.7 %; raw = sin pendiente). El registro de picks vio lo mismo (65.8 % dicho, 63.9 % cumplido).
 async function atpEntry() {
   const matches = finished(uniqueById(await atpMatches()));
-  const preds = predictAtp(matches, ATP_SEASON);
-  const slope = slopeOf(predictAtp(matches, ATP_SEASON - 1));
+  const atpYear = (y) => (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === y;
+  const preds = predictAtp(matches, atpYear(ATP_SEASON));
+  const slope = slopeOf(predictAtp(matches, atpYear(ATP_SEASON - 1)));
   const m = flat(slope, preds), raw = scoreAtp(preds);
-  const b = formBaseline(matches, ATP_SEASON);
+  const b = formBaseline(matches.filter((x) => x.level !== 'challenger'), ATP_SEASON);
   const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), raw: { brier: r4(raw.brier), logloss: r4(raw.logloss) },
     baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
   return { ...out, publish: out.brier < out.baseline.brier,

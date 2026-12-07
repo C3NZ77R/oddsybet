@@ -399,3 +399,6 @@ Referencia ATP: `docs/accuracy.json` decía 3152 partidos y log-loss 0.6292; con
 | Superficies (rho dura–arcilla 0.8, dura–césped 0.8, arcilla–césped 0; peso superficie 0.8) | +0.0005 [−0.0023, 0.0033] | −0.0007 [−0.0022, 0.0010] | +0.0021 [−0.0003, 0.0049] | 0.82→0.74 / 0.70→0.64 / 0.94→0.86 | No: mejoró en el ajuste (1.9254→1.9227) y empeoró en 2026; sobreajuste a 2025 |
 
 Task 3b (ajuste conjunto) no se corre: necesitaba que las Tasks 2 y 3 entraran.
+| Un solo Elo (el ATP ve los partidos del Challenger; jugadores unidos por nombre completo) | **−0.0062 [−0.0106, −0.0015]** | 0 (no aplica) | 0 (no aplica) | 0.82→0.82 | **Sí**. En los jugadores con < 20 partidos ATP: 0.6292 → 0.6101; en el resto 0.6272 → 0.6246. Backtest oficial ATP 2026: 0.6269 → 0.6213 |
+
+La regla pedía bajar ATP y Challenger, pero esta variante solo toca el Elo ATP (el del Challenger ya veía el ATP). Se aplicó en el circuito que cambia, con los otros sin empeorar; el tramo sellado decide al final.

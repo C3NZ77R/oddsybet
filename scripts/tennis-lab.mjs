@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { finished, uniqueById, eloStep, matchProb, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate } from '../lib/challenger.mjs';
+import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 
@@ -21,7 +21,8 @@ const WINDOWS = {
 export function window(circuit, name, { sealed = false } = {}) {
   if (name === 'sealed' && !sealed) throw new Error('El tramo sellado solo se abre con --sellado (Task 8).');
   const [from, to] = WINDOWS[circuit][name];
-  const lvl = circuit === 'challenger' ? (m) => m.level === 'challenger' : () => true;
+  // En ATP/WTA no se predicen los partidos del Challenger que la variante «unido» mete en la historia.
+  const lvl = circuit === 'challenger' ? (m) => m.level === 'challenger' : (m) => m.level !== 'challenger';
   return (m) => lvl(m) && m.date >= from && m.date < to;
 }
 
@@ -105,7 +106,7 @@ async function circuits() {
   const atpFull = JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches;
   const wtaFull = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
   return {
-    atp: { matches: finished(uniqueById([...eloSnapshot('atp'), ...atpFull])) },
+    atp: { matches: finished(uniqueById([...eloSnapshot('atp'), ...atpFull])), unido: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
     wta: { matches: finished(uniqueById([...eloSnapshot('wta'), ...wtaFull])) },
     challenger: { matches: finished(uniqueById(challengerSnapshot())), newDrop: NEW_DROP },
   };
@@ -115,19 +116,21 @@ async function circuits() {
 export function compare(c, circuit, variant, { test = 'dev', sealed = false, testWin } = {}) {
   const fit = window(circuit, 'fit');
   const inTest = testWin ?? window(circuit, test, { sealed });
-  const run = (opts) => {
-    const f = predictWith(c.matches, fit, { opts, newDrop: c.newDrop });
-    const t = predictWith(c.matches, inTest, { opts, newDrop: c.newDrop });
+  const run = (opts, ms = c.matches) => {
+    const f = predictWith(ms, fit, { opts, newDrop: c.newDrop });
+    const t = predictWith(ms, inTest, { opts, newDrop: c.newDrop });
     const slope = slopeFit(f);
     return { slope, preds: t.map((r) => ({ ...r, p: calibrate(r.p, slope) })), m: score(t, slope) };
   };
-  const old = run(undefined), neu = variant === undefined ? old : run(variant);
+  // Una variante de datos ({ data: 'unido' }) cambia la historia del circuito que la tenga; los demás quedan iguales.
+  const old = run(undefined);
+  const neu = variant === undefined ? old : variant.data ? (c[variant.data] ? run(undefined, c[variant.data]) : old) : run(variant);
   const boot = bootDiff(old.preds, neu.preds);
   return { n: old.m.n, old: old.m, neu: neu.m, slopeOld: old.slope, slopeNew: neu.slope, diff: boot.mean, lo: boot.lo, hi: boot.hi };
 }
 
 // Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
-export const VARIANTS = { actual: undefined };
+export const VARIANTS = { actual: undefined, unido: { data: 'unido' } };
 
 // Grillas de --ajustar: cada combinación sobre el valor base de la variante.
 const GRIDS = {};

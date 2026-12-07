@@ -87,3 +87,26 @@ test('challenger: pasada la quema, un jugador nuevo arranca NEW_DROP abajo (la A
   assert.equal(ratingOf(ch, 'nuevo').all, 1500 - NEW_DROP);
   assert.equal(ratingOf(atp, 'nuevo').all, 1400);
 });
+
+// ---------- mergedHistory (plan 2026-12-07, Task 4) ----------
+import { mergedHistory } from '../lib/challenger.mjs';
+const espn = (id, date, a, b) => ({ id, date, state: 'post', winner: 'a', a, b, sets: [[6, 4], [6, 4]], surface: 'hard' });
+const ls = (id, date, a, b, level = 'challenger') => ({ id, date, state: 'post', winner: 'a', a, b, sets: [[6, 4], [6, 4]], surface: 'clay', level });
+
+test('mergedHistory: une por nombre completo, no confunde hermanos ni nombres repetidos', () => {
+  const atp = [
+    espn('e1', '2026-01-10', { id: '10', name: 'Juan Manuel Cerúndolo' }, { id: '11', name: 'Francisco Cerúndolo' }),
+    espn('e2', '2026-01-11', { id: '20', name: 'Carlos Pérez' }, { id: '21', name: 'Carlos Pérez' }),
+  ];
+  const ch = [
+    ls('c1', '2026-01-05', { id: 'ls915', name: 'Juan Manuel Cerundolo' }, { id: 'ls1225', name: 'Francisco Cerundolo' }),
+    ls('c2', '2026-01-06', { id: 'ls5', name: 'Carlos Perez' }, { id: 'ls6', name: 'Nadie Nuevo' }),
+    ls('c3', '2026-01-07', { id: 'ls915', name: 'Juan Manuel Cerundolo' }, { id: 'ls6', name: 'Nadie Nuevo' }, 'atp'),
+  ];
+  const out = mergedHistory(atp, ch);
+  assert.deepEqual(out.map((m) => m.id), ['c1', 'c2', 'e1', 'e2']); // por fecha; el partido ATP de LiveScore no se duplica
+  const c1 = out.find((m) => m.id === 'c1'), c2 = out.find((m) => m.id === 'c2');
+  assert.deepEqual([c1.a.id, c1.b.id], ['10', '11']);
+  assert.deepEqual([c2.a.id, c2.b.id], ['ls5', 'ls6']); // "Carlos Pérez" es ambiguo en ESPN: no se une
+  assert.equal(c1.level, 'challenger');
+});

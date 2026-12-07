@@ -138,12 +138,12 @@
   },
   "atp": {
     "season": 2026,
-    "n": 3152,
-    "brier": 0.2199,
-    "logloss": 0.6292,
+    "n": 3757,
+    "brier": 0.2162,
+    "logloss": 0.6213,
     "baseline": {
-      "brier": 0.2366,
-      "logloss": 0.6653
+      "brier": 0.2364,
+      "logloss": 0.6649
     },
     "publish": true,
     "note": "La referencia es la forma: victorias de cada jugador en las 52 semanas previas, convertidas en probabilidad con lo ajustado en la temporada anterior.",
@@ -192,8 +192,8 @@
     },
     "slope": 0.82,
     "raw": {
-      "brier": 0.2202,
-      "logloss": 0.6303
+      "brier": 0.2157,
+      "logloss": 0.6201
     },
     "markets": {
       "n": 3151,
