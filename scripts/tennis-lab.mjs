@@ -106,7 +106,8 @@ async function circuits() {
   const atpFull = JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches;
   const wtaFull = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
   return {
-    atp: { matches: finished(uniqueById([...eloSnapshot('atp'), ...atpFull])), unido: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
+    // El ATP de producción: con el Challenger (Task 4, ya en el modelo).
+    atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
     wta: { matches: finished(uniqueById([...eloSnapshot('wta'), ...wtaFull])) },
     challenger: { matches: finished(uniqueById(challengerSnapshot())), newDrop: NEW_DROP },
   };
@@ -130,7 +131,7 @@ export function compare(c, circuit, variant, { test = 'dev', sealed = false, tes
 }
 
 // Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
-export const VARIANTS = { actual: undefined, unido: { data: 'unido' } };
+export const VARIANTS = { actual: undefined };
 
 // Grillas de --ajustar: cada combinación sobre el valor base de la variante.
 const GRIDS = {};

@@ -419,3 +419,12 @@ No entra: empeora el total de games en los dos circuitos. Hipótesis sin probar:
 **Task 8, tramo sellado (oct–nov 2026, abierto una vez).** Un solo Elo: ATP 0.6221 → 0.6199 (Δ −0.0021, intervalo [−0.0091, 0.0061] con 494 partidos), Brier 0.2160 → 0.2153, ECE 0.0478 → 0.0406. Mismo sentido que en desarrollo; con tan pocos partidos el intervalo no excluye 0. Challenger y WTA sin cambio. Queda en producción.
 
 **Reintento declarado antes de correrlo (2026-12-07).** Glicko falló solo por la pendiente WTA con los mismos parámetros para los tres circuitos. Variante única: Glicko sobre la base nueva (Elo ATP unido), con u0, uMin, c y k elegidos **por circuito** en su propio tramo de ajuste (misma grilla de antes). Se evalúa una vez en desarrollo con la regla de entrada completa, pendiente incluida. Es la segunda mirada al tramo de desarrollo para Glicko: si pasa por poco, pesa menos que la primera.
+
+Resultado del reintento (base: Elo ATP unido). Parámetros del ajuste: ATP u0 150, uMin 40, c 16, k 1.25; Challenger y WTA u0 200, uMin 40, c 16, k 1.5.
+
+| | ATP | Challenger | WTA |
+|---|---|---|---|
+| Δ log-loss | −0.0011 [−0.0019, −0.0002] | −0.0016 [−0.0031, 0.0000] | −0.0016 [−0.0030, −0.0004] |
+| Pendiente | 0.82 → 0.92 | 0.70 → 0.74 | 0.94 → 1.08 |
+
+No entra: la WTA eligió los mismos parámetros que antes y su pendiente vuelve a alejarse de 1. ATP y Challenger solos sí cumplirían, pero adoptarlos ahora sería decidir después de mirar. Para hacerlo bien: probar "Glicko solo en ATP y Challenger" contra un tramo nuevo (diciembre de 2026 en adelante, ≥ 1 mes de partidos).
