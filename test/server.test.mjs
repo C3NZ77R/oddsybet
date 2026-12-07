@@ -56,7 +56,9 @@ test('server: /api/markets?league=nba&game= trae los mercados Oddsy del partido 
 
 test('server: un partido en sede neutral se cotiza sin ventaja local', () => withNba(async () => {
   const ml = async (game) => (await call(`/api/markets?league=nba&game=${game}`)).body.data.markets.find((m) => m.key === 'ml').selections[0].p;
-  const ratings = ratingsFromResults(await getSeasonResults('nba'), { sport: 'basketball' });
+  // Partido terminado: el servidor corta los ratings como cutOf (día UTC de 6 h antes del inicio); con vida media el corte pesa.
+  const cut = Math.floor((Date.parse(fixture('summary-nba-post.json').header.competitions[0].date) - 6 * 3_600_000) / 86_400_000) * 86_400_000;
+  const ratings = ratingsFromResults(await getSeasonResults('nba'), { sport: 'basketball', asOf: cut });
   const want = (neutral) => marketsFor('basketball', expected('basketball', ratings, '8', '5', { neutral })).find((m) => m.key === 'ml').selections[0].p;
   assert.equal(await ml(2), want(true));
   assert.equal(await ml(1), want(false));

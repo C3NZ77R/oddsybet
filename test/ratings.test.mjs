@@ -112,7 +112,7 @@ test('ratings: asOf excluye partidos futuros y acepta número, ISO o Date', () =
 
 test('ratings: la ventaja local sale solo de partidos con sede', () => {
   const rs = [R('1', '2026-01-01', 'A', 'B', 110, 100), R('2', '2026-01-02', 'B', 'A', 104, 100), R('3', '2026-01-03', 'A', 'B', 90, 130, true)];
-  const ra = ratingsFromResults(rs, { sport: 'basketball' });
+  const ra = ratingsFromResults(rs, { sport: 'basketball', halfLife: Infinity });
   assert.equal(ra.avgHome, 107);
   assert.equal(ra.avgAway, 100);
   assert.equal(ra.teams.get('A').gp, 3); // el neutral sí cuenta para la fuerza
@@ -124,7 +124,7 @@ const DEF = { A: 105, B: 115, C: 110, D: 130 };
 const additive = league(['A', 'B', 'C', 'D'], (h, a) => [OFF[h] + DEF[a] - 115 + 1.5, OFF[a] + DEF[h] - 115 - 1.5]);
 
 test('ratings: modelo normal recupera margen y total de una liga aditiva (prior 0)', () => {
-  const ra = ratingsFromResults(additive, { sport: 'basketball', prior: 0 });
+  const ra = ratingsFromResults(additive, { sport: 'basketball', prior: 0, halfLife: Infinity });
   close(ra.avgHome - ra.avgAway, 3);
   const e = expected('basketball', ra, 'A', 'D');
   const k = MU_SHRINK.basketball; // regresión a la media calibrada en el backtest
@@ -206,7 +206,8 @@ test('ratings: halfLife pesa más lo reciente; el valor por defecto sale de HALF
   const asOf = d(11);
   const flat = ratingsFromResults(rs, { sport: 'soccer', asOf, prior: 0, halfLife: Infinity });
   assert.deepEqual(ratingsFromResults(rs, { sport: 'soccer', asOf, prior: 0 }), ratingsFromResults(rs, { sport: 'soccer', asOf, prior: 0, halfLife: HALF_LIFE.soccer }));
-  assert.deepEqual(ratingsFromResults(rs, { sport: 'basketball', asOf, prior: 0 }), ratingsFromResults(rs, { sport: 'basketball', asOf, prior: 0, halfLife: Infinity }));
+  assert.equal(HALF_LIFE.basketball, 365); // laboratorio 2026-12-07, B1: entra en desarrollo y en sellado
+  assert.deepEqual(ratingsFromResults(rs, { sport: 'basketball', asOf, prior: 0 }), ratingsFromResults(rs, { sport: 'basketball', asOf, prior: 0, halfLife: 365 }));
   const decayed = ratingsFromResults(rs, { sport: 'soccer', asOf, prior: 0, halfLife: 30 });
   // '1' goleó a comienzos de año y empató 0-0 al final: con decaimiento su ataque cae hacia lo reciente.
   assert.ok(decayed.teams.get('1').gf < flat.teams.get('1').gf);
