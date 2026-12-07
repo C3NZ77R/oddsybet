@@ -428,3 +428,28 @@ Resultado del reintento (base: Elo ATP unido). Parámetros del ajuste: ATP u0 15
 | Pendiente | 0.82 → 0.92 | 0.70 → 0.74 | 0.94 → 1.08 |
 
 No entra: la WTA eligió los mismos parámetros que antes y su pendiente vuelve a alejarse de 1. ATP y Challenger solos sí cumplirían, pero adoptarlos ahora sería decidir después de mirar. Para hacerlo bien: probar "Glicko solo en ATP y Challenger" contra un tramo nuevo (diciembre de 2026 en adelante, ≥ 1 mes de partidos).
+
+## Anexo 2026-12-07: experimentos de fútbol y básquet (plan `docs/superpowers/plans/2026-12-07-futbol-basquet-laboratorio.md`)
+
+Laboratorio: `scripts/team-lab.mjs`, solo con la caché de ESPN (sin red). `node scripts/team-lab.mjs reproducir` da exactamente lo publicado antes de tocar nada (NBA 0.5740, WNBA 0.6283, LaLiga 1.0003, Premier 1.0638, Champions 0.9417, Libertadores 0.9555, BetPlay 1.0225). Cada variante eligió su valor en el tramo de ajuste y miró desarrollo una sola vez; el sellado se abrió una vez, solo para lo que entró en desarrollo.
+
+| Variante | Ajuste (log-loss del tramo) | Elegido | Desarrollo | Sellado | Resultado |
+|---|---|---|---|---|---|
+| S1 ρ de Dixon-Coles (objetivo Ambos marcan) | −0.2, −0.15 y −0.1 empatan en 0.7013; 0 da 0.7019, 0.1 da 0.7031 | −0.1 (empate → el actual) | no se corre | — | se queda −0.1 |
+| S2 vida media del fútbol | 120: 0.9979 · 365: 0.9914 · 540: 0.9910 · 730: 0.9909 | 730 | 1X2 1.0247 → 1.0242 (Δ −0.0004 [−0.0027, 0.0017]) | — | no entra |
+| S3 prior del fútbol | 2: 0.9937 · 3: 0.9917 · 5: 0.9914 · 8: 0.9933 · 12: 0.9964 | 5 (el actual) | no se corre | — | se queda 5 |
+| B1 vida media del básquet | 30: 0.6209 · 90: 0.6180 · 180: 0.6178 · 365: 0.6177 · sin vida media: 0.6178 | 365 | ganador 0.6117 → 0.6101 (Δ −0.0015 [−0.0025, −0.0007]), ECE 0.0168 → 0.0118; total 0.6928 → 0.6938 (Δ 0.0010, en el borde de la tolerancia) | ganador 0.6027 → 0.6016 (Δ −0.0010 [−0.0018, −0.0003]), ECE 0.0288 → 0.0272; total Δ 0.0002 [−0.0006, 0.0010] | **entra** |
+| B2 descanso (noches seguidas) | mínimos cuadrados: 2.8 puntos (317 de 1492 partidos con back-to-back) | 2.8 | ganador 0.6117 → 0.6079 (Δ −0.0038 [−0.0075, 0.0003]) | — | no entra (el intervalo toca 0) |
+| B3 prior del básquet | 2: 0.6168 · 3: 0.6169 · 5: 0.6178 · 8: 0.6193 · 12: 0.6215 | 2 | ganador 0.6117 → 0.6116 (Δ −0.0000 [−0.0009, 0.0009]) | — | no entra |
+
+Lo que cambió en producción:
+
+- `HALF_LIFE.basketball = 365`. Con la vida media, `scripts/backtest.mjs nba wnba` (corrido solo contra la caché) recalibra k 0.81 → 0.83 y σ_T 19.2 → 19.1; σ queda en 12.5 y el σ_T de la WNBA en 16.4 (fitNormal sobre la WNBA 2025 completa: 16.41 sin vida media, 16.40 con ella). Lo publicado queda NBA 0.5740 → 0.5722 y WNBA 0.6283 → 0.6262. `public/live.js` copia el σ_T nuevo.
+- `RHO = -0.1` queda exportado en `lib/pricing.mjs` y el modelo de fútbol puede traer su ρ; el factor de Dixon-Coles no baja de 0 (un ρ positivo con λ altos daba celdas negativas).
+- `expected()` acepta `{ rest, b2b }` con b2b = 0 por defecto: no cambia nada hasta que B2 entre.
+
+Hallazgos:
+
+- El exceso de confianza en Ambos marcan del registro (dijo 57.5 %, acertó 48.9 % en 452 picks) no viene de ρ: ningún ρ de la grilla mejora Ambos marcan en ajuste. Queda abierto; hay que buscarlo en cómo se elige el pick (o en la línea de la casa), no en la grilla de marcadores.
+- B2 es la variante con más señal (Δ −0.0038) y falla solo por el intervalo. Reintento declarado: con el coeficiente en las unidades de mu antes de la calibración (2.8 / kRel ≈ 2.4, el laboratorio multiplica mu por kRel) y con la temporada NBA 2026-27 completa como desarrollo nuevo; no con otro valor sobre el mismo desarrollo.
+- En el fútbol la temporada 2025 partida 50/30/20 deja ~460 partidos en desarrollo: los intervalos son anchos (±0.002) y ninguna variante de la grilla los supera. Más ligas o más temporadas antes de volver a intentar.
