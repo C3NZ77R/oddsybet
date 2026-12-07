@@ -402,3 +402,14 @@ Task 3b (ajuste conjunto) no se corre: necesitaba que las Tasks 2 y 3 entraran.
 | Un solo Elo (el ATP ve los partidos del Challenger; jugadores unidos por nombre completo) | **−0.0062 [−0.0106, −0.0015]** | 0 (no aplica) | 0 (no aplica) | 0.82→0.82 | **Sí**. En los jugadores con < 20 partidos ATP: 0.6292 → 0.6101; en el resto 0.6272 → 0.6246. Backtest oficial ATP 2026: 0.6269 → 0.6213 |
 
 La regla pedía bajar ATP y Challenger, pero esta variante solo toca el Elo ATP (el del Challenger ya veía el ATP). Se aplicó en el circuito que cambia, con los otros sin empeorar; el tramo sellado decide al final.
+
+**Task 5, saque/resto por partido.** Producción arma ganador, sets, games y hándicap con el centro del saque fijo en 0.64; el ajuste por superficie, torneo y estilo de los jugadores (`setLengthFrom`) solo se usa para el total del 1er set. Se probó pasar ese centro (reajustado cada semana, sin fuga) a todo el partido, en el tramo de desarrollo, con los picks de producción:
+
+| Mercado | ATP ene–sep 2026 | Challenger may–ago 2026 |
+|---|---|---|
+| ou_games | 0.6754 → 0.6792 | 0.6741 → 0.6799 |
+| games_hcp | 0.6738 → 0.6738 | 0.6862 → 0.6868 |
+| ou_sets | 0.6581 → 0.6586 | 0.6593 → 0.6592 |
+| first_set / ml | sin cambio | sin cambio |
+
+No entra: empeora el total de games en los dos circuitos. Hipótesis sin probar: la forma del día (DAY_FORM) se eligió con el centro fijo y absorbe parte de lo que el centro ajustado agrega; probarlas juntas exige declarar la variante antes de mirar desarrollo.
