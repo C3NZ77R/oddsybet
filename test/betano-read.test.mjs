@@ -83,7 +83,8 @@ test('loadReads respeta la ventana, le sirve a gameFor, guarda memo 5 minutos y 
   db.fail = true;
   const err = console.error;
   console.error = () => {};
-  try { assert.deepEqual(await loadReads(db, { now: NOW }), { games: [] }); } finally { console.error = err; }
+  // failed: el servidor guarda esa respuesta 60 s en la CDN y no 30 min (picks sin cuotas de Betano media hora).
+  try { assert.deepEqual(await loadReads(db, { now: NOW }), { games: [], failed: true }); } finally { console.error = err; }
   db.fail = false;
   assert.equal((await loadReads(db, { now: NOW })).games.length, 2);
 });

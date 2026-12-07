@@ -124,6 +124,20 @@ test('currentModel: dos visitas a la vez en una instancia nueva esperan la misma
   assert.equal(calls, 1);
 });
 
+test('modelDegraded: instancia nueva con la base caída → true (la CDN no guarda 30 min picks sin lo aprendido)', async () => {
+  const fresh = await import('../lib/learn.mjs?degraded'); // módulo aparte: memo vacío
+  const err = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(fresh.modelDegraded(), false);
+    assert.equal(await fresh.currentModel({ db: { latestModel: async () => { throw new Error('caído'); } }, now: NOW }), null);
+    assert.equal(fresh.modelDegraded(), true);
+    const good = learnModel({ soccer: rows(50) }, { now: NOW });
+    await fresh.currentModel({ db: { latestModel: async () => good }, now: NOW + 11 * 60_000 });
+    assert.equal(fresh.modelDegraded(), false);
+  } finally { console.error = err; }
+});
+
 test('fitSport: aprende el sesgo de un lado (el Menos sale más de lo prometido y el Más menos) y lo aplica por lado', async () => {
   const { sideSign } = await import('../lib/learn.mjs');
   assert.deepEqual([sideSign('ou_games', 0), sideSign('ou_games', 1), sideSign('1x2', 1), sideSign('1x2', 2), sideSign('dc', 0)], [1, -1, 0, -1, 1]);

@@ -54,6 +54,21 @@ test('server: /api/markets?league=nba&game= trae los mercados Oddsy del partido 
   assert.match(headers['cache-control'], /s-maxage=1800/);
 }));
 
+test('server: con la base caída los mercados salen igual pero solo 60 s en la CDN (no 30 min sin Betano)', () => withNba(async () => {
+  Object.assign(process.env, { SUPABASE_URL: 'https://base-caida.test', SUPABASE_SERVICE_ROLE_KEY: 'x' }); // el fetch de prueba le da 404
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const { status, body, headers } = await call('/api/markets?league=nba&game=1');
+    assert.equal(status, 200);
+    assert.ok(body.data.markets.length > 0);
+    assert.match(headers['cache-control'], /s-maxage=60,/);
+  } finally {
+    console.error = err;
+    delete process.env.SUPABASE_URL, delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+}));
+
 test('server: un partido en sede neutral se cotiza sin ventaja local', () => withNba(async () => {
   const ml = async (game) => (await call(`/api/markets?league=nba&game=${game}`)).body.data.markets.find((m) => m.key === 'ml').selections[0].p;
   // Partido terminado: el servidor corta los ratings como cutOf (día UTC de 6 h antes del inicio); con vida media el corte pesa.

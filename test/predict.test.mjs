@@ -116,3 +116,10 @@ test('findPicks da la hora de Colombia ya escrita (when) y entiende Â«pasado maÃ
   assert.equal(seen.date, '20261113');
   assert.equal(later.day, '2026-11-13');
 });
+
+test('findPicks sin ligas que consultar no deja un rechazo sin manejar (tumbaba el proceso a los 12 s)', async () => {
+  const r = await findPicks({ sport: 'futbol' }, { picksOf, gamesOf, timeoutMs: 20 });
+  assert.deepEqual(r.picks, []);
+  await new Promise((ok) => setTimeout(ok, 60));
+});
+

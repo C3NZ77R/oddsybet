@@ -219,3 +219,21 @@ test('normEvent: penales con prórroga (reloj en 120\') o directos (~99\'); aet 
   assert.equal(e.normEvent(ev('STATUS_FINAL_PEN'), 'libertadores').status.aet, null);
   assert.equal('aet' in e.normEvent(ev('STATUS_FULL_TIME', 5400), 'laliga').status, false);
 });
+
+test('fetchJson: la copia vieja cubre una caída de ESPN 10 min pasada su vigencia, no para siempre', async () => {
+  const real = globalThis.fetch, now = Date.now;
+  let ok = true;
+  globalThis.fetch = async () => (ok ? new Response(JSON.stringify({ v: 1 })) : new Response('', { status: 403 }));
+  let t = 4e12;
+  Date.now = () => t;
+  const url = 'https://example.test/stale-bound';
+  try {
+    assert.deepEqual(await e.fetchJson(url, 60_000), { v: 1 });
+    ok = false;
+    t += 9 * 60_000;
+    assert.deepEqual(await e.fetchJson(url, 60_000), { v: 1 }); // 9 min: dentro de vigencia + 10 min
+    t += 9 * 60_000;
+    await assert.rejects(e.fetchJson(url, 60_000), { status: 502 }); // 18 min: antes renovaba el reloj y servía el marcador congelado
+  } finally { globalThis.fetch = real; Date.now = now; }
+});
+

@@ -11,7 +11,7 @@ import { getProps } from './lib/props.mjs';
 import { getMarkets, getPicks, getAccuracy, getTennisGames, tourElo, tennisSource } from './lib/markets.mjs';
 import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
-import { currentModel } from './lib/learn.mjs';
+import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { parseBody, rateOk } from './lib/chat.mjs';
 import { chatFromEnv } from './lib/chat-service.mjs';
@@ -72,15 +72,24 @@ const overOf = (url) => {
   return url.searchParams.get('game') ? { ...(spread != null && { spread: Number(spread) }), ...(total != null && { total: Number(total) }) } : {};
 };
 
+// Respuesta armada con la base caída (sin Betano o sin lo aprendido): 60 s en la CDN en vez de 30 min. Un Symbol no sale
+// en el JSON.
+const SHORT = Symbol('caché corta');
+const SHORT_S = 60;
+const short = (body, bad) => (bad ? { ...body, [SHORT]: true } : body);
 // La lectura de Betano guardada (lib/betano-read.mjs) para cotizar en sus líneas; sin base configurada, null.
 const betanoBook = async () => { const db = dbFromEnv(); return db ? loadReads(db) : null; };
 
 const ROUTES = {
   '/api/leagues': async () => ({ source: 'espn', data: LEAGUES }),
-  '/api/markets': async (url) => getMarkets(leagueParam(url), { game: param(url, 'game', RX.game), date: param(url, 'date', RX.date), over: overOf(url), book: await betanoBook() }),
+  '/api/markets': async (url) => {
+    const league = leagueParam(url), book = await betanoBook();
+    return short(await getMarkets(league, { game: param(url, 'game', RX.game), date: param(url, 'date', RX.date), over: overOf(url), book }), book?.failed);
+  },
   '/api/picks': async (url) => {
     const league = leagueParam(url), date = param(url, 'date', RX.date);
-    return getPicks(league, { date, model: await currentModel(), book: await betanoBook() }); // con lo que aprendió el registro de picks
+    const [model, book] = [await currentModel(), await betanoBook()]; // con lo que aprendió el registro de picks
+    return short(await getPicks(league, { date, model, book }), book?.failed || modelDegraded());
   },
   '/api/accuracy': async () => ({ source: 'oddsy', data: getAccuracy() }),
   // Registro de picks de la liga (lib/picklog.mjs); sin Supabase, data null y la vista no lo muestra.
@@ -240,7 +249,8 @@ export async function handler(req, res) {
       if (url.pathname === '/api/photo') return await photoRoute(res, url);
       const route = ROUTES[url.pathname];
       if (!route) throw espn.httpError(404, 'No encontrado');
-      json(res, 200, await route(url), EDGE_S[url.pathname] ?? 300);
+      const body = await route(url);
+      json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300);
       return;
     }
     const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
