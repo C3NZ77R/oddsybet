@@ -391,7 +391,7 @@ export function sortableTable({ columns = [], rows = [], sortKey = null, sortDir
       draw(c.key);
       return;
     }
-    if (e.target.closest('[data-more]')) { limit += pageSize; draw(); return; }
+    if (e.target.closest('.tbl-more')) { limit += pageSize; draw(); return; } // no [data-more]: scrollhint.js lo pone en .table-wrap
     const r = rowFrom(e);
     if (r) onRowClick(r, e);
   });

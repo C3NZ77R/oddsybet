@@ -330,7 +330,7 @@ async function renderList(root, ctx, lg, state) {
       p.textContent = state.paused ? 'Reanudar' : 'Pausar actualización';
       return;
     }
-    const s = e.target.closest('[data-soon], [data-sport]');
+    const s = e.target.closest('button[data-soon], button[data-sport]'); // solo botones: <body> también lleva data-sport (app.js)
     if (s) {
       state.soon = Number(s.dataset.soon ?? state.soon);
       state.sport = s.dataset.sport ?? state.sport;
