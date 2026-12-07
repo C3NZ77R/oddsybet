@@ -131,6 +131,8 @@ export const VARIANTS = { actual: undefined };
 
 // Grillas de --ajustar: cada combinación sobre el valor base de la variante.
 const GRIDS = {};
+// hc/hg/cg de la grilla → rho del Elo.
+const asOpts = ({ hc, hg, cg, ...o }) => (hc == null ? o : { ...o, rho: { 'hard-clay': hc, 'hard-grass': hg, 'clay-grass': cg } });
 // uMin ≥ u0 deja la duda fija para todos (un K más grande disfrazado): esas combinaciones no cuentan.
 const combos = (grid) => Object.entries(grid).reduce((acc, [k, vs]) => acc.flatMap((o) => vs.map((v) => ({ ...o, [k]: v }))), [{}]).filter((o) => !(o.uMin >= o.u0));
 
@@ -138,7 +140,7 @@ const combos = (grid) => Object.entries(grid).reduce((acc, [k, vs]) => acc.flatM
 export function tune(data, base, grid) {
   let best = null;
   for (const c of combos(grid)) {
-    const o = { ...base, ...c };
+    const o = asOpts({ ...base, ...c });
     const ll = ['atp', 'challenger', 'wta'].reduce((s, k) => {
       const f = predictWith(data[k].matches, window(k, 'fit'), { opts: o, newDrop: data[k].newDrop });
       return s + score(f, slopeFit(f)).logloss;

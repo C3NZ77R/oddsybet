@@ -396,3 +396,6 @@ Laboratorio: `scripts/tennis-lab.mjs`. Ajuste 2025 (Challenger feb–abr 2026), 
 Lectura: el K actual es bajo (el Elo reacciona poco) y la incertidumbre corrige casi toda la sobreconfianza de ATP. Falló solo por la regla de la pendiente en WTA, que no se cambió después de ver el resultado. Para volver a probarlo, la variante tiene que declararse antes de mirar el tramo de desarrollo (por ejemplo, parámetros por circuito ajustados solo en el tramo de ajuste).
 
 Referencia ATP: `docs/accuracy.json` decía 3152 partidos y log-loss 0.6292; con los datos de hoy el backtest oficial da 3757 y 0.6269, y el laboratorio reproduce eso exacto.
+| Superficies (rho dura–arcilla 0.8, dura–césped 0.8, arcilla–césped 0; peso superficie 0.8) | +0.0005 [−0.0023, 0.0033] | −0.0007 [−0.0022, 0.0010] | +0.0021 [−0.0003, 0.0049] | 0.82→0.74 / 0.70→0.64 / 0.94→0.86 | No: mejoró en el ajuste (1.9254→1.9227) y empeoró en 2026; sobreajuste a 2025 |
+
+Task 3b (ajuste conjunto) no se corre: necesitaba que las Tasks 2 y 3 entraran.
