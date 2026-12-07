@@ -119,3 +119,31 @@ test('challengerForAtp: si LiveScore se cuelga o falla, el snapshot a tiempo', a
   assert.deepEqual(await challengerForAtp({ get: () => Promise.reject(new Error('caída')), ms: 50 }), hung);
   assert.deepEqual(await challengerForAtp({ get: async () => [{ id: 'x' }], ms: 50 }), [{ id: 'x' }]);
 });
+
+// ---------- revisión del tenis 2026-12-07 ----------
+test('mergedHistory: une aunque una fuente escriba el apellido primero o el guion distinto', () => {
+  const atp = [espn('e1', '2026-01-10', { id: '10', name: 'Zhang Zhizhen' }, { id: '11', name: 'SoonWoo Kwon' }),
+    espn('e2', '2026-01-11', { id: '12', name: 'Felix Auger-Aliassime' }, { id: '13', name: 'Otro Uno' })];
+  const ch = [ls('c1', '2026-01-05', { id: 'ls1', name: 'Zhizhen Zhang' }, { id: 'ls2', name: 'Soon-Woo Kwon' }),
+    ls('c2', '2026-01-06', { id: 'ls3', name: 'Felix Auger Aliassime' }, { id: 'ls4', name: 'Nadie Nuevo' })];
+  const out = mergedHistory(atp, ch);
+  assert.deepEqual(out.filter((m) => m.level).flatMap((m) => [m.a.id, m.b.id]), ['10', '11', '12', 'ls4']);
+});
+
+
+import { ratingIdOf } from '../lib/challenger.mjs';
+import { eloFrom } from '../lib/tennis.mjs';
+test('ratingIdOf: quien sube del Challenger llega a su primer partido de ESPN con el rating de LiveScore', () => {
+  const atp = [espn('e1', '2026-01-10', { id: '20', name: 'Carlos Pérez' }, { id: '21', name: 'Carlos Pérez' }),
+    espn('e2', '2026-01-11', { id: '30', name: 'Juan Equis' }, { id: '31', name: 'Otro Uno' })];
+  const ch = [ls('c1', '2026-01-05', { id: 'ls7', name: 'Zhizhen Zhang' }, { id: 'ls8', name: 'Otro Dos' }),
+    ls('c2', '2026-01-06', { id: 'ls5', name: 'Carlos Perez' }, { id: 'ls8', name: 'Otro Dos' }),
+    ls('c3', '2026-01-07', { id: 'ls6', name: 'Juan Equis' }, { id: 'ls8', name: 'Otro Dos' })];
+  const long = mergedHistory(atp, ch);
+  const rid = ratingIdOf(long, eloFrom(long));
+  assert.equal(rid({ id: '99', name: 'Zhang Zhizhen' }), 'ls7');
+  assert.equal(rid({ id: '22', name: 'Carlos Pérez' }), '22'); // en ESPN el nombre es de dos ids: no se une
+  assert.equal(rid({ id: '32', name: 'Juan Equis' }), '32'); // en ESPN ese nombre ya es de otro id
+  assert.equal(rid({ id: '20', name: 'Carlos Pérez' }), '20'); // ya tiene rating
+  assert.equal(rid({ id: '98', name: 'Nadie' }), '98');
+});
