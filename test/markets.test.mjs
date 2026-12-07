@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
 import { matchDist, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
-import { calibrate, mergedHistory, getChallengerHistory, challengerSnapshot } from '../lib/challenger.mjs';
+import { calibrate, mergedHistory, challengerForAtp } from '../lib/challenger.mjs';
 import { getSeasonResults } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 
@@ -293,7 +293,7 @@ test('mercados: un partido de tenis terminado se cotiza con el Elo de antes de j
   async () => {
     const { data } = await getMarkets('atp', { game: '182677', date: '20260913' });
     // el Elo ATP usa la historia larga (data/atp-elo.json), la de 24 meses y el Challenger (como lib/markets.mjs)
-    const history = finished(uniqueById(mergedHistory(await getEloHistory(), await getChallengerHistory().catch(() => challengerSnapshot()))));
+    const history = finished(uniqueById(mergedHistory(await getEloHistory(), await challengerForAtp())));
     const m = history.find((x) => x.id === '182677');
     const p = (elo) => matchProb(elo, m.a.id, m.b.id, m.surface);
     const ml = sel(pick(data.markets, 'ml'), 'A. Zverev').p; // la de matchDistFrom: reproduce p a 1e-4

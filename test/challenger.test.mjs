@@ -110,3 +110,12 @@ test('mergedHistory: une por nombre completo, no confunde hermanos ni nombres re
   assert.deepEqual([c2.a.id, c2.b.id], ['ls5', 'ls6']); // "Carlos Pérez" es ambiguo en ESPN: no se une
   assert.equal(c1.level, 'challenger');
 });
+
+import { challengerForAtp } from '../lib/challenger.mjs';
+test('challengerForAtp: si LiveScore se cuelga o falla, el snapshot a tiempo', async () => {
+  const t0 = Date.now();
+  const hung = await challengerForAtp({ get: () => new Promise(() => {}), ms: 50 });
+  assert.ok(Date.now() - t0 < 1000 && Array.isArray(hung));
+  assert.deepEqual(await challengerForAtp({ get: () => Promise.reject(new Error('caída')), ms: 50 }), hung);
+  assert.deepEqual(await challengerForAtp({ get: async () => [{ id: 'x' }], ms: 50 }), [{ id: 'x' }]);
+});
