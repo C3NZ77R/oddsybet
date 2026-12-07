@@ -65,7 +65,7 @@ export const propKey = (p) => encodeURIComponent(JSON.stringify({ a: p.athleteId
 // ---------- casas ----------
 // Colores aproximados de marca + iniciales; oddsy = nuestro modelo.
 export const BOOKS = {
-  oddsy: { name: 'Oddsy', color: '#22c55e', ini: 'CF' },
+  oddsy: { name: 'Oddsy', color: '#22c55e', ini: 'OD' },
   pinnacle: { name: 'Pinnacle', color: '#f47a20', ini: 'PIN' },
   draftkings: { name: 'DraftKings', color: '#53d337', ini: 'DK' },
   fanduel: { name: 'FanDuel', color: '#1493ff', ini: 'FD' },

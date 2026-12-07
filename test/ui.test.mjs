@@ -37,6 +37,10 @@ test('bookInfo normaliza claves y títulos; bookChip escapa casas desconocidas',
   assert.ok(chip.includes('&lt;script&gt;'));
 });
 
+test('bookChip de Oddsy: iniciales OD (CF quedó de Coflas Bet)', () => {
+  assert.match(String(bookChip('oddsy')), />OD<\/i>/);
+});
+
 test('hitBar: 10 segmentos y % de acierto sin contar pushes', () => {
   const s = String(hitBar([true, false, null, true], { label: true }));
   assert.equal((s.match(/<i class=/g) || []).length, 10);
