@@ -206,3 +206,10 @@ test('superficie: «Challenger» no es Halle (hierba solo con la palabra entera)
   assert.ok(challengerSnapshot().filter((m) => /challenger/i.test(m.tournament)).every((m) => m.surface !== 'grass')); // al leer el snapshot
 });
 
+test('a 5 sets: la ronda final de la qualy de Wimbledon (hombres); el resto de la qualy, a 3', () => {
+  assert.equal(one('Wimbledon', 'Qualifying Final', true, [[6, 4], [6, 4], [6, 4]]).bestOf, 5);
+  assert.equal(one('Wimbledon', 'Qualifying 2nd Round', true, [[6, 4], [6, 4]]).bestOf, 3);
+  assert.equal(one('US Open', 'Qualifying Final', true, [[6, 4], [6, 4]]).bestOf, 3);
+  const wq = T.offlineForm('atp').singles.filter((m) => m.tournament === 'Wimbledon' && m.round === 'Qualifying Final');
+  assert.ok(wq.length && wq.every((m) => m.bestOf === 5)); // también al leer el snapshot
+});
