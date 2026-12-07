@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normMatchStats, statRates, expectedStat, statDist, cardsMarkets } from '../lib/corners.mjs';
+import { normMatchStats, statRates, expectedStat, statDist, cardsMarkets, leagueMatchIds } from '../lib/corners.mjs';
 import { MAX_P } from '../lib/pricing.mjs';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -66,4 +66,24 @@ test('tarjetas: nada por encima de MAX_P; en un total cae la línea entera (Más
   for (const m of ms) for (const s of m.selections) assert.ok(s.p <= MAX_P, `${m.key} ${s.name} ${s.line}`);
   const home = ms.find((m) => m.key === 'cards_home_ou'); // Menos 1.5 con media 0.3 sale al 96%
   assert.deepEqual(home.selections.map((s) => [s.name, s.line]), [['Más', 0.5], ['Menos', 0.5]]);
+});
+
+test('leagueMatchIds: a lo sumo 6 calendarios en vuelo y solo ids numéricos en la URL', async (t) => {
+  const reply = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  const ids = [...Array.from({ length: 20 }, (_, i) => String(100 + i)), '../x', null];
+  const urls = [];
+  let active = 0, peak = 0;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('/teams')) return reply({ sports: [{ leagues: [{ teams: ids.map((id) => ({ team: { id } })) }] }] });
+    urls.push(u.pathname);
+    peak = Math.max(peak, ++active);
+    await new Promise((r) => setTimeout(r, 2));
+    active--;
+    return reply({ events: [] });
+  });
+  assert.deepEqual(await leagueMatchIds('epl'), []);
+  assert.equal(urls.length, 20);
+  assert.ok(urls.every((p) => /\/teams\/\d+\/schedule$/.test(p)), urls.join());
+  assert.ok(peak > 1 && peak <= 6, `pico ${peak}`);
 });
