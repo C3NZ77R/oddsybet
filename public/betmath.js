@@ -91,6 +91,19 @@ export function onOff(games, mate, valueOf, line, side = 'Over') {
   return { with: part(true), without: part(false) };
 }
 
+// Dos props ({ games, valueOf, line, side }) en los partidos que jugaron ambos, sin los push de ninguno.
+export function pairHits(a, b) {
+  const bv = new Map((b.games ?? []).map((g) => [String(g.eventId), b.valueOf(g)]));
+  let n = 0, aHits = 0, bHits = 0, both = 0;
+  for (const g of a.games ?? []) {
+    const va = a.valueOf(g), vb = bv.get(String(g.eventId));
+    if (!Number.isFinite(va) || !Number.isFinite(vb) || va === a.line || vb === b.line) continue;
+    const ha = beats(va, a.line, a.side), hb = beats(vb, b.line, b.side);
+    n++; aHits += ha; bHits += hb; both += ha && hb;
+  }
+  return { n, aHits, bHits, both };
+}
+
 const num = (x) => String(Math.round(x * 10) / 10);
 const LOC = { all: '', home: ' de local', away: ' de visitante' };
 

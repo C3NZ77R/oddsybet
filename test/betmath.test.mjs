@@ -74,6 +74,14 @@ test('onOff: con y sin un compañero, solo en las temporadas que compartieron', 
   assert.deepEqual(m.onOff(games, { games: [] }, (g) => g.stats.pts, 25.5).with, { n: 0, avg: null, pct: null });
 });
 
+test('pairHits: aciertos de dos props en los partidos que comparten', () => {
+  const log = (vals) => vals.map((v, i) => ({ eventId: `ev${i}`, stats: { pts: v } }));
+  const a = { games: log([30, 30, 30, 10, 10, 27]), valueOf: (g) => g.stats.pts, line: 25.5, side: 'Over' };
+  const b = { games: log([8, 8, 2, 2, 8]).concat({ eventId: 'otro', stats: { pts: 9 } }), valueOf: (g) => g.stats.pts, line: 5.5, side: 'Over' };
+  assert.deepEqual(m.pairHits(a, b), { n: 5, aHits: 3, bHits: 3, both: 2 }); // ev5 y 'otro' no son compartidos
+  assert.deepEqual(m.pairHits(a, { ...b, line: 8 }), { n: 2, aHits: 1, bHits: 0, both: 0 }); // los push de b quedan fuera
+});
+
 const gamelogOf = (pts) => ({ athlete: { name: 'Jayson Tatum' }, games: pts.map((v, i) => ({ ...GAMES[i], stats: { pts: v } })) });
 const PTS = { key: 'pts', name: 'Puntos' };
 

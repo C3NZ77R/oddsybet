@@ -1,8 +1,10 @@
 // Shell de Oddsy Bet: router por hash, montaje de vistas, chips de liga y boleto "Mis picks".
 import { api } from './api.js';
 import { store, encodePicks, decodePicks } from './store.js';
-import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw, waIcon } from './ui.js';
+import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw, waIcon, parsePropKey, dataOf } from './ui.js';
 import { LEAGUES, leagueById } from './leagues.js';
+import { pairHits } from './betmath.js';
+import { statOf } from './stats.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
 import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
 import { initChat } from './chat.js';
@@ -221,8 +223,32 @@ function renderSlip() {
       <div><dt title="Solo una referencia: picks del mismo partido se influyen entre sí y cada casa combina a su manera">Cuota combinada</dt><dd>${fmtOdds(total)}</dd></div>
       <div><dt title="Probabilidad implícita en la cuota combinada, con el margen de Oddsy">Probabilidad</dt><dd>${fmtPct(total ? 1 / total : null, 1)}</dd></div>
     </dl>
+    <div data-pairs></div>
     <p class="slip-note"><b>${RG_LINE}</b></p>
     <div class="slip-actions"><button type="button" class="btn btn-primary" data-share>Compartir</button><button type="button" class="btn btn-wa" data-share-wa>${waIcon}WhatsApp</button><button type="button" class="btn" data-clear>Vaciar</button></div>`;
+  renderPairs(picks);
+}
+
+// Props del mismo partido: cuánto acierta uno cuando acierta el otro, con los game logs de los dos jugadores.
+let pairsRun = 0;
+async function renderPairs(picks) {
+  const run = ++pairsRun;
+  const legs = picks.map((p) => ({ p, k: parsePropKey(p.id) })).filter(({ p, k }) => k?.athleteId != null && k.gameId != null && k.stat && Number.isFinite(k.line) && leagueById(p.league));
+  const pairs = legs.flatMap((a, i) => legs.slice(i + 1).filter((b) => String(b.k.gameId) === String(a.k.gameId) && String(b.k.athleteId) !== String(a.k.athleteId)).map((b) => [a, b])).slice(0, 6);
+  if (!pairs.length) return;
+  const keyOf = (x) => `${x.p.league}|${x.k.athleteId}`;
+  const keys = [...new Set(pairs.flat().map(keyOf))];
+  const logs = new Map(await Promise.all(keys.map(async (key) => [key, dataOf(await api.gamelog(...key.split('|')).catch(() => null))])));
+  const box = $('#slipFoot [data-pairs]');
+  if (run !== pairsRun || !box) return;
+  const leg = (x) => ({ games: logs.get(keyOf(x))?.games, valueOf: (g) => statOf(leagueById(x.p.league).sport, x.k.stat, g.stats), line: x.k.line, side: x.k.side });
+  const pct = (a, b) => fmtPct(b ? a / b : null, 0);
+  box.innerHTML = h`${pairs.map(([a, b]) => {
+    const r = pairHits(leg(a), leg(b)), A = a.k.player, B = b.k.player;
+    return r.n < 3 || !r.aHits
+      ? h`<p class="slip-note">${A} y ${B}: hay pocos partidos juntos para comparar sus picks.</p>`
+      : h`<p class="slip-note">${A} y ${B}: en ${r.n} partidos juntos, cuando ${A} acertó, ${B} también el ${pct(r.both, r.aHits)} de las veces (en total, el ${pct(r.bHits, r.n)}).${r.n < 8 ? ' Muestra pequeña.' : ''}</p>`;
+  })}`;
 }
 
 const wide = window.matchMedia('(min-width: 1280px)');

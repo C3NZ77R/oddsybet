@@ -22,7 +22,7 @@ const ALLOWED = { pts: 'points', reb: 'rebounds', ast: 'assists', '3pm': 'three'
 // --- utilidades ---
 const str = (x) => (x == null ? '' : String(x)); // los helpers de texto de ui.js devuelven objetos Safe
 const esc = ui.esc;
-const { dataOf, propKey } = ui;
+const { dataOf, propKey, parsePropKey } = ui;
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const fmtLine = (x) => (Number.isFinite(x) ? String(x) : '—');
@@ -47,20 +47,6 @@ export const medianLine = (vals, stat) => {
   const med = bm.summarize(vals.slice(0, 20)).median;
   return own ?? (med == null ? 0.5 : Math.floor(med) + 0.5);
 };
-
-// Clave de propKey (ui.js). El router ya decodifica el segmento; se acepta también la clave sin decodificar.
-export function parsePropKey(key) {
-  for (const raw of [key, safeDecode(key)]) {
-    try {
-      const k = JSON.parse(raw);
-      if (k && typeof k === 'object') return { athleteId: k.a ?? null, player: String(k.p ?? ''), stat: k.s ?? null, line: Number.isFinite(k.l) ? k.l : null, side: k.o === 'Under' ? 'Under' : 'Over', gameId: k.g ?? null };
-    } catch { /* prueba la otra forma */ }
-  }
-  return null;
-}
-function safeDecode(s) {
-  try { return decodeURIComponent(s); } catch { return s; }
-}
 
 // Caché en memoria de game logs y detalles de partido, compartida por la lista y el detalle.
 const cache = new Map(); // clave -> { at, p: promesa }

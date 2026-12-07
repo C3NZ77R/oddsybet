@@ -61,6 +61,19 @@ export const ymd = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.get
 export const dataOf = (r) => (r && typeof r === 'object' && !Array.isArray(r) && 'data' in r ? r.data : r);
 // Clave de un prop: URL del detalle (#/liga/props/<clave>), id del pick y clave de "Populares".
 export const propKey = (p) => encodeURIComponent(JSON.stringify({ a: p.athleteId ?? null, p: p.player, s: p.stat, l: p.line ?? null, o: p.side, g: p.gameId ?? null }));
+// La inversa de propKey. El router ya decodifica el segmento; se acepta también la clave sin decodificar.
+export function parsePropKey(key) {
+  for (const raw of [key, safeDecode(key)]) {
+    try {
+      const k = JSON.parse(raw);
+      if (k && typeof k === 'object') return { athleteId: k.a ?? null, player: String(k.p ?? ''), stat: k.s ?? null, line: Number.isFinite(k.l) ? k.l : null, side: k.o === 'Under' ? 'Under' : 'Over', gameId: k.g ?? null };
+    } catch { /* prueba la otra forma */ }
+  }
+  return null;
+}
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
 
 // ---------- casas ----------
 // Colores aproximados de marca + iniciales; oddsy = nuestro modelo.

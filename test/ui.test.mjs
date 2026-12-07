@@ -37,6 +37,13 @@ test('bookInfo normaliza claves y títulos; bookChip escapa casas desconocidas',
   assert.ok(chip.includes('&lt;script&gt;'));
 });
 
+test('parsePropKey (ui.js, lo usa el boleto) deshace propKey, decodificada o no', async () => {
+  const { propKey, parsePropKey } = await import('../public/ui.js');
+  const p = { athleteId: '3', player: 'Ana', stat: 'pts', line: 20.5, side: 'Under', gameId: '9' };
+  for (const k of [propKey(p), decodeURIComponent(propKey(p))]) assert.deepEqual(parsePropKey(k), p);
+  assert.equal(parsePropKey('%%no'), null);
+});
+
 test('bookChip de Oddsy: iniciales OD (CF quedó de Coflas Bet)', () => {
   assert.match(String(bookChip('oddsy')), />OD<\/i>/);
 });
