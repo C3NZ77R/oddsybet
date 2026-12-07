@@ -30,7 +30,7 @@ test('calibration: Brier, log-loss (p = 1 que falla no da Infinity) y tramos de 
 });
 
 test('levels: cuenta señales por nivel y si acierta su lado', () => {
-  // NBA a la mitad con línea 224.5: se esperan 112.25 con desvío √(19.2² · 0.5) ≈ 13.58.
+  // NBA a la mitad con línea 224.5: se esperan 112.25 con desvío √(19.1² · 0.5) ≈ 13.51.
   const rows = [{ current: 140, f: 0.5, line: 224.5, won: true }, { current: 112, f: 0.5, line: 224.5, won: false }, { current: 95, f: 0.5, line: 224.5, won: true }];
   assert.deepEqual(levels('basketball', rows), [
     { level: 1, n: 1, hit: 0, share: 1 / 3 }, // z ≈ −1.3 → Menos, pero terminó en Más
