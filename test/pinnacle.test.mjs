@@ -109,3 +109,20 @@ test('consensusLine: 1X2 de tres salidas suma 1', () => {
   assert.ok(Math.abs(c.ml.reduce((s, x) => s + x, 0) - 1) < 1e-12);
   assert.ok(c.ml[0] > 0.65 && c.ml[0] < 0.7);
 });
+
+test('pinnacleLines: «United», «City» o «Real» en común no bastan para cruzar dos partidos distintos', async () => {
+  _reset();
+  const at = '2026-12-12T15:00:00Z';
+  const ev = (home_team, away_team, h, a) => ({ home_team, away_team, commence_time: at, bookmakers: [{ key: 'pinnacle', markets: [
+    { key: 'h2h', outcomes: [out(home_team, h), out('Draw', 3.5), out(away_team, a)] }] }] });
+  const events = [ev('Leeds United', 'West Ham United', 1.5, 7), ev('Newcastle United', 'Manchester United', 3.2, 2.2),
+    ev('Real Sociedad', 'Real Betis', 2.0, 4.0), ev('Bayern München', 'Athletic Club', 1.2, 12)];
+  const fetch = async () => new Response(JSON.stringify(events), { headers: { 'x-requests-remaining': '400' } });
+  const game = (id, home, away) => ({ id, start: at, home: { name: home }, away: { name: away } });
+  const got = await pinnacleLines('epl', [game('utd', 'Newcastle United', 'Manchester United'), game('real', 'Real Madrid', 'Real Oviedo'),
+    game('city', 'Manchester City', 'Real Betis'), game('alias', 'Bayern Munich', 'Athletic Bilbao')], { key: 'k', fetch });
+  assert.ok(got.get('utd').close.ml[2] > got.get('utd').close.ml[0], 'toma su propio partido, con el visitante favorito');
+  assert.equal(got.has('real'), false);
+  assert.equal(got.has('city'), false);
+  assert.ok(got.get('alias').close.ml[0] > 0.65, 'un nombre en otro idioma se sigue cruzando');
+});

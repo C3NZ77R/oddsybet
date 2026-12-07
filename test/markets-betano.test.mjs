@@ -193,7 +193,8 @@ test('picksOf: con un ajuste aprendido en uso el lado del pick es el más probab
   assert.ok(pick.p > 0.6 && pick.minOdds < 1.8, `${pick.p}`);
   // Un ajuste de otra versión del modelo base no se aplica (lib/learn.mjs, MODEL_V), ni se aplica nada con la línea de la casa.
   assert.deepEqual(picksOf('tennis', ou, { model: model(1), league: 'atp' }).map((p) => [p.name, p.p]), [['Más', 0.52]]);
-  assert.deepEqual(picksOf('tennis', ou, { model: model(2), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.52]]);
+  const firm = [{ ...ou[0], selections: ou[0].selections.map((s, i) => ({ ...s, p: [0.56, 0.44][i] })) }];
+  assert.deepEqual(picksOf('tennis', firm, { model: model(2), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.56]]);
 });
 
 test('picksOf: el acierto histórico sale del registro (model.bins) si el tramo junta 100 picks; si no, del backtest', () => {
@@ -242,4 +243,15 @@ test('getPicks: el destacado no es un sospechoso; uno que Betano paga menos de l
     assert.deepEqual([b[1].market, b[1].value, b[1].featured], ['dc', false, true]);
     assert.equal(f2.length, 1);
   });
+});
+
+test('picksOf: con la línea de la casa una moneda al aire (menos de 55 %) solo sale si Betano paga la cuota mínima', () => {
+  const ou = (p, betano) => [{ key: 'ou', label: 'Total de puntos 221.5', selections: [{ name: 'Más', line: 221.5, p, fair: 1.96, oddsy: 1.86, ...(betano && { betano }) }, { name: 'Menos', line: 221.5, p: 1 - p, fair: 2.04, oddsy: 1.93 }] }];
+  const mkt = { x: { mkt: 1 } };
+  assert.deepEqual(picksOf('basketball', ou(0.51), mkt), []); // 0.51 × 1.86 pierde plata
+  assert.deepEqual(picksOf('basketball', ou(0.51, 1.9), mkt), []); // mínima 2.06
+  assert.equal(picksOf('basketball', ou(0.51, 2.1), mkt).length, 1);
+  assert.deepEqual(picksOf('basketball', ou(0.51, 2.6), mkt), [], '+33 %: más probable un mal emparejamiento que un regalo');
+  assert.equal(picksOf('basketball', ou(0.55), mkt).length, 1);
+  assert.equal(picksOf('basketball', ou(0.51)).length, 1, 'sin línea de la casa la p es del modelo: no cambia');
 });

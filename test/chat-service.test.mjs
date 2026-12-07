@@ -37,7 +37,7 @@ test('en producción el resumen sale del registro y de los destacados del API pr
   const d = await svc.digest();
   assert.match(d.text, /REGISTRO REAL/);
   assert.match(d.text, /✓ Boston Celtics vs Detroit Pistons · Gana Boston Celtics \(70 %\) · 110-99/);
-  assert.match(d.text, /- NBA · Los Angeles Lakers vs Denver Nuggets · hoy [\d:]+ [ap]\. m\. · Gana Los Angeles Lakers · 66 % · mínima 1\.60/);
+  assert.match(d.text, /- NBA · Los Angeles Lakers vs Denver Nuggets · (hoy|mañana) [\d:]+ [ap]\. m\. · Gana Los Angeles Lakers · 66 % · mínima 1\.60/);
   assert.deepEqual(d.suggest, ['¿Qué opinas de Los Angeles Lakers vs Denver Nuggets?']);
   assert.ok(net.urls.includes(`${HOST}/api/picks?league=nba&date=${today}`) && net.urls.includes(`${HOST}/api/games?league=nba&date=${today}`));
   assert.ok(!net.urls.includes(`${HOST}/api/chat`)); // GET /api/chat no se llama a sí mismo

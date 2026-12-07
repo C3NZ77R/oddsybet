@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { propLine, playerProps, getProps, oppEvents, oppTotals, oppFactor, withOpp, OPP } from '../lib/props.mjs';
-import { normGamelog, buildGameLog } from '../lib/espn.mjs';
+import { normGamelog, buildGameLog, normRoster } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
 import { propOver, bookLine } from '../public/betmath.js';
 
@@ -216,4 +216,23 @@ test('playerProps: con el rival en contra de los puntos sube la media de pts y s
   assert.ok(t.mean > over(plain, 'pts').mean && t.line >= over(plain, 'pts').line);
   assert.equal(t.line, bookLine('normal', t.mean, t.variance));
   assert.equal(over(tough, 'reb')?.p, over(plain, 'reb')?.p);
+});
+
+test('getProps: un jugador Out o suspendido en el reporte de lesiones no tiene props', async (t) => {
+  const reply = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  let injured = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith('/summary')) return reply(fx('summary-nba-post.json'));
+    if (u.pathname.endsWith('/roster')) return reply(fx('roster-nba.json'));
+    if (u.pathname.endsWith('/gamelog')) return reply(u.searchParams.get('season') ? rekey(fx('gamelog-nba.json'), 'p') : fx('gamelog-nba.json'));
+    if (u.pathname.endsWith('/injuries')) return reply({ injuries: [{ id: '8', injuries: injured }] });
+    return new Response('{}', { status: 404 });
+  });
+  const roster = normRoster(fx('roster-nba.json'));
+  const [out, suspended, dayToDay] = roster.slice(0, 3);
+  injured = [[out, 'Out'], [suspended, 'Suspension'], [dayToDay, 'Day-To-Day']].map(([a, status]) => ({ status, athlete: { id: a.id, displayName: a.name } }));
+  const ids = new Set((await getProps('nba', '401871339')).data.map((p) => p.athleteId));
+  assert.ok(!ids.has(out.id) && !ids.has(suspended.id), 'Out y Suspension quedan fuera');
+  assert.ok(ids.has(dayToDay.id), 'Day-To-Day puede jugar: sigue');
 });

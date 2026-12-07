@@ -2,8 +2,8 @@
 // registro público. Base y ESPN falsos en memoria: sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, dayOf, sameSecret, staleReads, BACKFILL_DAYS, BACKFILL_STEPS } from '../lib/picklog.mjs';
-import { LEAGUES } from '../public/leagues.js';
+import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, dayOf, sameSecret, staleReads, BACKFILL_DAYS, BACKFILL_STEPS, resultsOf } from '../lib/picklog.mjs';
+import { LEAGUES, leagueById } from '../public/leagues.js';
 
 const soc = (market, side, line, home, away, name = 'STATUS_FULL_TIME') => gradePick({ sport: 'soccer', market, side, line }, { home, away, name });
 const bkb = (market, side, line, home, away) => gradePick({ sport: 'basketball', market, side, line }, { home, away, name: 'STATUS_FINAL' });
@@ -381,4 +381,18 @@ test('recordOf: CLV medio de los picks con cierre', () => {
   const rec = recordOf([row('1', 0.1), row('2', -0.02), row('3', null)], null, 'colombia', NOW);
   assert.deepEqual([rec.all.clv, rec.all.clvN], [0.04, 2]);
   assert.deepEqual([recordOf([row('1', null)], null, 'colombia', NOW).all.clv, recordOf([row('1', null)], null, 'colombia', NOW).all.clvN], [null, 0]);
+});
+
+test('resultsOf: cada circuito de tenis se califica con su propia fuente (WTA y WTA 125 no son la ATP)', async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ events: [], Stages: [{ Cnm: 'WTA Challenger', Snm: 'Quito', Events: [
+      { Eid: '9', Esd: 20260301100000, Eps: 'FT', Tr1: '2', Tr2: '0', Tr1S1: '6', Tr2S1: '3', Tr1S2: '6', Tr2S2: '4', T1: [{ ID: '1', Nm: 'Ana Uno' }], T2: [{ ID: '2', Nm: 'Eva Dos' }] }] }] }));
+  });
+  const w125 = await resultsOf(leagueById('wta125'), '20260301');
+  assert.deepEqual(w125.get('ls9'), { sets: [[6, 3], [6, 4]], winner: 'a', retired: false });
+  await resultsOf(leagueById('wta'), '20260305');
+  assert.ok(asked.some((u) => u.includes('/tennis/wta/scoreboard?dates=20260305')));
+  assert.ok(!asked.some((u) => u.includes('/tennis/atp/')), 'ninguna liga femenina pide el marcador de la ATP');
 });
