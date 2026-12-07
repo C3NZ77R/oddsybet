@@ -213,3 +213,20 @@ test('a 5 sets: la ronda final de la qualy de Wimbledon (hombres); el resto de l
   const wq = T.offlineForm('atp').singles.filter((m) => m.tournament === 'Wimbledon' && m.round === 'Qualifying Final');
   assert.ok(wq.length && wq.every((m) => m.bestOf === 5)); // también al leer el snapshot
 });
+test('nombres entre proveedores: sin orden y con el guion como espacio o pegado (nameKeys)', () => {
+  const same = (x, y) => T.nameKeys(x).some((k) => T.nameKeys(y).includes(k));
+  assert.ok(same('Zhang Zhizhen', 'Zhizhen Zhang'));
+  assert.ok(same('SoonWoo Kwon', 'Soon-Woo Kwon'));
+  assert.ok(same('Felix Auger-Aliassime', 'Félix Auger Aliassime'));
+  assert.ok(!same('Juan Manuel Cerundolo', 'Francisco Cerundolo'));
+});
+
+test('últimos partidos: el nombre al revés en LiveScore se encuentra y el mismo partido de las dos fuentes sale una vez', () => {
+  const row = (id, date, a, b) => ({ id, date, state: 'post', winner: 'a', a, b, sets: [[6, 4], [6, 4]], retired: false, tournament: 'T', surface: 'hard' });
+  const espn = { singles: [row('e1', '2026-10-01T10:00Z', { id: '7', name: 'Daniel Altmaier' }, { id: '1', name: 'Zhang Zhizhen' })], doubles: [], by: 'id' };
+  const ls = { singles: [row('l1', '2026-10-01T12:00Z', { id: 'ls9', name: 'Daniel Altmaier' }, { id: 'ls1', name: 'Zhizhen Zhang' }),
+    row('l2', '2026-09-20T12:00Z', { id: 'ls1', name: 'Zhizhen Zhang' }, { id: 'ls3', name: 'Otro Jugador' })], doubles: [], by: 'name' };
+  assert.deepEqual(T.lastMatches({ id: '1', name: 'Zhang Zhizhen' }, [espn, ls]).map((r) => r.date), ['2026-10-01T10:00Z', '2026-09-20T12:00Z']);
+  assert.equal(T.lastMatches({ id: '7', name: 'Daniel Altmaier' }, [espn, ls]).length, 1); // rival «Zhang Zhizhen» = «Zhizhen Zhang»
+});
+
