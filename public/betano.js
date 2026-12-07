@@ -214,20 +214,25 @@ const words = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toL
 // Palabras que no identifican a nadie por sí solas (las mismas que lib/pinnacle.mjs).
 const GENERIC = new Set(['united', 'city', 'real', 'atletico', 'club', 'deportivo', 'sporting', 'new', 'los', 'angeles', 'universidad', 'independiente']);
 const alike = (x, y) => x === y || x.startsWith(y) || y.startsWith(x); // "atl" / "atletico", "man" / "manchester"
-// Cuánto se parecen dos nombres (0 = no son el mismo). Antes bastaba una palabra en común y "Deportivo Cali" tomaba la
-// cuota de "Deportivo Pasto" (o Zverev la de Bublik) cuando el partido real no estaba en la lectura. Ahora: todas las
-// palabras del nombre más corto están en el otro ("Pacers", "Zhizhen Zhang", "Atl. Nacional"), o comparten una palabra
-// propia que no es el nombre de pila de los dos y lo que sobra no es genérico en los dos ("Nottm Forest").
+// Cuánto se parecen dos nombres: [palabras en común, fuerte], con 0 si no son el mismo. Antes bastaba una palabra en
+// común y "Deportivo Cali" tomaba la cuota de "Deportivo Pasto" (o Zverev la de Bublik) cuando el partido real no estaba
+// en la lectura. Ahora: todas las palabras del nombre más corto están en el otro ("Pacers", "Zhizhen Zhang", "Atl.
+// Nacional"), o comparten una palabra propia y lo que sobra no es genérico en los dos ("Nottm Forest"). Si esa palabra
+// es solo la primera de los dos (el nombre de pila "Alexander", o "Bayern", "AEK"), el cruce es débil, salvo que lo que
+// sobra empiece igual ("Munchen" / "Munich", "Praha" / "Prague").
 function likeness(a, b) {
   const [x, y] = [words(a), words(b)];
   const sh = x.filter((w) => y.some((v) => alike(w, v)));
-  if (!sh.length) return 0;
+  if (!sh.length) return [0, false];
   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  if (short.every((w) => long.some((v) => alike(w, v)))) return sh.length;
-  const own = sh.filter((w) => !GENERIC.has(w) && !(x[0] === w && alike(y[0], w)));
+  if (short.every((w) => long.some((v) => alike(w, v)))) return [sh.length, true];
   const rest = (p, q) => p.filter((w) => !q.some((v) => alike(w, v)));
+  const [rx, ry] = [rest(x, y), rest(y, x)];
   const generic = (ws) => ws.some((w) => GENERIC.has(w));
-  return own.length && !(generic(rest(x, y)) && generic(rest(y, x))) ? sh.length : 0;
+  const own = sh.filter((w) => !GENERIC.has(w));
+  if (!own.length || (generic(rx) && generic(ry))) return [0, false];
+  const strong = own.some((w) => !(x[0] === w && alike(y[0], w))) || (rx.length > 0 && ry.length > 0 && rx[0].slice(0, 3) === ry[0].slice(0, 3));
+  return [sh.length, strong];
 }
 
 // El partido de Betano de un juego de Oddsy (d.start, d.home.name, d.away.name) → { g, flip } o null. flip: el
@@ -239,9 +244,12 @@ export function gameFor(b, d) {
     if (!Number.isFinite(t) || Math.abs(g.t - t) > 12 * 3600 * 1000) continue;
     for (const flip of [false, true]) {
       const [h, a] = flip ? [g.teams[1], g.teams[0]] : g.teams;
-      const sh = likeness(h, d.home?.name), sa = likeness(a, d.away?.name);
+      const [sh, hs] = likeness(h, d.home?.name), [sa, as] = likeness(a, d.away?.name);
+      // Un lado débil basta si el otro es fuerte ("AEK Atenas" con "Galatasaray SK"); dos débiles no ("Alexander Bublik"
+      // y "Daniel Evans" no son Zverev y Altmaier). shortcut: un mismo rival el mismo día con dos "Alexander" distintos
+      // cruzaría; si pasa, pedir el deporte aquí y no aceptar débiles en tenis.
       // "Manchester City" y "Manchester United" comparten una palabra: gana la que comparte más con cada lado.
-      if (sh && sa && (!best || sh + sa > best.score)) best = { g, flip, score: sh + sa };
+      if (sh && sa && (hs || as) && (!best || sh + sa > best.score)) best = { g, flip, score: sh + sa };
     }
   }
   return best && { g: best.g, flip: best.flip };

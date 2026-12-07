@@ -163,6 +163,9 @@ test('gameFor no cruza partidos distintos que comparten una palabra por lado; lo
     [['Zhang Zhizhen', 'Felix Auger-Aliassime'], ['Zhizhen Zhang', 'Felix Auger Aliassime']],
     [['Alejandro Davidovich Fokina', 'Alex de Minaur'], ['Alejandro Davidovich', 'Alex De Minaur']],
     [['Independiente Santa Fe', 'América de Cali'], ['Santa Fe', 'America Cali']],
+    // UCL del 2026-12-08 en la lectura real: solo comparten la primera palabra y el resto está traducido.
+    [['Bayern Munich', 'Slavia Prague'], ['FC Bayern Munchen', 'SK Slavia Praha']],
+    [['AEK Athens', 'Galatasaray'], ['AEK Atenas', 'Galatasaray SK']],
   ]) assert.ok(gameFor(b(bh, ba), d(h, a)), `${h} vs ${a}`);
   assert.equal(gameFor(b('Millonarios FC', 'Atl. Nacional'), d('Atlético Nacional', 'Millonarios')).flip, true);
 });
