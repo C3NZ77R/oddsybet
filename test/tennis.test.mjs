@@ -31,7 +31,7 @@ test('tenis: el scoreboard se normaliza solo a singles masculino', () => {
 test('tenis: retiros y walkovers quedan marcados', () => {
   const ms = normScoreboard(fx('atp-month.json'));
   const ret = ms.filter((m) => m.retired);
-  assert.equal(ret.length, 6); // US Open: 3 retiros y 1 w/o; China Open: 2 retiros
+  assert.equal(ret.length, 7); // US Open: 3 retiros y 1 w/o; China Open: 3 retiros (7-5 5-3, sin marca de ESPN)
   const wo = ms.find((m) => m.sets.length === 0);
   assert.equal(wo.retired, true);
 });
@@ -228,5 +228,29 @@ test('últimos partidos: el nombre al revés en LiveScore se encuentra y el mism
     row('l2', '2026-09-20T12:00Z', { id: 'ls1', name: 'Zhizhen Zhang' }, { id: 'ls3', name: 'Otro Jugador' })], doubles: [], by: 'name' };
   assert.deepEqual(T.lastMatches({ id: '1', name: 'Zhang Zhizhen' }, [espn, ls]).map((r) => r.date), ['2026-10-01T10:00Z', '2026-09-20T12:00Z']);
   assert.equal(T.lastMatches({ id: '7', name: 'Daniel Altmaier' }, [espn, ls]).length, 1); // rival «Zhang Zhizhen» = «Zhizhen Zhang»
+});
+
+test('retiros: el ganador que va arriba en un set sin terminar se retiró (solo cuentan los sets terminados)', () => {
+  assert.equal(one('China Open', 'Round 1', false, [[7, 5], [5, 3]]).retired, true);
+  assert.equal(one('China Open', 'Round 1', false, [[6, 3], [1, 0]]).retired, true);
+  assert.equal(one('China Open', 'Round 1', false, [[6, 3], [7, 6, 7, 4]]).retired, false);
+  assert.equal(one('Wimbledon', 'Round 1', true, [[7, 6, 7, 4], [1, 6], [7, 6, 7, 2], [4, 6], [13, 12, 7, 5]]).retired, false); // quinto de 2019-21
+  assert.equal(one('Next Gen ATP Finals', 'Final', false, [[4, 2], [3, 4, 5, 7], [4, 3, 7, 5], [4, 1]]).retired, false); // sets a 4
+  const ls = (sets) => normDay({ Stages: [{ Cnm: 'ATP Challenger', Snm: 'Glasgow, Great Britain', Events: [{ Eid: '1', Esd: 20261109035000, Eps: 'FT', Ewt: 1,
+    T1: [{ ID: '1', Nm: 'Ana A' }], T2: [{ ID: '2', Nm: 'Bea B' }], ...Object.fromEntries(sets.flatMap(([x, y], i) => [[`Tr1S${i + 1}`, String(x)], [`Tr2S${i + 1}`, String(y)]])) }] }] })[0];
+  assert.equal(ls([[6, 3], [1, 0]]).retired, true);
+  assert.equal(ls([[6, 3], [6, 4]]).retired, false);
+});
+
+test('retiros: los snapshots guardados con el bug se corrigen al leerlos (sin regenerarlos)', () => {
+  const s = (m) => JSON.stringify(m.sets.map((x) => x.slice(0, 2)));
+  assert.ok(T.offlineForm('atp').singles.filter((m) => s(m) === '[[7,5],[5,3]]').every((m) => m.retired));
+  assert.ok(challengerSnapshot().filter((m) => s(m) === '[[6,3],[1,0]]').every((m) => m.retired));
+  assert.ok(T.eloSnapshot('wta').filter((m) => s(m) === '[[6,4],[2,1]]').every((m) => m.retired));
+  assert.ok(T.eloSnapshot('wta').some((m) => s(m) === '[[6,7],[7,6],[7,6],[0,0]]' && !m.retired)); // la WTA es a 3: el 0-0 sobra
+  const rows = T.eloSnapshot('atp');
+  assert.ok(rows.some((m) => s(m) === '[[7,6],[1,6],[7,6],[4,6],[13,12]]' && !m.retired)); // 13-12 terminó
+  const nextGen = rows.filter((m) => m.sets.length >= 3 && m.sets.every(([x, y]) => Math.max(x, y) <= 4));
+  assert.ok(nextGen.length > 10 && nextGen.every((m) => !m.retired)); // sets a 4: no es retiro
 });
 
