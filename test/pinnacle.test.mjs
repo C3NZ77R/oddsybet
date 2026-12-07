@@ -126,3 +126,13 @@ test('pinnacleLines: «United», «City» o «Real» en común no bastan para cr
   assert.equal(got.has('city'), false);
   assert.ok(got.get('alias').close.ml[0] > 0.65, 'un nombre en otro idioma se sigue cruzando');
 });
+
+test('pinnacleLines: «Universidad» o «Independiente» en común tampoco cruzan clubes distintos', async () => {
+  _reset();
+  const at = '2026-12-12T15:00:00Z';
+  const events = [{ home_team: 'Universidad de Chile', away_team: 'Independiente del Valle', commence_time: at, bookmakers: [{ key: 'pinnacle', markets: [
+    { key: 'h2h', outcomes: [out('Universidad de Chile', 2.1), out('Draw', 3.3), out('Independiente del Valle', 3.4)] }] }] }];
+  const fetch = async () => new Response(JSON.stringify(events), { headers: { 'x-requests-remaining': '400' } });
+  const got = await pinnacleLines('libertadores', [{ id: 'x', start: at, home: { name: 'Universidad Católica' }, away: { name: 'Independiente Medellín' } }], { key: 'k', fetch });
+  assert.equal(got.has('x'), false);
+});

@@ -146,6 +146,27 @@ test('gamesOf arma los mercados de partido y descarta lo que no cuadra', () => {
   assert.deepEqual(gamesOf(null), []);
 });
 
+test('gameFor no cruza partidos distintos que comparten una palabra por lado; los nombres cortos o abreviados sí cruzan', () => {
+  const T = Date.parse('2026-12-12T20:00:00Z');
+  const b = (a, c) => ({ games: [{ t: T, teams: [a, c], ml: [2, 3.2, 3.6], ou: [] }] });
+  const d = (home, away) => ({ start: '2026-12-12T20:00:00Z', home: { name: home }, away: { name: away } });
+  // Falsos de la revisión: el partido real no estaba en la lectura y se tomaba otro.
+  assert.equal(gameFor(b('Deportivo Pasto', 'Atlético Nacional'), d('Deportivo Cali', 'Atlético Bucaramanga')), null);
+  assert.equal(gameFor(b('Manchester United', 'Newcastle United'), d('Manchester City', 'Leeds United')), null);
+  assert.equal(gameFor(b('Alexander Bublik', 'Daniel Evans'), d('Alexander Zverev', 'Daniel Altmaier')), null);
+  assert.equal(gameFor(b('Inter Miami', 'Orlando City'), d('Inter Milan', 'Orlando Pirates')), null);
+  // Verdaderos que deben seguir cruzando.
+  for (const [[h, a], [bh, ba]] of [
+    [['Atlético Nacional', 'Millonarios'], ['Atl. Nacional', 'Millonarios FC']],
+    [['Manchester City', 'Nottingham Forest'], ['Man City', 'Nottm Forest']],
+    [['LA Clippers', 'Indiana Pacers'], ['Los Angeles Clippers', 'Pacers']],
+    [['Zhang Zhizhen', 'Felix Auger-Aliassime'], ['Zhizhen Zhang', 'Felix Auger Aliassime']],
+    [['Alejandro Davidovich Fokina', 'Alex de Minaur'], ['Alejandro Davidovich', 'Alex De Minaur']],
+    [['Independiente Santa Fe', 'América de Cali'], ['Santa Fe', 'America Cali']],
+  ]) assert.ok(gameFor(b(bh, ba), d(h, a)), `${h} vs ${a}`);
+  assert.equal(gameFor(b('Millonarios FC', 'Atl. Nacional'), d('Atlético Nacional', 'Millonarios')).flip, true);
+});
+
 test('gameFor encuentra el partido por equipos y hora, y priceFor da la cuota de cada selección', () => {
   const b = { games: gamesOf([SOCCER, NBA, ATP]) };
   const team = (name) => ({ name });

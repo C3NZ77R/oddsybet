@@ -209,9 +209,26 @@ export function save(store, lines, games = []) {
 }
 export const lineFor = (b, player, stat) => b?.lines[keyOf(player, stat)] ?? null;
 
-// Palabras de 3+ letras en común entre dos nombres de equipo o jugador ("Indiana Pacers" / "Pacers" → 1).
-const words = (s) => new Set(String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
-const shared = (a, b) => { const w = words(b); return [...words(a)].filter((x) => w.has(x)).length; };
+// Palabras de 3+ letras de un nombre de equipo o jugador, en orden y sin tildes.
+const words = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+// Palabras que no identifican a nadie por sí solas (las mismas que lib/pinnacle.mjs).
+const GENERIC = new Set(['united', 'city', 'real', 'atletico', 'club', 'deportivo', 'sporting', 'new', 'los', 'angeles', 'universidad', 'independiente']);
+const alike = (x, y) => x === y || x.startsWith(y) || y.startsWith(x); // "atl" / "atletico", "man" / "manchester"
+// Cuánto se parecen dos nombres (0 = no son el mismo). Antes bastaba una palabra en común y "Deportivo Cali" tomaba la
+// cuota de "Deportivo Pasto" (o Zverev la de Bublik) cuando el partido real no estaba en la lectura. Ahora: todas las
+// palabras del nombre más corto están en el otro ("Pacers", "Zhizhen Zhang", "Atl. Nacional"), o comparten una palabra
+// propia que no es el nombre de pila de los dos y lo que sobra no es genérico en los dos ("Nottm Forest").
+function likeness(a, b) {
+  const [x, y] = [words(a), words(b)];
+  const sh = x.filter((w) => y.some((v) => alike(w, v)));
+  if (!sh.length) return 0;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (short.every((w) => long.some((v) => alike(w, v)))) return sh.length;
+  const own = sh.filter((w) => !GENERIC.has(w) && !(x[0] === w && alike(y[0], w)));
+  const rest = (p, q) => p.filter((w) => !q.some((v) => alike(w, v)));
+  const generic = (ws) => ws.some((w) => GENERIC.has(w));
+  return own.length && !(generic(rest(x, y)) && generic(rest(y, x))) ? sh.length : 0;
+}
 
 // El partido de Betano de un juego de Oddsy (d.start, d.home.name, d.away.name) → { g, flip } o null. flip: el
 // equipo 1 de Betano es el visitante de Oddsy. Pide los dos equipos y menos de 12 h de diferencia en el inicio.
@@ -222,7 +239,7 @@ export function gameFor(b, d) {
     if (!Number.isFinite(t) || Math.abs(g.t - t) > 12 * 3600 * 1000) continue;
     for (const flip of [false, true]) {
       const [h, a] = flip ? [g.teams[1], g.teams[0]] : g.teams;
-      const sh = shared(h, d.home?.name), sa = shared(a, d.away?.name);
+      const sh = likeness(h, d.home?.name), sa = likeness(a, d.away?.name);
       // "Manchester City" y "Manchester United" comparten una palabra: gana la que comparte más con cada lado.
       if (sh && sa && (!best || sh + sa > best.score)) best = { g, flip, score: sh + sa };
     }

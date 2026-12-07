@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT } from '../lib/book.mjs';
-import { normalOver, scoreGrid } from '../lib/pricing.mjs';
+import { normalOver, scoreGrid, spreadCover } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -42,10 +42,26 @@ test('lineOf: sin cuotas o con basura, null', () => {
   assert.equal(lineFrom(undefined), null);
 });
 
+test('lineOf: líneas de cuarto (2.75, -0.25) se descartan, como en Pinnacle; antes 2.75 se ajustaba como 2.5', () => {
+  const o = (total, spread) => ({ homeTeamOdds: { moneyLine: -150, spreadOdds: -110 }, awayTeamOdds: { moneyLine: 130, spreadOdds: -110 }, overUnder: total, overOdds: -110, underOdds: -110, spread });
+  assert.equal(lineOf(o(2.75, -0.5)).total, undefined);
+  assert.equal(lineOf(o(2.5, -0.25)).spread, undefined);
+  assert.deepEqual([lineOf(o(2.5, -0.5)).total.line, lineOf(o(3, -1)).total.line, lineOf(o(2.5, -0.5)).spread.line], [2.5, 3, -0.5]);
+});
+
+test('anchor sin peso del modelo publica el hándicap de la casa tal cual (sumaba ~1.5 puntos al favorito)', () => {
+  const model = { kind: 'normal', mu: 1, sigma: 12.5, total: 220, sigmaT: 19.1 };
+  for (const [l, p] of [[-5.5, 0.5], [3.5, 0.5], [-1.5, 0.5], [-9.5, 0.52], [-3.5, 0.535]]) {
+    const m = anchor('basketball', model, { spread: { line: l, p }, total: { line: 224.5, p: 0.5 } }, { mu: 0, total: 0 });
+    const spread = marketsFor('basketball', m, { spread: l, total: 224.5 }).find((x) => x.key === 'spread');
+    close(spread.selections[0].p, p, 1e-4);
+  }
+});
+
 test('impliedNormal: el mu y el total que salen reproducen la línea', () => {
   const line = { spread: { line: -6.5, p: 0.52 }, total: { line: 221.5, p: 0.47 } };
   const { mu, total } = impliedNormal(line, { sigma: 12.5, sigmaT: 19.2 });
-  close(normalOver(mu, 12.5, 6.5), 0.52);
+  close(spreadCover(mu, 12.5, -6.5), 0.52); // la p del hándicap como la publica normal(), sin empate
   close(normalOver(total, 19.2, 221.5), 0.47);
   assert.ok(mu > 6 && mu < 8 && total > 220 && total < 222);
   // Sin hándicap, del ganador; sin nada, null.
