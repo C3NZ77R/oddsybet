@@ -126,13 +126,39 @@ export function compare(c, circuit, variant, { test = 'dev', sealed = false, tes
   return { n: old.m.n, old: old.m, neu: neu.m, slopeOld: old.slope, slopeNew: neu.slope, diff: boot.mean, lo: boot.lo, hi: boot.hi };
 }
 
+// Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
 export const VARIANTS = { actual: undefined };
+
+// Grillas de --ajustar: cada combinación sobre el valor base de la variante.
+const GRIDS = {};
+// uMin ≥ u0 deja la duda fija para todos (un K más grande disfrazado): esas combinaciones no cuentan.
+const combos = (grid) => Object.entries(grid).reduce((acc, [k, vs]) => acc.flatMap((o) => vs.map((v) => ({ ...o, [k]: v }))), [{}]).filter((o) => !(o.uMin >= o.u0));
+
+// Elige los parámetros con la suma de log-loss (con su pendiente) de los tres circuitos en el tramo de ajuste.
+export function tune(data, base, grid) {
+  let best = null;
+  for (const c of combos(grid)) {
+    const o = { ...base, ...c };
+    const ll = ['atp', 'challenger', 'wta'].reduce((s, k) => {
+      const f = predictWith(data[k].matches, window(k, 'fit'), { opts: o, newDrop: data[k].newDrop });
+      return s + score(f, slopeFit(f)).logloss;
+    }, 0);
+    if (!best || ll < best.ll) best = { ll, o };
+  }
+  return best;
+}
 
 async function main(args) {
   const name = args.find((a) => !a.startsWith('--')) ?? 'actual';
   if (!(name in VARIANTS)) throw new Error(`Variante desconocida: ${name}. Hay: ${Object.keys(VARIANTS).join(', ')}`);
   const sealed = args.includes('--sellado'), all = args.includes('--todo-2026');
   const data = await circuits();
+  if (args.includes('--ajustar')) {
+    const base = tune(data, VARIANTS[name], {});
+    const best = tune(data, VARIANTS[name], GRIDS[name]);
+    console.log(`ajuste ${name}: log-loss sumado ${base.ll.toFixed(5)} con los valores actuales → ${best.ll.toFixed(5)} con`, best.o);
+    return;
+  }
   const results = {};
   for (const circuit of ['atp', 'challenger', 'wta']) {
     // --todo-2026: el tramo que publica docs/accuracy.json (desarrollo + sellado), solo para reproducir esos números.
@@ -146,4 +172,4 @@ async function main(args) {
   if (name !== 'actual') console.log(passes(results) ? 'ENTRA: cumple la regla de entrada.' : 'NO ENTRA: no cumple la regla de entrada.');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exitCode = 1; });

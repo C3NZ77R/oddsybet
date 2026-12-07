@@ -383,3 +383,16 @@ node --test
 ```
 
 Los dos primeros no usan red (leen `data/atp-elo.json`, `data/atp-history.json` y `data/challenger-elo.json`) y reescriben `docs/accuracy.json`; el segundo necesita la pendiente que deja el primero. Las tablas de las secciones 4 a 8 salen de agregados sobre `pick_log` agrupados por `source`, deporte, liga, mercado y `x->>'mkt'`, con `status in ('ganada','perdida')`.
+
+## Anexo 2026-12-07: experimentos del Elo de tenis (plan `docs/superpowers/plans/2026-12-07-tenis-elo-excelente.md`)
+
+Laboratorio: `scripts/tennis-lab.mjs`. Ajuste 2025 (Challenger feb–abr 2026), desarrollo ene–sep 2026 (Challenger may–ago), sellado oct–nov sin abrir. Δ = log-loss variante − actual, con la pendiente de cada uno ajustada en su tramo; intervalo bootstrap 95 % por semana.
+
+| Variante (parámetros del ajuste) | ATP Δ | Challenger Δ | WTA Δ | Pendiente ATP / CH / WTA | ¿Entra? |
+|---|---|---|---|---|---|
+| K × 1.5 | −0.0017 [−0.0036, 0.0004] | −0.0016 [−0.0033, 0.0003] | −0.0011 [−0.0027, 0.0003] | 0.82→0.72 / 0.70→0.54 / 0.94→0.80 | No: ningún intervalo bajo 0 y las pendientes se alejan de 1 |
+| Glicko (u0 200, uMin 40, c 16, K × 1.5) | −0.0016 [−0.0030, 0.0002] | −0.0016 [−0.0031, 0.0000] | −0.0016 [−0.0030, −0.0004] | 0.82→0.96 / 0.70→0.74 / 0.94→1.08 | No: la pendiente WTA queda a 0.08 de 1 (antes 0.06) |
+
+Lectura: el K actual es bajo (el Elo reacciona poco) y la incertidumbre corrige casi toda la sobreconfianza de ATP. Falló solo por la regla de la pendiente en WTA, que no se cambió después de ver el resultado. Para volver a probarlo, la variante tiene que declararse antes de mirar el tramo de desarrollo (por ejemplo, parámetros por circuito ajustados solo en el tramo de ajuste).
+
+Referencia ATP: `docs/accuracy.json` decía 3152 partidos y log-loss 0.6292; con los datos de hoy el backtest oficial da 3757 y 0.6269, y el laboratorio reproduce eso exacto.
