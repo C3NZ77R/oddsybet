@@ -451,9 +451,10 @@ test('WTA: un torneo que LiveScore trae como WTA 125 sale de la liga WTA aunque 
 
 // ---------- revisión del tenis 2026-12-07 ----------
 import { normName } from '../lib/tennis.mjs';
-// Un partido del scoreboard de ESPN del día: a y b = [id, nombre]; sin sets = por jugar.
-const espnMatch = (id, name, a, b, sets = []) => ({ name, major: false, groupings: [{ grouping: { slug: 'mens-singles' }, competitions: [{
-  id, date: '2026-12-01T18:00Z', status: { type: { name: sets.length ? 'STATUS_FINAL' : 'STATUS_SCHEDULED', state: sets.length ? 'post' : 'pre' } }, round: { displayName: 'Round 1' },
+// Un partido del scoreboard de ESPN del día: a y b = [id, nombre]; sin sets = por jugar. Cada test usa otro día: el
+// scoreboard del día queda en la caché de fetchJson.
+const espnMatch = (id, name, a, b, sets = [], date = '2026-12-01T18:00Z') => ({ name, major: false, groupings: [{ grouping: { slug: 'mens-singles' }, competitions: [{
+  id, date, status: { type: { name: sets.length ? 'STATUS_FINAL' : 'STATUS_SCHEDULED', state: sets.length ? 'post' : 'pre' } }, round: { displayName: 'Round 1' },
   competitors: [a, b].map(([pid, n], k) => ({ id: pid, order: k + 1, winner: sets.length > 0 && k === 0, athlete: { displayName: n }, linescores: sets.map((s) => ({ value: s[k] })) })) }] }] });
 // ESPN simulado con ese día (scoreboard?dates=AAAAMMDD) y el mes del fixture para la historia.
 const dayRoute = (events) => (u) => (/\/rankings$/.test(u.pathname) ? fx('atp-rankings.json') : /^\d{8}$/.test(u.searchParams.get('dates')) ? { events } : fx('atp-month.json'));
@@ -474,3 +475,11 @@ test('tenis: quien sube del Challenger cotiza su primer partido de ESPN con su r
     close(pick(data[0].markets, 'ml').selections[0].p, want, 1e-4);
   });
 });
+
+test('tenis: Next Gen (sets a 4) solo publica el ganador y cuenta bien los sets ganados', () => withEspn(dayRoute([
+  espnMatch('900002', 'Next Gen ATP Finals', ['990003', 'Uno Ng'], ['990004', 'Dos Ng'], [], '2026-12-02T18:00Z'),
+  espnMatch('900003', 'Next Gen ATP Finals', ['990003', 'Uno Ng'], ['990004', 'Dos Ng'], [[4, 2], [4, 1], [4, 3]], '2026-12-02T15:00Z')]), async () => {
+  const by = Object.fromEntries((await getMarkets('atp', { date: '20261202' })).data.map((x) => [x.gameId, x]));
+  assert.deepEqual(by['900002'].markets.map((m) => m.key), ['ml']); // sets a 4 y a 5 sets: el modelo solo sabe el ganador
+  assert.deepEqual([by['900003'].game.home.score, by['900003'].game.away.score], [3, 0]);
+}));
