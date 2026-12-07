@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clock, whenOf, nowText, dateOf, shortDay } from '../lib/chat-time.mjs';
-import { createTools, clip, CLEAN } from '../lib/chat-tools.mjs';
+import { createTools, clip, CLEAN, TEXT_MAX } from '../lib/chat-tools.mjs';
 import { createSource } from '../lib/chat-data.mjs';
 
 const NOW = Date.parse('2026-12-05T14:20:00-05:00'); // sábado, 2:20 p. m. en Colombia
@@ -107,6 +107,16 @@ test('get_games: sin liga consulta el deporte o todas, filtra por equipo sin til
   assert.deepEqual((await tools.get_games({ league: 'nba', state: 'en juego' })).games.map((g) => g.id), ['n2']);
 });
 
+test('get_games: si alguna liga no responde lo avisa, para que «no hay partidos» no salga de un 403', async () => {
+  const down = createTools({ src: { ...src, games: async () => { throw new Error('403'); } }, now: () => NOW });
+  const none = await down.get_games({});
+  assert.deepEqual(none.games, []);
+  assert.match(none.warning, /No pude consultar \d+ de \d+ ligas/);
+  const flaky = createTools({ src: { ...src, games: async (league, ymd) => { if (league === 'wnba') throw new Error('403'); return src.games(league, ymd); } }, now: () => NOW });
+  assert.match((await flaky.get_games({})).warning, /No pude consultar 1 de/);
+  assert.equal((await tools.get_games({})).warning, undefined);
+});
+
 test('get_games: en tenis trae torneo, ronda, ranking y la racha de los últimos partidos de cada jugador', async () => {
   const [g] = (await tools.get_games({ league: 'atp' })).games;
   assert.equal(g.game, 'Jannik Sinner (#1) vs Carlos Alcaraz (#2)');
@@ -202,6 +212,14 @@ test('app_help: devuelve el paso a paso del tema; un tema desconocido lista los 
   assert.ok(bad.topics.includes('avisos') && bad.topics.includes('cuotas'));
 });
 
+test('app_help: el paso a paso llega entero a Gemini (clip lo cortaba en 300 caracteres)', async () => {
+  const { topics } = await tools.app_help({ topic: 'nada' });
+  for (const topic of topics) {
+    const full = await tools.app_help({ topic });
+    assert.equal(clip(full, 6000, TEXT_MAX.app_help).text, full.text, topic);
+  }
+});
+
 test('get_record: responde con el registro del resumen y avisa si no está disponible', async () => {
   const group = { star: { 7: { won: 24, lost: 22, hit: 0.5217, promised: 0.6262 }, 30: { won: 128, lost: 76, hit: 0.6275, promised: 0.6645 } }, markets: { ml: { 7: { n: 40, hit: 0.6, promised: 0.66 }, 30: { n: 185, hit: 0.6432, promised: 0.6805 } } } };
   const digest = async () => ({ data: { since: '2026-11-04', groups: { all: group, 'sport:basketball': group, 'league:nba': group }, yesterday: { date: '2026-12-04', won: 1, lost: 1, picks: [
@@ -233,6 +251,9 @@ test('CLEAN recorta y tipa los argumentos que manda Gemini antes de tocar datos'
   assert.deepEqual(CLEAN.game_markets({ league: 'liga-que-no-existe', gameId: '401<script>', market: 'ou' }), { league: '', sport: '', team: '', gameId: '', day: '', market: 'ou' });
   assert.equal(CLEAN.tennis_player({ player: 'a'.repeat(100) }).player.length, 40);
   assert.equal(CLEAN.app_help({ topic: 'AVISOS ' }).topic, 'avisos');
+  assert.equal(CLEAN.find_picks({ league: 'premier', sport: 'curling' }).league, '');
+  assert.equal(CLEAN.find_picks({ league: 'premier', sport: 'curling' }).sport, '');
+  assert.equal(CLEAN.find_picks({ league: 'epl' }).league, 'epl');
 });
 
 // ---------- fuente de datos ----------

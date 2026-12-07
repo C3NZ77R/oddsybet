@@ -41,6 +41,15 @@ test('findPicks consulta todas las ligas, ignora la que falla y devuelve vacío 
   assert.deepEqual((await findPicks({ league: 'epl' }, { picksOf, gamesOf })).picks, []);
 });
 
+test('findPicks avisa cuántas ligas no respondieron: sin eso Gemini decía «no hay picks hoy» con ESPN en 403', async () => {
+  const down = await findPicks({}, { picksOf: async () => { throw new Error('403'); }, gamesOf });
+  assert.deepEqual(down.picks, []);
+  assert.match(down.warning, /No pude consultar \d+ de \d+ ligas/);
+  const failing = async (league) => { if (league === 'nba') throw new Error('403'); return picksOf(league); };
+  assert.match((await findPicks({}, { picksOf: failing, gamesOf })).warning, /No pude consultar 1 de/);
+  assert.equal((await findPicks({ league: 'colombia' }, { picksOf, gamesOf })).warning, undefined);
+});
+
 test('findPicks recorta a MAX_PICKS y pasa el día y el modelo', async () => {
   let seen;
   const many = async (league, opts) => { seen = opts; return { data: Array.from({ length: 12 }, (_, i) => ({ gameId: `g${i}`, x: {}, picks: [pick(0.6 + i / 100)] })) }; };
