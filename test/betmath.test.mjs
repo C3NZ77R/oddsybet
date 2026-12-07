@@ -65,6 +65,15 @@ test('splitGames: total del partido (teamScore + oppScore)', () => {
   assert.ok(Number.isNaN(m.totalOf(games[3])));
 });
 
+test('onOff: con y sin un compañero, solo en las temporadas que compartieron', () => {
+  const games = GAMES.map((g, i) => ({ ...g, stats: { pts: i < 4 ? 30 : 20 } }));
+  const mate = { games: [{ eventId: 'ev4' }, { eventId: 'ev5' }, { eventId: 'ev6' }, { eventId: 'ev7' }] }; // juntos solo en 2026
+  const r = m.onOff(games, mate, (g) => g.stats.pts, 25.5, 'Over');
+  assert.deepEqual(r.with, { n: 4, avg: 20, pct: 0 });
+  assert.deepEqual(r.without, { n: 4, avg: 30, pct: 1 }); // ev0-ev3: los de 2025 no cuentan
+  assert.deepEqual(m.onOff(games, { games: [] }, (g) => g.stats.pts, 25.5).with, { n: 0, avg: null, pct: null });
+});
+
 const gamelogOf = (pts) => ({ athlete: { name: 'Jayson Tatum' }, games: pts.map((v, i) => ({ ...GAMES[i], stats: { pts: v } })) });
 const PTS = { key: 'pts', name: 'Puntos' };
 

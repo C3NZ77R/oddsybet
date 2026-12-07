@@ -43,6 +43,8 @@ export function summarize(values) {
 }
 
 const DAY = 864e5;
+// Partidos de otro jugador (su GameLog, una lista de partidos o de eventIds) → Set de eventIds.
+const idSet = (x) => x && new Set([...(x.games ?? x)].map((g) => String(typeof g === 'object' ? g.eventId : g)));
 export const totalOf = (g) => (Number.isFinite(g.teamScore) && Number.isFinite(g.oppScore) ? g.teamScore + g.oppScore : NaN);
 
 // games: GameLog.games (del más reciente al más antiguo). Primero filtra y luego aplica la ventana,
@@ -51,8 +53,7 @@ export const totalOf = (g) => (Number.isFinite(g.teamScore) && Number.isFinite(g
 // compañero, o lista/Set de eventId en los que jugó. minTotal/maxTotal: puntos o goles del partido (totalOf).
 export function splitGames(games, { window = 'all', oppId, location = 'all', minMinutes, maxMinutes, daysRest, withAthlete, withoutAthlete, result = 'all', maxMargin, minTotal, maxTotal } = {}) {
   const list = games ?? [];
-  const ids = (x) => x && new Set([...(x.games ?? x)].map((g) => String(typeof g === 'object' ? g.eventId : g)));
-  const withSet = ids(withAthlete), withoutSet = ids(withoutAthlete);
+  const withSet = idSet(withAthlete), withoutSet = idSet(withoutAthlete);
   const rest = new Map(list.map((g, i) => [g, list[i + 1] ? Math.round((Date.parse(g.date) - Date.parse(list[i + 1].date)) / DAY) - 1 : null]));
   const restOk = (r) => daysRest == null || daysRest === '' || (Number.isFinite(r) && (String(daysRest).endsWith('+') ? r >= parseInt(daysRest, 10) : r === Number(daysRest)));
   const out = list.filter((g) =>
@@ -75,6 +76,19 @@ export function splitGames(games, { window = 'all', oppId, location = 'all', min
   if (w === 'prev') return out.filter((g) => g.season === season - 1);
   if (/^\d{4}$/.test(w)) return out.filter((g) => g.season === +w);
   return out;
+}
+
+// Promedio y acierto con y sin un compañero, solo en las temporadas en que jugaron juntos.
+// shortcut: un traspaso a mitad de temporada cuenta como "sin él" los partidos previos; afinar con el equipo de cada partido si molesta.
+export function onOff(games, mate, valueOf, line, side = 'Over') {
+  const list = games ?? [], ids = idSet(mate) ?? new Set();
+  const seasons = new Set(list.filter((g) => ids.has(String(g.eventId))).map((g) => g.season));
+  const part = (on) => {
+    const vals = list.filter((g) => seasons.has(g.season) && ids.has(String(g.eventId)) === on).map(valueOf);
+    const s = summarize(vals);
+    return { n: s.n, avg: s.avg, pct: hitRate(vals, line, side).pct };
+  };
+  return { with: part(true), without: part(false) };
 }
 
 const num = (x) => String(Math.round(x * 10) / 10);

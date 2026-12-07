@@ -499,6 +499,9 @@ async function renderDetail(el, ctx) {
   if (!stillHere()) return undefined;
 
   const oppId = sd?.oppTeam?.id ?? null;
+  // Compañeros lesionados, con el mismo criterio de equipo que el panel de alineaciones.
+  const hurt = sd ? (gd?.injuries ?? []).filter((i) => i.athlete?.id != null && !sameId(i.athlete.id, athleteId) && (sameId(i.teamId, sd.team.id) || (i.teamAbbr && i.teamAbbr === sd.team.abbr))) : [];
+  for (const i of hurt) if (!mates.some((a) => sameId(a.id, i.athlete.id))) mates.push(i.athlete); // "Ver esos partidos" lo elige en el filtro
   const games = log?.games ?? [];
   const cur = curSeason(games);
   const hasCur = Number.isFinite(cur);
@@ -615,8 +618,27 @@ async function renderDetail(el, ctx) {
       <figure class="pp-chart">${chart}</figure>
       <h2 class="pp-h">Minutos jugados</h2>
       ${mins.length ? `<p class="pp-avg">Minutos: promedio <b>${fmt1(ms.avg)}</b> · mediana <b>${fmt1(ms.median)}</b></p><figure class="pp-chart">${str(ui.barChart({ values: mins.map((x) => x.g.minutes), labels: mins.map((x) => gameLabel(x.g)), line: Math.round(ms.avg * 10) / 10, title: 'Minutos por partido', colorFn: () => 'var(--teal)' }))}</figure>` : '<p class="pp-muted">ESPN no publica minutos para estos partidos.</p>'}
+      ${injuryCard()}
       <h2 class="pp-h">Tendencias</h2>
       ${ins.length ? `<ul class="pp-ins">${ins.slice(0, 8).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>` : '<p class="pp-muted">No hay tendencias claras para esta línea.</p>'}`;
+  }
+
+  // Con y sin cada compañero lesionado, para la estadística y la línea elegidas (todo su historial, sin los filtros).
+  function injuryCard() {
+    if (!hurt.length) return '';
+    const valueOf = (g) => S.statOf(sport, s.stat, g.stats);
+    const part = (x) => `<b>${fmt1(x.avg)}</b> de promedio y <b class="pp-hr ${hrCls(x.pct)}">${pctTxt(x.pct)}</b> de acierto en ${x.n}`;
+    const row = (i) => {
+      const head = `<b>${esc(i.athlete.name ?? '')}</b> <span class="pp-st pp-st-${esc(norm(i.status))}">${esc(ui.INJURY[i.status] ?? i.status ?? '')}</span>`;
+      const k = logKey(league, i.athlete.id);
+      if (!done.has(k)) return `<li>${head}<small>Cargando sus partidos…</small></li>`;
+      const r = done.get(k) && bm.onOff(games, done.get(k), valueOf, s.line, s.side);
+      if (!r?.with.n || !r.without.n) return `<li>${head}<small>No hay partidos con y sin él para comparar.</small></li>`;
+      return `<li>${head}<small>Sin él: ${part(r.without)} · Con él: ${part(r.with)}${r.without.n < 5 ? ' · muestra pequeña' : ''}</small>
+        <button type="button" class="pp-link" data-act="without" data-id="${esc(i.athlete.id)}">Ver esos partidos</button></li>`;
+    };
+    return `<h2 class="pp-h">Lesiones de su equipo</h2><ul class="pp-inj">${hurt.map(row).join('')}</ul>
+      <p class="pp-muted">Solo cuenta las temporadas en que jugaron juntos. Si uno llegó a mitad de temporada, los partidos anteriores cuentan como "sin él".</p>`;
   }
 
   function matchupPanel() {
@@ -680,6 +702,7 @@ async function renderDetail(el, ctx) {
     history.replaceState(history.state, '', `#/${league}/props/${keyNow()}`); // enlace compartible sin volver a montar la vista
   }
   paint();
+  for (const i of hurt) loadLog(api, league, i.athlete.id).then(() => root.isConnected && paint());
 
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-sv], [data-act]');
@@ -696,6 +719,10 @@ async function renderDetail(el, ctx) {
       const line = t.dataset.act === 'ourline' ? lineOf(s.stat) : btOf(s.stat)?.[0];
       if (line == null) return;
       s.line = line;
+    } else if (t.dataset.act === 'without') {
+      Object.assign(s, { mate: t.dataset.id, mateMode: 'without' });
+      const sel = root.querySelector('.pp-filters [data-s="mate"]');
+      if (sel) sel.value = s.mate;
     } else if (t.dataset.act === 'freset') {
       Object.assign(s, { rest: 'all', result: 'all', margin: 20, total: 'all', minMin: 0, mate: '', mateMode: 'with' });
       for (const x of root.querySelectorAll('.pp-filters [data-s]')) x.value = s[x.dataset.s];
