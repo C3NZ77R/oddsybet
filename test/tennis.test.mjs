@@ -186,3 +186,23 @@ test('tenis: Elo inicial 1500, el ganador sube y el retiro no cuenta', () => {
   assert.deepEqual(ratingOf(withRet, 'a'), ratingOf(elo, 'a'));
   assert.deepEqual(ratingOf(eloFrom(ms, { asOf: Date.parse('2026-01-02') }), 'c'), ratingOf(elo0, 'c'));
 });
+
+// ---------- revisión del tenis 2026-12-07 ----------
+import * as T from '../lib/tennis.mjs';
+import { surfaceOf, challengerSnapshot, normDay } from '../lib/challenger.mjs';
+
+// Un partido de singles de ESPN con lo justo: torneo, ronda, Grand Slam, sets ([games a, games b]) y quién ganó.
+const espnBoard = (name, round, major, sets, winner = 'a', status = 'STATUS_FINAL') => ({ events: [{ name, major, groupings: [{ grouping: { slug: 'mens-singles' }, competitions: [{
+  id: '1', date: '2026-07-01T10:00Z', status: { type: { name: status, state: 'post' } }, round: { displayName: round },
+  competitors: [['10', 'Ana A', 0, winner === 'a'], ['11', 'Bea B', 1, winner === 'b']].map(([id, n, k, w]) => ({ id, order: k + 1, winner: w, athlete: { displayName: n },
+    linescores: sets.map((s) => ({ value: s[k], ...(s.length > 2 && { tiebreak: s[2 + k] }) })) })) }] }] }] });
+const one = (...a) => normScoreboard(espnBoard(...a))[0];
+
+test('superficie: «Challenger» no es Halle (hierba solo con la palabra entera)', () => {
+  assert.equal(SURFACE('Brisbane Challenger'), 'hard');
+  assert.equal(surfaceOf('Brisbane Challenger: Qualification'), 'hard');
+  assert.equal(SURFACE('Halle Open'), 'grass');
+  assert.equal(surfaceOf('Halle Open: Qualification'), 'grass');
+  assert.ok(challengerSnapshot().filter((m) => /challenger/i.test(m.tournament)).every((m) => m.surface !== 'grass')); // al leer el snapshot
+});
+
