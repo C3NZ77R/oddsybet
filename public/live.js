@@ -107,7 +107,7 @@ export function propSignals(props, live, sport) {
 // Total del partido contra la línea previa de Oddsy (mercado 'ou'). Desvíos como SIGMA_T de lib/ratings.mjs (el test
 // lo compara); en conteos, varianza = dispersión × media (fútbol ~ Poisson). Por liga antes que
 // por deporte: la WNBA (16.4, reajustado con la WNBA 2025 en caché) anota menos que la NBA.
-export const TOTAL = { basketball: { kind: 'normal', sd: 19.2 }, wnba: { kind: 'normal', sd: 16.4 }, soccer: { kind: 'count', disp: 1 } };
+export const TOTAL = { basketball: { kind: 'normal', sd: 19.1 }, wnba: { kind: 'normal', sd: 16.4 }, soccer: { kind: 'count', disp: 1 } };
 export function totalSignal(live, line, sport) {
   const t = TOTAL[live.league] ?? TOTAL[sport], f = live.progress;
   if (!t || !(line > 0) || f < MIN_F || f > MAX_F) return null;
