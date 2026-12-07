@@ -448,3 +448,29 @@ test('WTA: un torneo que LiveScore trae como WTA 125 sale de la liga WTA aunque 
   assert.deepEqual(dropWta125(espn, ls).map((x) => x.tournament), ['WTA Finals']);
   assert.equal(dropWta125(espn, []).length, 3); // LiveScore caído: se dejan todos
 });
+
+// ---------- revisión del tenis 2026-12-07 ----------
+import { normName } from '../lib/tennis.mjs';
+// Un partido del scoreboard de ESPN del día: a y b = [id, nombre]; sin sets = por jugar.
+const espnMatch = (id, name, a, b, sets = []) => ({ name, major: false, groupings: [{ grouping: { slug: 'mens-singles' }, competitions: [{
+  id, date: '2026-12-01T18:00Z', status: { type: { name: sets.length ? 'STATUS_FINAL' : 'STATUS_SCHEDULED', state: sets.length ? 'post' : 'pre' } }, round: { displayName: 'Round 1' },
+  competitors: [a, b].map(([pid, n], k) => ({ id: pid, order: k + 1, winner: sets.length > 0 && k === 0, athlete: { displayName: n }, linescores: sets.map((s) => ({ value: s[k] })) })) }] }] });
+// ESPN simulado con ese día (scoreboard?dates=AAAAMMDD) y el mes del fixture para la historia.
+const dayRoute = (events) => (u) => (/\/rankings$/.test(u.pathname) ? fx('atp-rankings.json') : /^\d{8}$/.test(u.searchParams.get('dates')) ? { events } : fx('atp-month.json'));
+
+test('tenis: quien sube del Challenger cotiza su primer partido de ESPN con su rating de LiveScore', async () => {
+  const history = finished(uniqueById(mergedHistory(await getEloHistory(), await challengerForAtp())));
+  const elo = eloFrom(history);
+  // El jugador de LiveScore con mejor rating que ESPN nunca tuvo (ni con otro orden o guion): llega con un id de ESPN nuevo.
+  const keys = (n) => [n, n.replace(/-/g, '')].map((x) => normName(x).split(' ').sort().join(' '));
+  const inEspn = new Set(history.flatMap((m) => [m.a, m.b]).filter((p) => p.name && !p.id.startsWith('ls')).flatMap((p) => keys(p.name)));
+  const [lsId, lsName] = [...new Map(history.flatMap((m) => [m.a, m.b]).filter((p) => p.id.startsWith('ls') && p.name).map((p) => [p.id, p.name]))]
+    .filter(([id, n]) => elo.get(id)?.n >= 20 && !keys(n).some((k) => inEspn.has(k))).sort(([x], [y]) => elo.get(y).all - elo.get(x).all)[0];
+  await withEspn(dayRoute([espnMatch('900001', 'Some ATP 250', ['990001', lsName], ['990002', 'Nuevo Jugador'])]), async () => {
+    const { data } = await getMarkets('atp', { date: '20261201' });
+    const { slope } = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8')).atp;
+    const want = calibrate(matchProb(elo, lsId, '990002', data[0].game.surface), slope);
+    assert.ok(want > 0.6, `${lsName}: ${want}`);
+    close(pick(data[0].markets, 'ml').selections[0].p, want, 1e-4);
+  });
+});
