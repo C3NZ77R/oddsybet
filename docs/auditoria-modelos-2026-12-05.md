@@ -413,3 +413,7 @@ La regla pedía bajar ATP y Challenger, pero esta variante solo toca el Elo ATP 
 | first_set / ml | sin cambio | sin cambio |
 
 No entra: empeora el total de games en los dos circuitos. Hipótesis sin probar: la forma del día (DAY_FORM) se eligió con el centro fijo y absorbe parte de lo que el centro ajustado agrega; probarlas juntas exige declarar la variante antes de mirar desarrollo.
+
+**Task 6, forma del día del 1er set.** Grilla sigma1 ∈ {0.02, 0.03, 0.04, 0.05} en mar–dic 2025: RPS 0.0828 en todas, log-loss mínimo en 0.02 (el valor actual). No hay nada que cambiar; el 1er set sigue ganándole al histograma en ene–sep 2026 (RPS 0.0834 contra 0.0838, log-loss 1.7594 contra 1.7697).
+
+**Task 8, tramo sellado (oct–nov 2026, abierto una vez).** Un solo Elo: ATP 0.6221 → 0.6199 (Δ −0.0021, intervalo [−0.0091, 0.0061] con 494 partidos), Brier 0.2160 → 0.2153, ECE 0.0478 → 0.0406. Mismo sentido que en desarrollo; con tan pocos partidos el intervalo no excluye 0. Challenger y WTA sin cambio. Queda en producción.
