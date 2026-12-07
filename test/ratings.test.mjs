@@ -214,6 +214,17 @@ test('ratings: halfLife pesa más lo reciente; el valor por defecto sale de HALF
   for (const t of decayed.teams.values()) assert.ok(Number.isFinite(t.gf) && Number.isFinite(t.ga));
 });
 
+test('ratings: sin corte (partido por jugar) la edad se cuenta desde now, como en el laboratorio', () => {
+  // Pretemporada: el último partido fue en junio y el próximo es en octubre. Contar la edad desde junio pesaba la
+  // temporada pasada más que lo medido (el laboratorio cuenta desde el día del partido) y la prior encogía menos.
+  const d = (m, day = 1) => new Date(Date.UTC(2026, m, day)).toISOString();
+  const rs = [['1', '2', 110, 100, 0], ['2', '1', 104, 98, 2], ['1', '2', 120, 101, 5]].map(([h, a, hs, as, m], i) =>
+    ({ id: `g${i}`, date: d(m), homeId: h, awayId: a, homeScore: hs, awayScore: as }));
+  const now = Date.parse(d(9, 20));
+  assert.deepEqual(ratingsFromResults(rs, { sport: 'basketball', now }), ratingsFromResults(rs, { sport: 'basketball', asOf: now, now }));
+  assert.notDeepEqual(ratingsFromResults(rs, { sport: 'basketball', now }), ratingsFromResults(rs, { sport: 'basketball', asOf: Date.parse(d(5, 2)), now }));
+});
+
 test('ratings: equipo nuevo (recién ascendido o sin partidos) arranca bajo la media en fútbol', () => {
   const d = (n) => new Date(Date.UTC(2026, 0, n)).toISOString();
   // A, B y C llevan muchos partidos parejos; N (ascendido) jugó uno solo, 1-1.
