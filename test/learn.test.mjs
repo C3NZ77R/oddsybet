@@ -182,3 +182,44 @@ test('binsOf: acierto del registro por mercado y tramo de 10 puntos de la p most
   assert.ok(broken && !('bins' in broken));
   assert.ok(!('bins' in learnModel({ soccer: rows(50) }, { now: NOW })));
 });
+
+test('isoFit: escalera creciente, encogida hacia la p_raw de cada escalón; isoLookup pasa del último al último', async () => {
+  const { isoFit, isoLookup } = await import('../lib/learn.mjs');
+  const steps = isoFit([[0.5, 1], [0.6, 0], [0.7, 1], [0.8, 1]], 0);
+  assert.deepEqual(steps, [[0.6, 0.5], [0.8, 1]]);
+  assert.ok(isoFit([[0.6, 1]], 10)[0][1] < 0.7, 'un solo pick no salta a 100 %');
+  assert.equal(isoLookup(steps, 0.55), 0.5);
+  assert.equal(isoLookup(steps, 0.95), 1);
+  assert.equal(isoLookup(undefined, 0.42), 0.42);
+});
+
+test('fitSport: el retador isotónico reemplaza al logístico solo si le gana por minGain en la prueba, y se guarda y se aplica', () => {
+  // Forma que una recta en logit no copia: un escalón, 50 % bajo 72 % y 85 % encima.
+  const truth = (p) => (p < 0.72 ? 0.5 : 0.85);
+  const data = rows(3000, { seed: 3, truth });
+  const s = fitSport(data, { now: NOW });
+  assert.equal(s.status, 'en_uso');
+  assert.equal(s.method, 'iso', JSON.stringify({ llLogit: s.llLogit, llIso: s.llIso }));
+  assert.ok(s.llIso < s.llLogit - LEARN.minGain);
+  const m = learnModel({ soccer: data }, { now: NOW });
+  assert.deepEqual(parseModel(m), m);
+  const q = { sport: 'soccer', league: 'laliga', market: 'dc', side: 0, x: {} };
+  assert.ok(Math.abs(applyModel(m, { ...q, p: 0.85 }) - 0.85) < 0.06, String(applyModel(m, { ...q, p: 0.85 })));
+  // Bien calibrado: ni uno ni otro ganan por el margen, y el isotónico no se cuela.
+  assert.notEqual(fitSport(rows(3000, { seed: 4 }), { now: NOW }).method, 'iso');
+});
+
+test('parseModel: una escalera rota descarta el ajuste', () => {
+  assert.equal(parseModel(used('soccer', { method: 'iso', iso: { 'dc|1': [[0.6, 1]] } })), null);
+  assert.equal(parseModel(used('soccer', { method: 'iso', iso: {} })), null);
+  assert.equal(parseModel(used('soccer', { method: 'otro' })), null);
+  assert.ok(parseModel(used('soccer', { method: 'iso', iso: { 'dc|1': [[0.6, 0.55], [0.9, 0.7]] } })));
+});
+
+test('isoFit: el encogimiento no rompe la escalera (un escalón chico no queda por debajo del anterior)', async () => {
+  const { isoFit } = await import('../lib/learn.mjs');
+  // 20 picks a 30 % que acertaron 12 y uno a 31 % que acertó: en crudo 60 % < 100 %, encogidos 50 % > 37 %.
+  const pts = [...Array.from({ length: 20 }, (_, i) => [0.3, i < 12 ? 1 : 0]), [0.31, 1]];
+  const ps = isoFit(pts, 10).map(([, p]) => p);
+  assert.ok(ps.every((p, i) => i === 0 || p > ps[i - 1]), JSON.stringify(isoFit(pts, 10)));
+});
