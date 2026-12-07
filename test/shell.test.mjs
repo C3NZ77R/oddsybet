@@ -20,6 +20,13 @@ test('exclusivePairs: lados del mismo mercado, Más y Menos incompatibles; la do
   assert.equal(exclusivePairs([prop('Over', 25.5), prop('Under', 20.5)]).length, 1);
   assert.equal(exclusivePairs([prop('Over', 20.5), prop('Under', 25.5)]).length, 0); // 21 a 25 gana las dos
   assert.equal(exclusivePairs([prop('Over', 24.5), prop('Under', 24.5, 'Murray')]).length, 0);
+
+  // Totales del partido en líneas distintas: Más 3.5 y Menos 2.5 no pueden ganar juntos; Más 2.5 y Menos 3.5 sí (3 goles).
+  const tot = (side, l) => game(side, 'ou', `Total de goles ${l} ${l}`);
+  assert.equal(exclusivePairs([tot('Más', 3.5), tot('Menos', 2.5)]).length, 1);
+  assert.equal(exclusivePairs([tot('Más', 2.5), tot('Menos', 3.5)]).length, 0);
+  assert.equal(exclusivePairs([tot('Más', 2.5), tot('Menos', 2.5)]).length, 1);
+  assert.equal(exclusivePairs([tot('Más', 2.5), tot('Más', 3.5)]).length, 0);
 });
 
 test('slipModel: los compartidos no entran en la combinada y dos picks excluyentes la anulan', () => {

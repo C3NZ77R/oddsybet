@@ -159,6 +159,16 @@ test('registro: rowsSince pagina de a 1 000 hasta una página corta y devuelve c
   assert.equal(q.get('select'), 'p_raw,status');
 });
 
+test('betanoCloses pagina de a 1 000: con el tope, las lecturas más viejas (la toma de 3 h antes) se perdían y el CLV quedaba null', async () => {
+  const page = (n) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, game: {}, read_at: '2026-12-01T00:00:00Z' }));
+  const { calls, db } = fake((u) => (u.searchParams.get('offset') === '0' ? page(1000) : page(7)));
+  const rows = await db.betanoCloses('2026-12-01T00:00:00Z', '2026-12-02T00:00:00Z', '2026-12-01T20:00:00Z');
+  assert.equal(rows.length, 1007);
+  assert.equal(rows[0].readAt, '2026-12-01T00:00:00Z');
+  assert.deepEqual(calls.map((c) => c.url.searchParams.get('offset')), ['0', '1000']);
+  assert.match(calls[0].url.searchParams.get('order'), /^read_at\.desc,/); // orden estable para paginar
+});
+
 test('registro: modelo y estado del relleno', async () => {
   const { calls, db } = fake((u) => (u.pathname.endsWith('pick_model') ? [{ model: { version: 1 } }] : u.pathname.endsWith('pick_state') ? [{ backfill: { day: '20261102' } }] : undefined));
   assert.deepEqual(await db.latestModel(), { version: 1 });

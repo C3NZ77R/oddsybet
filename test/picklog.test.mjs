@@ -383,6 +383,11 @@ test('recordOf: CLV medio de los picks con cierre', () => {
   assert.deepEqual([recordOf([row('1', null)], null, 'colombia', NOW).all.clv, recordOf([row('1', null)], null, 'colombia', NOW).all.clvN], [null, 0]);
 });
 
+test('resultsOf: si la fuente de tenis se cae, falla (se reintenta) en vez de anular picks por «sin resultado»', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
+  await assert.rejects(resultsOf(leagueById('wta'), '20260306'));
+});
+
 test('resultsOf: cada circuito de tenis se califica con su propia fuente (WTA y WTA 125 no son la ATP)', async (t) => {
   const asked = [];
   t.mock.method(globalThis, 'fetch', async (url) => {

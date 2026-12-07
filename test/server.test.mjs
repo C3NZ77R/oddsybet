@@ -8,6 +8,11 @@ import { getSeasonResults } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 
+// Sin la base real: en el build de Vercel están sus variables y un test anterior dejaba 5 min en memoria las lecturas de
+// Betano reales, así que el de la base caída nunca veía la caída. Cada test que quiere base la pone y la quita.
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
 const fixture = (f) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 
 async function call(path) {

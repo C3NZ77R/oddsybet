@@ -14,8 +14,11 @@ export function importPicks(current, incoming, max = 50) {
 function marketOf(id) {
   if (id.startsWith('oddsy:')) {
     if (id.split(':')[3] === 'dc') return null; // doble oportunidad: sus lados se pisan, pueden ganar juntos
-    const cut = id.lastIndexOf(':');
-    return { m: id.slice(0, cut), side: id.slice(cut + 1) };
+    const cut = id.lastIndexOf(':'), side = id.slice(cut + 1);
+    // Más/Menos: la línea va en la etiqueta («Total de goles 3.5 3.5»); fuera de la clave, para comparar líneas como en props.
+    const ou = /^(.*?)((?: \d+(?:\.\d+)?)+)$/.exec(id.slice(0, cut));
+    if (ou && (side === 'Más' || side === 'Menos')) return { m: ou[1], side: side === 'Más' ? 'Over' : 'Under', line: Number(ou[2].trim().split(' ').at(-1)) };
+    return { m: id.slice(0, cut), side };
   }
   try {
     const k = JSON.parse(decodeURIComponent(id));

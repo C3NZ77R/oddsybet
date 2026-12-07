@@ -49,7 +49,7 @@ function navigate(hash, { replace = false } = {}) {
 }
 
 // ---------- router ----------
-let seq = 0, cleanup = null, lastKey = '';
+let seq = 0, cleanup = null, lastKey = '', lastRoute = ''; // lastRoute: la vista abierta, para volver a ella
 function runCleanup() {
   const fn = cleanup;
   cleanup = null;
@@ -61,8 +61,10 @@ async function route() {
   if (!r) return location.replace(defaultHash());
   if (r.name === 'share') return importShare(r.query);
   if (r.name === 'betano') return importBetano(r.query);
-  if (r.name === 'mis-apuestas') { openSlip('apuestas', r.query); return location.replace('#/nba/picks'); }
+  // Aviso, atajo o captura: abre Mis apuestas sobre la vista que estaba (antes mandaba a la NBA y cambiaba la liga guardada).
+  if (r.name === 'mis-apuestas') { openSlip('apuestas', r.query); return location.replace(lastRoute || defaultHash()); }
   const my = ++seq;
+  lastRoute = location.hash;
   runCleanup();
   if (r.league && r.league.id !== store.get('league')) store.set('league', r.league.id);
   const league = r.league ?? lastLeague();
