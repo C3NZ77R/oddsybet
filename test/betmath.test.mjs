@@ -58,6 +58,13 @@ test('splitGames: ventanas, local/visita, rival, minutos, descanso, compañeros,
   assert.deepEqual(m.splitGames(null), []);
 });
 
+test('splitGames: total del partido (teamScore + oppScore)', () => {
+  const games = [[120, 115], [100, 98], [110, 111], [null, 90]].map(([teamScore, oppScore], i) => ({ eventId: `t${i}`, date: GAMES[i].date, teamScore, oppScore, stats: {} }));
+  assert.deepEqual(m.splitGames(games, { minTotal: 221 }).map((g) => g.eventId), ['t0', 't2']); // 235 y 221; sin marcador queda fuera
+  assert.deepEqual(m.splitGames(games, { maxTotal: 220 }).map((g) => g.eventId), ['t1']);
+  assert.ok(Number.isNaN(m.totalOf(games[3])));
+});
+
 const gamelogOf = (pts) => ({ athlete: { name: 'Jayson Tatum' }, games: pts.map((v, i) => ({ ...GAMES[i], stats: { pts: v } })) });
 const PTS = { key: 'pts', name: 'Puntos' };
 

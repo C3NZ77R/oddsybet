@@ -515,7 +515,9 @@ async function renderDetail(el, ctx) {
   const btOf = (stat) => B.lineFor(bt, pk.player, stat); // [línea, cuota Más, cuota Menos] de Betano
   const defaultLine = (stat) => btOf(stat)?.[0] ?? lineOf(stat) ?? (S.STATS[sport]?.find((d) => d.key === stat)?.binary ? 0.5 : medianLine(valsOf(games, sport, stat), stat)); // 0/1 por partido
   const minutesMax = Math.ceil(Math.max(0, ...games.map((g) => g.minutes).filter(Number.isFinite)));
-  const s = { stat: k.stat ?? statsHere[0]?.key ?? defs[0]?.key, line: k.line, side: k.side, win: 'l10', loc: 'all', rest: 'all', result: 'all', margin: 20, minMin: 0, mate: '', mateMode: 'with', tab: 'matchup' };
+  // Corte de "partidos altos / bajos": la mediana de los totales (puntos o goles) de sus partidos.
+  const midTotal = bm.summarize(games.map(bm.totalOf)).median, cut = midTotal == null ? null : Math.floor(midTotal);
+  const s = { stat: k.stat ?? statsHere[0]?.key ?? defs[0]?.key, line: k.line, side: k.side, win: 'l10', loc: 'all', rest: 'all', result: 'all', margin: 20, total: 'all', minMin: 0, mate: '', mateMode: 'with', tab: 'matchup' };
   if (!Number.isFinite(s.line)) s.line = defaultLine(s.stat);
   const keyNow = () => propKey({ ...pk, stat: s.stat, line: s.line, side: s.side, gameId });
   store.track(keyNow(), 'view');
@@ -546,6 +548,7 @@ async function renderDetail(el, ctx) {
             ${seg('mateMode', [['with', 'Con él'], ['without', 'Sin él']], 'Con o sin el compañero')}
             <label class="pp-field">Diferencia máxima en el marcador <input type="range" min="0" max="20" step="1" data-s="margin" value="20"><output data-o="margin"></output></label>
             ${seg('result', [['all', 'Todos'], ['W', 'Ganados'], ['L', 'Perdidos']], 'Resultado')}
+            ${cut != null ? `<label class="pp-field">Total del partido <select data-s="total"><option value="all">Cualquiera</option><option value="high">Altos (más de ${cut})</option><option value="low">Bajos (${cut} o menos)</option></select></label>` : ''}
             ${minutesMax > 0 ? `<label class="pp-field">Minutos mínimos <input type="range" min="0" max="${minutesMax}" step="1" data-s="minMin" value="0"><output data-o="minMin"></output></label>` : ''}
             <button type="button" class="pp-link" data-act="freset">Quitar filtros</button>`, 'pp-filters')}
         </div>
@@ -587,7 +590,7 @@ async function renderDetail(el, ctx) {
   // Partidos que pasan los filtros, con su valor de la estadística (del más reciente al más antiguo).
   function picked(window) {
     const mateLog = s.mate ? done.get(logKey(league, s.mate)) : null;
-    const opts = { window, oppId, location: s.loc, result: s.result, minMinutes: s.minMin || undefined, maxMargin: s.margin < 20 ? s.margin : undefined, daysRest: s.rest === 'all' ? undefined : s.rest, [s.mateMode === 'with' ? 'withAthlete' : 'withoutAthlete']: mateLog ?? undefined };
+    const opts = { window, oppId, location: s.loc, result: s.result, minMinutes: s.minMin || undefined, maxMargin: s.margin < 20 ? s.margin : undefined, daysRest: s.rest === 'all' ? undefined : s.rest, minTotal: s.total === 'high' ? cut + 1 : undefined, maxTotal: s.total === 'low' ? cut : undefined, [s.mateMode === 'with' ? 'withAthlete' : 'withoutAthlete']: mateLog ?? undefined };
     return bm.splitGames(games, opts).map((g) => ({ g, v: S.statOf(sport, s.stat, g.stats) })).filter((x) => Number.isFinite(x.v));
   }
   function ana() {
@@ -669,7 +672,7 @@ async function renderDetail(el, ctx) {
     }
     const input = root.querySelector('[data-line]');
     if (document.activeElement !== input) input.value = s.line;
-    const nf = (s.rest !== 'all') + !!s.mate + (s.margin < 20) + (s.result !== 'all') + (s.minMin > 0);
+    const nf = (s.rest !== 'all') + !!s.mate + (s.margin < 20) + (s.result !== 'all') + (s.total !== 'all') + (s.minMin > 0);
     root.querySelector('[data-b="f"]').textContent = nf ? ` ${nf}` : '';
     root.querySelector('[data-o="margin"]').textContent = s.margin < 20 ? `≤ ${s.margin}` : 'Cualquiera';
     const mo = root.querySelector('[data-o="minMin"]');
@@ -694,7 +697,7 @@ async function renderDetail(el, ctx) {
       if (line == null) return;
       s.line = line;
     } else if (t.dataset.act === 'freset') {
-      Object.assign(s, { rest: 'all', result: 'all', margin: 20, minMin: 0, mate: '', mateMode: 'with' });
+      Object.assign(s, { rest: 'all', result: 'all', margin: 20, total: 'all', minMin: 0, mate: '', mateMode: 'with' });
       for (const x of root.querySelectorAll('.pp-filters [data-s]')) x.value = s[x.dataset.s];
     } else return;
     paint();

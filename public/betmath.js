@@ -43,12 +43,13 @@ export function summarize(values) {
 }
 
 const DAY = 864e5;
+export const totalOf = (g) => (Number.isFinite(g.teamScore) && Number.isFinite(g.oppScore) ? g.teamScore + g.oppScore : NaN);
 
 // games: GameLog.games (del más reciente al más antiguo). Primero filtra y luego aplica la ventana,
 // así "L10 de local" = los últimos 10 partidos de local. window: l5 | l10 | l20 | lN | h2h (con oppId) |
 // season | prev | YYYY | all. daysRest: número exacto o '3+'. withAthlete/withoutAthlete: GameLog del
-// compañero, o lista/Set de eventId en los que jugó.
-export function splitGames(games, { window = 'all', oppId, location = 'all', minMinutes, maxMinutes, daysRest, withAthlete, withoutAthlete, result = 'all', maxMargin } = {}) {
+// compañero, o lista/Set de eventId en los que jugó. minTotal/maxTotal: puntos o goles del partido (totalOf).
+export function splitGames(games, { window = 'all', oppId, location = 'all', minMinutes, maxMinutes, daysRest, withAthlete, withoutAthlete, result = 'all', maxMargin, minTotal, maxTotal } = {}) {
   const list = games ?? [];
   const ids = (x) => x && new Set([...(x.games ?? x)].map((g) => String(typeof g === 'object' ? g.eventId : g)));
   const withSet = ids(withAthlete), withoutSet = ids(withoutAthlete);
@@ -62,7 +63,9 @@ export function splitGames(games, { window = 'all', oppId, location = 'all', min
     (!withSet || withSet.has(String(g.eventId))) &&
     (!withoutSet || !withoutSet.has(String(g.eventId))) &&
     (result === 'all' || g.result === result) &&
-    (maxMargin == null || (g.margin != null && Math.abs(g.margin) <= maxMargin)));
+    (maxMargin == null || (g.margin != null && Math.abs(g.margin) <= maxMargin)) &&
+    (minTotal == null || totalOf(g) >= minTotal) &&
+    (maxTotal == null || totalOf(g) <= maxTotal));
   const w = String(window).toLowerCase();
   const season = Math.max(...list.map((g) => g.season).filter(Number.isFinite));
   const lastN = /^l(\d+)$/.exec(w);
