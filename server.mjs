@@ -18,6 +18,7 @@ import { chatFromEnv } from './lib/chat-service.mjs';
 import { dbFromEnv } from './lib/db.mjs';
 import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
+import { telegramFromEnv } from './lib/telegram.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -192,6 +193,11 @@ async function picklogRoute(req, res, url) {
   if (!picklog()) throw espn.httpError(503, 'El registro de picks no está configurado');
   if (!sameSecret(req.headers?.['x-tick-secret'], picklog().secret)) throw espn.httpError(401, 'Secreto inválido');
   const job = url.pathname.slice('/api/picklog/'.length);
+  if (job === 'telegram') { // el canal (lib/telegram.mjs) reusa el secreto del cron del registro
+    const tg = telegramFromEnv();
+    if (!tg) throw espn.httpError(503, 'El canal de Telegram no está configurado');
+    return json(res, 200, await tg.run());
+  }
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
   json(res, 200, await picklog()[job]());
 }

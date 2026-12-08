@@ -202,3 +202,15 @@ test('activeBets: pagina de a 1 000 hasta una página corta (el tope de PostgRES
   assert.deepEqual(calls.map((c) => c.url.searchParams.get('offset')), ['0', '1000']);
   assert.equal(calls[0].url.searchParams.get('order'), 'id');
 });
+
+test('canal de Telegram: telegramPost lee el día y saveTelegramPost hace upsert por día', async () => {
+  const { calls, db } = fake((u) => (u.pathname.endsWith('telegram_post') && !u.search.includes('on_conflict') ? [{ day: '2026-12-08', picks: [] }] : undefined));
+  assert.deepEqual(await db.telegramPost('2026-12-08'), { day: '2026-12-08', picks: [] });
+  assert.equal(calls[0].url.searchParams.get('day'), 'eq.2026-12-08');
+  await db.saveTelegramPost({ day: '2026-12-08', picks: [{ gameId: 'g1' }] });
+  assert.equal(calls[1].method, 'POST');
+  assert.equal(calls[1].url.searchParams.get('on_conflict'), 'day');
+  assert.equal(calls[1].headers.prefer, 'resolution=merge-duplicates');
+  assert.deepEqual(calls[1].body, { day: '2026-12-08', picks: [{ gameId: 'g1' }] });
+  assert.match(readFileSync(new URL('../supabase/migrations/20261207000000_telegram.sql', import.meta.url), 'utf8'), /telegram_post[\s\S]*enable row level security/);
+});

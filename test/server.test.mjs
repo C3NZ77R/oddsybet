@@ -278,6 +278,7 @@ async function checkUnconfigured() {
   const tick = await send('POST', '/api/picklog/tick');
   assert.equal(tick.status, 503);
   assert.equal(tick.headers['cache-control'], 'no-store');
+  assert.equal((await send('POST', '/api/picklog/telegram')).status, 503); // el canal va detrás del secreto del registro
   const rec = await call('/api/record?league=nba');
   assert.equal(rec.status, 200);
   assert.deepEqual(rec.body, { source: 'oddsy', data: null });

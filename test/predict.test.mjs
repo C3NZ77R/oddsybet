@@ -123,3 +123,12 @@ test('findPicks sin ligas que consultar no deja un rechazo sin manejar (tumbaba 
   await new Promise((ok) => setTimeout(ok, 60));
 });
 
+
+test('findPicks con keep: del partido sale el más probable que lo cumple, con gameId, lado y línea para volver a hallarlo', async () => {
+  const keep = (p) => p.market === 'ou'; // el 1x2 de c1 es más probable, pero no cumple
+  const r = await findPicks({ league: 'colombia' }, { picksOf, gamesOf, keep });
+  assert.equal(r.picks.length, 1);
+  assert.equal(r.picks[0].pick, 'Total de goles 2.5: Más');
+  assert.deepEqual([r.picks[0].gameId, r.picks[0].side, r.picks[0].line], ['c1', 0, 2.5]);
+  assert.equal((await findPicks({ league: 'colombia' }, { picksOf, gamesOf, keep: () => false })).picks.length, 0);
+});
