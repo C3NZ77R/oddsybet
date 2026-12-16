@@ -64,6 +64,7 @@ const packed = (url) => url.searchParams.get('pack') === '1';
 function teamLeague(url) {
   const id = leagueParam(url);
   if (isTennis(id)) throw bad('Ruta no disponible para tenis');
+  if (leagueById(id).src) throw bad('Ruta no disponible para esta liga');
   return id;
 }
 
@@ -101,9 +102,12 @@ const ROUTES = {
   '/api/games': async (url) => {
     const lg = leagueParam(url);
     const date = param(url, 'date', RX.date);
-    return { source: isTennis(lg) ? tennisSource(lg) : 'espn', data: await (isTennis(lg) ? getTennisGames(lg, date) : espn.getGames(lg, date)) };
+    return { source: isTennis(lg) ? tennisSource(lg) : leagueById(lg).src ?? 'espn', data: await (isTennis(lg) ? getTennisGames(lg, date) : espn.getGames(lg, date)) };
   },
-  '/api/game': async (url) => ({ source: 'espn', data: await espn.getGame(teamLeague(url), param(url, 'id', RX.id, true)) }),
+  '/api/game': async (url) => {
+    const lg = leagueParam(url), id = param(url, 'id', RX.id, true); // Euroliga y EuroCup: detalle mínimo de lib/euroleague.mjs
+    return leagueById(lg).src ? { source: leagueById(lg).src, data: await espn.getGame(lg, id) } : { source: 'espn', data: await espn.getGame(teamLeague(url), id) };
+  },
   '/api/live': async (url) => ({ source: 'espn', data: await espn.getLive(teamLeague(url)) }),
   '/api/plays': async (url) => ({ source: 'espn', data: await espn.getPlays(teamLeague(url), param(url, 'id', RX.id, true)) }),
   '/api/gamelog': async (url) => ({
@@ -124,7 +128,7 @@ const ROUTES = {
   '/api/props': async (url) => {
     const lg = leagueParam(url);
     const game = param(url, 'game', RX.id);
-    if (isTennis(lg)) return { source: 'oddsy', data: [] }; // sin modelo de props de tenis
+    if (isTennis(lg) || leagueById(lg).src) return { source: 'oddsy', data: [] }; // sin modelo de props de tenis ni datos de jugador de la Euroleague
     const body = await getProps(lg, game);
     return packed(url) ? { ...body, data: pack(body.data) } : body;
   },

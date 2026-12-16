@@ -14,6 +14,22 @@ export const LEAGUES = [
   // Las ligas nuevas van al final: el relleno del registro de picks guarda la posición de la liga en esta lista.
   { id: 'wta', title: 'WTA', sport: 'tennis', espn: 'wta' },
   { id: 'wta125', title: 'WTA 125', sport: 'tennis', espn: null }, // de LiveScore también: ESPN lo mezcla con el WTA sin marcarlo
+  // De ESPN, mismo camino que las demás de fútbol (lib/espn.mjs). Las copas solo traen sus propios partidos: un equipo
+  // con pocos en la copa entra con el rating de recién llegado (NEWCOMER en lib/ratings.mjs). with: ligas cuyos resultados
+  // también alimentan los ratings (los ids de equipo de ESPN son los mismos en la liga y en la copa del país).
+  { id: 'copadelrey', title: 'Copa del Rey', sport: 'soccer', espn: 'esp.copa_del_rey', with: ['laliga'] },
+  { id: 'copacolombia', title: 'Copa Colombia', sport: 'soccer', espn: 'col.copa', with: ['colombia'] },
+  { id: 'europa', title: 'Europa League', sport: 'soccer', espn: 'uefa.europa' },
+  { id: 'sudamericana', title: 'Sudamericana', sport: 'soccer', espn: 'conmebol.sudamericana' },
+  { id: 'seriea', title: 'Serie A', sport: 'soccer', espn: 'ita.1' },
+  { id: 'bundesliga', title: 'Bundesliga', sport: 'soccer', espn: 'ger.1' },
+  { id: 'ligue1', title: 'Ligue 1', sport: 'soccer', espn: 'fra.1' },
+  // De la API pública de la Euroleague (lib/euroleague.mjs): ESPN no las cubre. code = competición en esa API. Sin
+  // plantillas ni estadísticas de jugador: solo Partidos y Mejores apuestas (lite).
+  { id: 'euroliga', title: 'Euroliga', sport: 'basketball', espn: null, src: 'euroleague', code: 'E' },
+  { id: 'eurocup', title: 'EuroCup', sport: 'basketball', espn: null, src: 'euroleague', code: 'U' },
 ];
 
+// Ligas sin equipos ni jugadores de ESPN: tenis y las de otra fuente (src). Solo Partidos y Mejores apuestas.
+export const isLite = (lg) => lg?.sport === 'tennis' || Boolean(lg?.src);
 export const leagueById = (id) => LEAGUES.find((l) => l.id === id) ?? null;

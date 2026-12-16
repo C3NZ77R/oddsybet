@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { store, encodePicks, decodePicks } from './store.js';
 import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw, waIcon, parsePropKey, dataOf } from './ui.js';
-import { LEAGUES, leagueById } from './leagues.js';
+import { LEAGUES, leagueById, isLite } from './leagues.js';
 import { pairHits } from './betmath.js';
 import { statOf } from './stats.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
@@ -19,7 +19,7 @@ const DETAIL_VIEWS = ['props', 'games', 'live'];
 const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
 // El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares).
-const viewsOf = (lg) => (lg.sport === 'tennis' ? ['games', 'picks'] : LEAGUE_VIEWS);
+const viewsOf = (lg) => (isLite(lg) ? ['games', 'picks'] : LEAGUE_VIEWS);
 // Oddsy abre en los pronósticos de la liga.
 const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
