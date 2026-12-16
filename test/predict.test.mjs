@@ -81,7 +81,10 @@ test('findPicks con sport consulta solo las ligas de ese deporte', async () => {
   assert.deepEqual(asked, LEAGUES.filter((l) => l.sport === 'tennis').map((l) => l.id)); // las que haya: la lista de ligas cambia
 });
 
-test('findPicks descarta la liga que no responde a tiempo y redondea p a 2 decimales', async () => {
+test('findPicks descarta la liga que no responde a tiempo y redondea p a 2 decimales', async (t) => {
+  // El plazo de findPicks va con unref: sin un timer vivo el proceso de la prueba termina antes de que venza.
+  const hold = setTimeout(() => {}, 5000);
+  t.after(() => clearTimeout(hold));
   const slow = async (league) => (league === 'nba' ? new Promise(() => {}) : picksOf(league));
   const r = await findPicks({}, { picksOf: slow, gamesOf, timeoutMs: 20 });
   assert.ok(!r.leagues.includes('nba'));

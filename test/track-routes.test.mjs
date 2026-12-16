@@ -140,7 +140,10 @@ test('POST bets: revalida contra ESPN y guarda con el prior del prop', async () 
   assert.equal(ml.status, 200);
 });
 
-test('POST bets: si los props tardan, se guarda sin prior', async () => {
+test('POST bets: si los props tardan, se guarda sin prior', async (tc) => {
+  // El plazo del prior va con unref: sin un timer vivo el proceso de la prueba termina antes de que venza.
+  const hold = setTimeout(() => {}, 5000);
+  tc.after(() => clearTimeout(hold));
   const t = setup({ props: () => new Promise(() => {}), priorMs: 20 });
   const headers = await t.device();
   const r = await t.call('POST', 'bets', { headers, body: { selections: [prop()] } });
