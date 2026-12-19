@@ -230,10 +230,10 @@ test('markets: pendiente del hándicap de games (HCP_SLOPE): estira la p de cubr
   close(sumP(up), 1);
   assert.deepEqual(pick(marketsFor('tennis', BO3, { hcpSlope: 1 }), 'games_hcp'), base);
   assert.deepEqual(pick(marketsFor('tennis', BO3, { hcpSlope: undefined, lineBy: undefined }), 'games_hcp'), base);
-  // Lo adoptado: solo la WTA tiene pendiente; total por mediana salvo en las ligas donde el «Más» pierde en el backtest.
-  assert.deepEqual(HCP_SLOPE, { wta: 1.24 });
+  // Lo adoptado: ninguna liga con pendiente ni con la línea en la media; el total, por la mediana en las cuatro.
+  assert.deepEqual(HCP_SLOPE, {}); // la de la WTA (1.24) se apagó con el centro del saque por liga
   assert.deepEqual(LINE_BY, { games: 'median', hcp: 'mean' });
-  assert.deepEqual(Object.keys(LINE_BY_LEAGUE).sort(), ['challenger', 'wta', 'wta125']);
+  assert.deepEqual(Object.keys(LINE_BY_LEAGUE), []); // con el centro por liga, las cuatro van por la mediana
 });
 
 test('markets: tenis exige un modelo de tenis', () => {

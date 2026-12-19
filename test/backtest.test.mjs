@@ -394,3 +394,21 @@ test('tenis: el backtest de mercados cotiza con el Elo previo, arma los picks co
   assert.deepEqual([sc.ml.n, sc.ml.hit, sc.ou_sets.hit], [1, 1, 0]);
   assert.deepEqual(binsOf([{ market: 'ml', p: 0.62, won: true }, { market: 'ml', p: 0.68, won: false }]), { ml: [{ from: 60, n: 2, said: 0.65, hit: 0.5 }] });
 });
+
+test('tenis: el backtest de mercados usa el centro y la forma del día de la liga y mide líneas fijas de games', async () => {
+  const { withElo, picksFor, fixedFor, compare, FIXED } = await import('../scripts/tennis-markets-backtest.mjs');
+  const { shapeOf } = await import('../lib/tennis.mjs');
+  const T = (id, date, a, b, winner, sets) => ({ ...M(id, date, a, b, winner), sets, bestOf: 3, slam: false });
+  const rows = withElo([T('1', '2026-01-05T10:00Z', 'x', 'y', 'a', [[6, 4], [6, 3]]), T('2', '2026-01-06T10:00Z', 'x', 'y', 'a', [[6, 4], [3, 6], [6, 2]])], new Map(), () => true);
+  // Por liga da lo mismo que pasar su c y su sigma a mano; con la ATP, lo de siempre (0.64 y DAY_FORM).
+  assert.deepEqual(picksFor(rows, { slope: 1, league: 'wta' }), picksFor(rows, { slope: 1, line: 'wta', ...shapeOf('wta') }));
+  assert.deepEqual(picksFor(rows, { slope: 1, league: 'atp' }), picksFor(rows, { slope: 1, sigma: 0.045 }));
+  const atp = fixedFor(rows, { slope: 1, league: 'atp' }), wta = fixedFor(rows, { slope: 1, league: 'wta' });
+  assert.equal(FIXED.length, 6);
+  assert.deepEqual([atp.n, atp.actual], [2, 23]); // 19 y 27 games
+  assert.ok(wta.mean < atp.mean && atp.logloss > 0 && wta.exact > 0 && wta.sets > 0);
+  const cmp = compare(rows, 1, 1, 'wta'), same = compare(rows, 1, 1, 'atp');
+  assert.deepEqual(cmp.shape, shapeOf('wta'));
+  assert.ok(cmp.prev && cmp.fixed.prev && !same.prev && !same.fixed.prev); // prev solo donde la liga se aparta de 0.64 y DAY_FORM
+  assert.deepEqual(cmp.fixed.prev, atp);
+});

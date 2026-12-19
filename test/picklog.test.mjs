@@ -6,7 +6,7 @@ import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, day
 import { MODEL_V, versionOf } from '../lib/learn.mjs';
 import { regOf, normEvent } from '../lib/espn.mjs';
 import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
-import { DAY_FORM, SET_LEN } from '../lib/tennis.mjs';
+import { DAY_FORM, SET_LEN, MATCH_SHAPE } from '../lib/tennis.mjs';
 import { RHO } from '../lib/pricing.mjs';
 import { LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { LEAGUES, leagueById } from '../public/leagues.js';
@@ -129,13 +129,13 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
   assert.deepEqual({
     soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO],
     basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL],
-    tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE],
+    tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE, MATCH_SHAPE],
   }, {
     soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1],
     basketball: [2, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 },
       { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
     tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
-      { games: 'median', hcp: 'mean' }, { wta: { games: 'mean' }, challenger: { games: 'mean' }, wta125: { games: 'mean' } }, { wta: 1.24 }],
+      { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } }],
   });
   assert.deepEqual(MODEL_V, { basketball: 2, tennis: 3 });
 });
