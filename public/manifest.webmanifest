@@ -6,7 +6,7 @@
   "lang": "es-CO",
   "dir": "ltr",
   "categories": ["sports", "entertainment"],
-  "start_url": "/#/nba/picks",
+  "start_url": "/#/hoy",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

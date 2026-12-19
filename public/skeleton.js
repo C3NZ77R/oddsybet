@@ -75,7 +75,7 @@ export function skeleton(kind = 'rows', { count, label = 'Cargando…' } = {}) {
 
 // Qué esqueleto le toca a una ruta de app.js mientras llega su vista.
 export const skeletonFor = (view, hasId = false) => ({
-  games: hasId ? 'game' : 'games-view', live: 'games-view', picks: 'picks', props: hasId ? 'prop' : 'props',
+  games: hasId ? 'game' : 'games-view', live: 'games-view', picks: 'picks', hoy: 'picks', props: hasId ? 'prop' : 'props',
   insights: 'card', popular: 'rows', 'tennis-rankings': 'table', 'tennis-player': 'prop',
 }[view] ?? 'rows');
 

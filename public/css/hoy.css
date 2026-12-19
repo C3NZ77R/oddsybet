@@ -1,0 +1,58 @@
+/* Portada «Hoy» (views/hoy.js): resumen del día, en vivo, empiezan pronto y mejores del día. */
+.hoy-head h1 { margin: 0; }
+.hoy-head .hint { margin: 2px 0 0; }
+.hoy-head .hint::first-letter { text-transform: uppercase; }
+.hoy-days { padding: 0; }
+.hoy-days > a { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* Resumen */
+.hoy-stats { list-style: none; margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@media (min-width: 700px) { .hoy-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); } }
+.hoy-stat { display: grid; gap: 2px; align-content: start; min-width: 0; padding: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.hoy-stat-l { color: var(--color-text-muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.hoy-stat b { font-size: var(--text-2xl); font-weight: var(--weight-heavy); line-height: var(--leading-tight); }
+.hoy-stat[class*="ui-tone-"] b { color: var(--tone); }
+.hoy-stat small { color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+
+/* Secciones */
+.hoy-sec { margin-bottom: var(--space-6); }
+.hoy-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); margin-bottom: var(--space-3); }
+.hoy-sec-head h2 { margin: 0; font-size: var(--text-xl); }
+.hoy-sec-head .hint { margin: 0; font-size: var(--text-md); }
+.hoy-more { margin: var(--space-3) 0 0; text-align: center; }
+.hoy-more .btn { min-height: var(--tap); }
+.hoy-note { margin: var(--space-3) 0 0; }
+.hoy-load { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 1.5em; margin: var(--space-3) 0 0; color: var(--color-text-muted); font-size: var(--text-md); }
+.hoy-load .btn { min-height: var(--tap); }
+
+/* Tarjeta de pick (la de Mejores apuestas) + franja «Al boleto» pegada debajo */
+.hoy-item { display: grid; min-width: 0; }
+.hoy-item > .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.hoy-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface-2); border: 1px solid var(--color-border); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+.hoy-act-l { color: var(--color-text-muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.hoy-in { flex: 1 0 100%; color: var(--color-warning); font-size: var(--text-md); font-weight: var(--weight-bold); }
+.hoy-in:empty { display: none; }
+.hoy-add { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); max-width: 100%; padding: 6px var(--space-3); background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font: inherit; font-size: var(--text-md); font-weight: var(--weight-semibold); text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.hoy-add span { min-width: 0; overflow-wrap: anywhere; }
+.hoy-add i { flex: none; font-style: normal; font-weight: var(--weight-heavy); color: var(--color-accent); }
+.hoy-add i::before { content: "+"; }
+.hoy-add[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-accent); }
+.hoy-add[aria-pressed="true"] i::before { content: "✓"; }
+@media (hover: hover) and (pointer: fine) { .hoy-add:hover { border-color: var(--color-border-hover); } }
+
+/* En vivo */
+.hoy-lives { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-3); }
+.hoy-live { display: grid; gap: var(--space-2); color: var(--color-text); text-decoration: none; }
+.hoy-live-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.hoy-lg { color: var(--color-text-muted); font-size: var(--text-sm); font-weight: var(--weight-heavy); letter-spacing: .06em; text-transform: uppercase; }
+.hoy-team { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.hoy-team b { flex: 1; min-width: 0; font-weight: var(--weight-bold); overflow-wrap: anywhere; }
+.hoy-score { font-size: var(--text-lg); font-weight: var(--weight-heavy); }
+.hoy-prev { color: var(--color-text-muted); font-size: var(--text-md); }
+.hoy-prev b { color: var(--color-text); }
+@media (hover: hover) and (pointer: fine) { .hoy-live:hover { border-color: var(--color-border-hover); } }
+
+.hoy-plain h3 { margin: 0 0 var(--space-2); }
+.hoy-plain ul { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+
+@media (prefers-reduced-motion: reduce) { .hoy-add { transition: none; } }

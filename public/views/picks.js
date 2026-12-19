@@ -165,3 +165,5 @@ export default {
     });
   },
 };
+// La portada «Hoy» (views/hoy.js) reutiliza la tarjeta del partido tal cual.
+export { gameCard, pickRow };

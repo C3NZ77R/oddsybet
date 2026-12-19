@@ -21,13 +21,13 @@ import { initTheme } from './theme.js';
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
 const DETAIL_VIEWS = ['props', 'games', 'live'];
-const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
+const NAMES = { hoy: 'Hoy', props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
 // El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares).
 const viewsOf = (lg) => (isLite(lg) ? ['games', 'picks'] : LEAGUE_VIEWS);
-// Oddsy abre en los pronósticos de la liga.
-const home = (lg) => `#/${lg.id}/picks`;
-const defaultHash = () => home(lastLeague());
+// Oddsy abre en la portada «Hoy» (views/hoy.js): lo mejor del día de todas las ligas.
+const home = () => '#/hoy';
+const defaultHash = () => home();
 const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
 
 // '#/nba/props/abc?x=1' → { name, league, params, query } | null
@@ -36,6 +36,7 @@ function parse(hash) {
   const seg = path.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const query = new URLSearchParams(qs);
   const r = (name, league = null, id) => ({ name, league, params: id != null ? { id } : {}, query });
+  if (seg[0] === 'hoy' && seg.length === 1) return r('hoy');
   if (seg[0] === 'share' && seg.length === 1) return r('share');
   if (seg[0] === 'betano' && seg.length === 1) return r('betano');
   // '#/nba/seguir' era el arranque de las instalaciones viejas: no abre el panel, cae en parse → null y va a los pronósticos.
@@ -139,7 +140,7 @@ function updateChrome(r, league) {
     if (v === r.name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  $('.brand').href = home(league);
+  $('.brand').href = home();
   document.body.dataset.sport = league.sport; // acento de color del deporte (styles.css)
   const chips = $('#leagues');
   chips.hidden = !r.league;

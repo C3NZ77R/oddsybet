@@ -266,7 +266,7 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   const pub = (f) => new URL(`../public/${f}`, import.meta.url);
   const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8'));
   assert.equal(m.display, 'standalone');
-  assert.equal(m.start_url, '/#/nba/picks');
+  assert.equal(m.start_url, '/#/hoy');
   const size = (src) => { const png = readFileSync(pub(src.replace(/^\//, ''))); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
   for (const px of [192, 512]) {
     const icon = m.icons.find((i) => i.sizes === `${px}x${px}`);
