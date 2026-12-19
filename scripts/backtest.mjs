@@ -17,6 +17,7 @@ import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } 
 import { marketsFor } from '../lib/markets.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
 import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
 export const LAG = 6 * 3_600_000;
 const DAY = 86_400_000;
@@ -207,7 +208,7 @@ export function predictAtp(matches, season, elo = new Map()) {
   const out = [];
   for (const m of finished(matches)) {
     if (!m.retired && inTest(m)) {
-      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface) });
+      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface), t: Date.parse(m.date) });
     }
     eloStep(elo, m);
   }
@@ -242,18 +243,18 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
 // Con el Challenger, como en producción (lib/markets.mjs): predictAtp solo mide los partidos ATP (level ≠ challenger).
 const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
 
-// Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss.
-const flat = (c, ps) => scoreAtp(ps.map((x) => ({ ...x, p: calibrate(x.p, c) })));
-export const slopeOf = (fitPreds) => Array.from({ length: 41 }, (_, i) => 0.6 + i / 50).reduce((a, c) => (flat(c, fitPreds).logloss < flat(a, fitPreds).logloss ? c : a));
+// Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss, en la
+// rejilla común de lib/tennis-slope.mjs (0.4 a 1.4).
+export const slopeOf = bestSlope;
 
-// La pendiente se ajusta en la temporada anterior y se mide en ATP_SEASON: el Elo solo sale sobreconfiado (en 2026 el
-// favorito decía 65.5 % y ganó 62.7 %; raw = sin pendiente). El registro de picks vio lo mismo (65.8 % dicho, 63.9 % cumplido).
+// Pendiente móvil (lib/tennis-slope.mjs): slope es la de hoy, la que publica tennisMarkets; las métricas son las de
+// ATP_SEASON con la pendiente que había cada semana (raw = sin pendiente). La fija de 2025 (0.82) empeoraba 2026.
 async function atpEntry() {
   const matches = finished(uniqueById(await atpMatches()));
-  const atpYear = (y) => (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === y;
-  const preds = predictAtp(matches, atpYear(ATP_SEASON));
-  const slope = slopeOf(predictAtp(matches, atpYear(ATP_SEASON - 1)));
-  const m = flat(slope, preds), raw = scoreAtp(preds);
+  const all = predictAtp(matches, (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() >= ATP_SEASON - 1);
+  const preds = walkSlope(all, Date.UTC(ATP_SEASON, 0, 1));
+  const slope = rollingSlope(all);
+  const m = scoreAtp(preds), raw = scoreAtp(preds.map((x) => ({ ...x, p: x.raw })));
   const b = formBaseline(matches.filter((x) => x.level !== 'challenger'), ATP_SEASON);
   const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), raw: { brier: r4(raw.brier), logloss: r4(raw.logloss) },
     baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
@@ -262,16 +263,16 @@ async function atpEntry() {
 }
 
 // Challenger (data/challenger-elo.json, LiveScore desde octubre de 2025): se mide desde CH_TEST, con 7 meses de quema del
-// Elo, solo en partidos del Challenger. En los tres meses previos se ajustan la pendiente que aplana la P del Elo (slope,
-// la usa tennisMarkets) y el c de la forma: la prueba no ve su propio ajuste.
+// Elo, solo en partidos del Challenger. La pendiente que aplana la P del Elo es móvil, como la de la ATP (slope, la de
+// hoy; las métricas, con la de cada semana); el c de la forma se ajusta en los tres meses previos.
 const CH_TEST = '2026-05-01', CH_FIT = '2026-02-01';
 async function challengerEntry() {
   const matches = finished(uniqueById(challengerSnapshot()));
   const ch = (m) => m.level === 'challenger';
   const test = (m) => ch(m) && m.date >= CH_TEST, fit = (m) => ch(m) && m.date >= CH_FIT && m.date < CH_TEST;
-  const preds = (f) => predictAtp(matches, f, Object.assign(new Map(), { newDrop: NEW_DROP }));
-  const slope = slopeOf(preds(fit));
-  const m = flat(slope, preds(test));
+  const all = predictAtp(matches, (m) => ch(m) && m.date >= CH_FIT, Object.assign(new Map(), { newDrop: NEW_DROP }));
+  const slope = rollingSlope(all);
+  const m = scoreAtp(walkSlope(all, Date.parse(CH_TEST)));
   const b = formBaseline(matches, null, { test, fit });
   const out = { season: Number(CH_TEST.slice(0, 4)), from: CH_TEST, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
   return { ...out, publish: out.brier < out.baseline.brier,
