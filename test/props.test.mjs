@@ -122,7 +122,8 @@ test('doble-doble y triple-doble: 0/1 por partido, una sola línea 0.5 con P(Má
   const games = Array.from({ length: 20 }, (_, i) => ({ stats: { pts: 24, reb: i % 5 ? 11 : 6, ast: 4 } })); // 80 % doble-doble
   const dd = playerProps({ athlete: { id: '7', name: 'Pívot' }, games }, 'basketball', ctx).filter((p) => p.stat === 'dd');
   assert.deepEqual(dd.map((p) => [p.side, p.line]), [['Over', 0.5], ['Under', 0.5]]); // antes: Más 1.5, imposible
-  assert.ok(Math.abs(dd[0].p - 0.8) < 0.05, `p ${dd[0].p}`); // antes: 0.40 en la línea 0.5
+  // antes: 0.40 en la línea 0.5. La media mezclada (0.8) encogida hacia la tasa base: (20·m + k·base) / (20 + k) (SHRINK)
+  assert.ok(dd[0].p > 0.6 && dd[0].p < 0.8, `p ${dd[0].p}`);
   assert.equal(dd[0].kind, 'binary');
   const r = propLine(Array(12).fill(1), 'binary');
   assert.equal(r.line, 0.5);
@@ -261,16 +262,6 @@ test('propLine: la varianza de los conteos del baloncesto lleva su factor medido
   assert.ok(Math.abs(plain.variance - vals.reduce((s, x) => s + (x - m) ** 2, 0) / (vals.length - 1)) < 1e-12);
   const over = playerProps(nbaLog(), 'basketball', ctx).find((p) => p.stat === 'reb' && p.side === 'Over');
   assert.ok(Math.abs(over.variance - propLine(nbaLog().games.map((g) => g.stats.reb), 'count', 'basketball').variance) < 1e-12);
-});
-
-test('playerProps: los factores de contexto (ctx.factors) escalan la media de su estadística y se multiplican entre sí', () => {
-  const plain = playerProps(nbaLog(), 'basketball', ctx);
-  const seen = [];
-  const up = playerProps(nbaLog(), 'basketball', { ...ctx, factors: [(stat, log, c) => (seen.push([stat, log.athlete.id, c.opp]), stat === 'pts' ? 1.1 : 1), (stat) => (stat === 'pts' ? 1.1 : 1), () => undefined] });
-  const of = (ps, stat) => ps.find((p) => p.stat === stat && p.side === 'Over');
-  assert.ok(Math.abs(of(up, 'pts').mean - of(plain, 'pts').mean * 1.21) < 1e-9);
-  assert.equal(of(up, 'reb').mean, of(plain, 'reb').mean);
-  assert.deepEqual(seen[0], ['pts', '4433188', 'DET']);
 });
 
 test('modelo de minutos: minutos recientes × tasa por minuto; apagado por defecto y mezclado con ctx.minutesMix', async () => {

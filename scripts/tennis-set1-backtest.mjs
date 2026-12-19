@@ -5,7 +5,7 @@
 // Uso: node scripts/tennis-set1-backtest.mjs (lee data/atp-history.json; tarda unos minutos).
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, matchProb, eloStep, setLengthFrom, firstSetGames, setGames, serveFromMatchProb, setDone, shortSets } from '../lib/tennis.mjs';
+import { finished, matchProb, eloStep, setLengthFrom, firstSetGames, setGames, serveFromMatchProb, setDone, shortSets, resurface } from '../lib/tennis.mjs';
 import { countOver } from '../lib/pricing.mjs';
 
 const SEASON = 2026;
@@ -83,7 +83,7 @@ export function set1Bins(rows, key = 'model') {
 }
 
 async function main() {
-  const rows = predictSet1(JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches, SEASON);
+  const rows = predictSet1(resurface(JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches), SEASON);
   const [model, hist, fixed] = ['model', 'hist', 'fixed'].map((k) => scoreSet1(rows, k));
   for (const [name, m] of [['modelo', model], ['histograma', hist], ['saque fijo 0.64', fixed]]) {
     console.log(`${name}: n ${m.n}, log-loss ${m.logloss}, RPS ${m.rps}, Brier ${LINES.map((t) => `${t}: ${m.brier[t]}`).join(' ')}, media ${m.mean} (real ${m.actual})`);

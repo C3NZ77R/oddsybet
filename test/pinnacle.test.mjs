@@ -16,12 +16,15 @@ const NBA = { home_team: 'Los Angeles Clippers', away_team: 'Indiana Pacers', co
   { key: 'totals', outcomes: [out('Over', 1.9, 228.5), out('Under', 1.95, 228.5)] },
 ] }] };
 
-test('pinnacleLine: sin margen, y las líneas de cuarto no se usan', () => {
+test('pinnacleLine: sin margen; de las líneas de cuarto solo se usa el total de goles', () => {
   const c = pinnacleLine(CITY);
   assert.equal(c.ml.length, 3);
   assert.ok(Math.abs(c.ml.reduce((s, x) => s + x, 0) - 1) < 1e-12);
   assert.ok(c.ml[0] > 0.65 && c.ml[0] < 0.7); // City local
-  assert.equal(c.total, undefined); // 3.25 es de cuarto
+  assert.equal(c.total.line, 3.25); // de cuarto: en fútbol (1X2 de tres salidas) sí sirve para las λ
+  assert.ok(Math.abs(c.total.p - (1 / 2.05) / (1 / 2.05 + 1 / 1.83)) < 1e-12);
+  const q = { ...NBA, bookmakers: [{ key: 'pinnacle', markets: NBA.bookmakers[0].markets.map((m) => (m.key === 'totals' ? { ...m, outcomes: m.outcomes.map((o) => ({ ...o, point: 228.25 })) } : m)) }] };
+  assert.equal(pinnacleLine(q).total, undefined); // fuera del fútbol una de cuarto no se ajusta
   const n = pinnacleLine(NBA);
   assert.deepEqual(n.spread.line, -2.5);
   assert.ok(Math.abs(n.spread.p - 0.5) < 1e-9);

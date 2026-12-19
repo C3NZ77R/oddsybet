@@ -55,7 +55,7 @@ test('statsOf: ayer y hoy, pick por pick, con el texto del pick, la probabilidad
 
 test('modelText dice en palabras el estado del ajuste aprendido', () => {
   assert.equal(modelText('basketball', MODEL.sports.basketball), 'Básquet: todavía junta picks cerrados para aprender (lleva 1026)');
-  assert.equal(modelText('soccer', MODEL.sports.soccer), 'Fútbol: lo aprendido no acertó mejor que el modelo solo en las últimas 2 semanas, así que sigue sin ajuste');
+  assert.equal(modelText('soccer', MODEL.sports.soccer), 'Fútbol: lo aprendido no acertó mejor que el modelo solo en las últimas 4 semanas, así que sigue sin ajuste');
   assert.equal(modelText('tennis', MODEL.sports.tennis), 'Tenis: ajuste en uso, aprendido de 21136 picks cerrados (error 0.6425 contra 0.6681 del modelo solo; más bajo es mejor)');
 });
 

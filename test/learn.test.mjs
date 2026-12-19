@@ -73,7 +73,9 @@ test('fitSport: un modelo sobreconfiado (dice 80 %, sale ~70 %) aprende b < 1 y 
   assert.equal(r.status, 'en_uso');
   assert.ok(r.markets.dc.b < 0.8, `b = ${r.markets.dc.b}`);
   assert.ok(r.llModel < r.llBase);
-  assert.ok(r.nTest > 400 && r.nTest < 550); // 14 de 60 días
+  assert.ok(r.nTest > 880 && r.nTest < 990); // 28 de 60 días, en 4 tramos
+  assert.equal(r.folds, 4);
+  assert.ok(r.gainLo > 0 && r.gainLo < r.gain);
   const p = applyModel({ sports: { soccer: r } }, { sport: 'soccer', league: 'laliga', market: 'dc', p: 0.8, x: {} });
   assert.ok(p > 0.62 && p < 0.74, `p = ${p}`);
 });
@@ -142,9 +144,9 @@ test('fitSport: aprende el sesgo de un lado (el Menos sale más de lo prometido 
   const { sideSign } = await import('../lib/learn.mjs');
   assert.deepEqual([sideSign('ou_games', 0), sideSign('ou_games', 1), sideSign('1x2', 1), sideSign('1x2', 2), sideSign('dc', 0)], [1, -1, 0, -1, 1]);
   const r = rng(7);
-  const data = Array.from({ length: 900 }, (_, i) => {
+  const data = Array.from({ length: 2700 }, (_, i) => {
     const side = i % 3 ? 1 : 0, pRaw = 0.5 + 0.08 * r();
-    return { league: 'atp', market: 'ou_games', side, pRaw, x: {}, gameStart: new Date(NOW - (60 * 864e5 * (i + 0.5)) / 900).toISOString(), won: r() < pRaw + (side ? 0.12 : -0.13) };
+    return { league: 'atp', market: 'ou_games', side, pRaw, x: {}, gameStart: new Date(NOW - (60 * 864e5 * (i + 0.5)) / 2700).toISOString(), won: r() < pRaw + (side ? 0.12 : -0.13) };
   });
   const s = fitSport(data, { now: NOW });
   assert.equal(s.status, 'en_uso');
@@ -183,14 +185,35 @@ test('binsOf: acierto del registro por mercado y tramo de 10 puntos de la p most
   assert.ok(!('bins' in learnModel({ soccer: rows(50) }, { now: NOW })));
 });
 
-test('isoFit: escalera creciente, encogida hacia la p_raw de cada escalón; isoLookup pasa del último al último', async () => {
+test('isoFit: curva creciente, encogida hacia la p_raw de cada tramo; isoLookup interpola entre tramos y fuera del rango devuelve p', async () => {
   const { isoFit, isoLookup } = await import('../lib/learn.mjs');
   const steps = isoFit([[0.5, 1], [0.6, 0], [0.7, 1], [0.8, 1]], 0);
-  assert.deepEqual(steps, [[0.6, 0.5], [0.8, 1]]);
+  assert.deepEqual(steps, [[0.5, 0.5], [0.6, 0.5], [0.7, 1], [0.8, 1]]); // cada tramo plano con sus dos extremos
   assert.ok(isoFit([[0.6, 1]], 10)[0][1] < 0.7, 'un solo pick no salta a 100 %');
   assert.equal(isoLookup(steps, 0.55), 0.5);
-  assert.equal(isoLookup(steps, 0.95), 1);
+  assert.ok(Math.abs(isoLookup(steps, 0.65) - 0.75) < 1e-9, 'entre tramos, línea recta');
+  assert.equal(isoLookup(steps, 0.75), 1);
+  assert.equal(isoLookup(steps, 0.95), 0.95);
+  assert.equal(isoLookup(steps, 0.45), 0.45);
   assert.equal(isoLookup(undefined, 0.42), 0.42);
+  // El caso del registro: bajo el primer escalón ya no recibe el valor del primero (0.45 pasaba a 0.60, por encima de su 0.55).
+  const t = [[0.55, 0.6], [0.7, 0.68]];
+  assert.equal(isoLookup(t, 0.45), 0.45);
+  assert.ok(isoLookup(t, 0.45) < isoLookup(t, 0.55));
+  assert.equal(isoLookup([[0.6, 0.5]], 0.6), 0.5);
+});
+
+test('isoFit: con p empatadas el resultado no depende del orden de las filas', async () => {
+  const { isoFit } = await import('../lib/learn.mjs');
+  const r = rng(11);
+  const pts = Array.from({ length: 300 }, () => { const x = Math.round((0.5 + 0.1 * r()) * 100) / 100; return [x, r() < x ? 1 : 0]; });
+  const ref = isoFit(pts);
+  assert.deepEqual(isoFit([...pts].reverse()), ref);
+  assert.deepEqual(isoFit([...pts].sort((a, b) => b[1] - a[1])), ref);
+  assert.deepEqual(isoFit([...pts].sort((a, b) => a[1] - b[1])), ref);
+  assert.ok(ref.every(([x, v], i) => i === 0 || (x > ref[i - 1][0] && v >= ref[i - 1][1])), JSON.stringify(ref));
+  // Tres picks a la misma p: un solo punto con su media, llegue como llegue.
+  assert.deepEqual(isoFit([[0.6, 1], [0.6, 0], [0.6, 0]], 0), isoFit([[0.6, 0], [0.6, 0], [0.6, 1]], 0));
 });
 
 test('fitSport: el retador isotónico reemplaza al logístico solo si le gana por minGain en la prueba, y se guarda y se aplica', () => {
@@ -221,5 +244,108 @@ test('isoFit: el encogimiento no rompe la escalera (un escalón chico no queda p
   // 20 picks a 30 % que acertaron 12 y uno a 31 % que acertó: en crudo 60 % < 100 %, encogidos 50 % > 37 %.
   const pts = [...Array.from({ length: 20 }, (_, i) => [0.3, i < 12 ? 1 : 0]), [0.31, 1]];
   const ps = isoFit(pts, 10).map(([, p]) => p);
-  assert.ok(ps.every((p, i) => i === 0 || p > ps[i - 1]), JSON.stringify(isoFit(pts, 10)));
+  assert.ok(ps.every((p, i) => i === 0 || p >= ps[i - 1]), JSON.stringify(isoFit(pts, 10)));
+});
+
+// ---------- simetría, validación por partido y picks con línea ----------
+const TWO = ['ml', 'spread', 'ou', 'btts'];
+// Partidos en 120 días con 4 mercados cada uno; los dos primeros salen juntos (comparten el azar del partido).
+function games(n, { seed = 1, truth = (p) => p } = {}) {
+  const r = rng(seed), out = [];
+  for (let g = 0; g < n; g++) {
+    const gameStart = new Date(NOW - 120 * 864e5 * r()).toISOString(), u = r();
+    TWO.forEach((market, j) => {
+      const pRaw = Math.round((0.5 + 0.35 * r()) * 1e4) / 1e4, side = r() < 0.5 ? 0 : 1;
+      out.push({ league: `l${g % 3}`, gameId: `g${g}`, market, side, pRaw, x: { few: 0, abs: 0 }, gameStart, won: (j < 2 ? u : r()) < truth(pRaw, side) });
+    });
+  }
+  return out;
+}
+
+test('ajuste simétrico: los dos lados de un mercado suman 1, con el logístico y con el isotónico', () => {
+  // Sesgo de lado y exceso de confianza a la vez, con liga y señales.
+  const r = rng(5);
+  const data = games(1500, { seed: 21, truth: (p, side) => sig(0.7 * logit(p) + (side ? 0.3 : -0.3)) }).map((d) => ({ ...d, x: { few: r() < 0.3 ? 1 : 0, abs: r() } }));
+  const s = fitSport(data, { now: NOW });
+  assert.equal(s.status, 'en_uso');
+  assert.equal(s.sym, 1);
+  assert.ok(s.markets.ml.s < -0.1 && s.markets.ml.a === 0, JSON.stringify(s.markets.ml));
+  const sum = (model, market, p, x = {}) => applyModel(model, { sport: 'soccer', league: 'l1', market, side: 0, p, x }) + applyModel(model, { sport: 'soccer', league: 'l1', market, side: 1, p: 1 - p, x });
+  const check = (model) => {
+    for (const market of TWO) for (const p of [0.12, 0.3, 0.48, 0.52, 0.6, 0.75, 0.88]) for (const x of [{}, { few: 1, abs: 0.7 }]) {
+      assert.ok(Math.abs(sum(model, market, p, x) - 1) < 2.1e-4, `${market} ${p}: ${sum(model, market, p, x)}`);
+    }
+  };
+  check({ sports: { soccer: s } });
+  check(used('soccer', { sym: 1, markets: { ml: { a: 0, b: 1, s: 0.3 } }, leagues: { l1: -0.2 }, w: { few: -0.3, abs: 0.1 } }));
+  const model = used('soccer', { sym: 1, markets: { ml: { a: 0, b: 1, s: 0.3 } } });
+  const q = { sport: 'soccer', league: 'l1', market: 'ml', x: {} };
+  assert.ok(Math.abs(applyModel(model, { ...q, side: 0, p: 0.52 }) - sig(logit(0.52) + 0.3)) < 1e-4);
+  assert.ok(Math.abs(applyModel(model, { ...q, side: 1, p: 0.48 }) - sig(logit(0.48) - 0.3)) < 1e-4);
+  // Isotónico: una sola tabla por mercado de dos lados; el otro lado se mira al revés.
+  const iso = used('soccer', { sym: 1, method: 'iso', iso: Object.fromEntries(TWO.map((m) => [`${m}|1`, [[0.2, 0.3], [0.5, 0.42], [0.8, 0.66]]])) });
+  check(iso);
+  assert.ok(Math.abs(applyModel(iso, { ...q, side: 1, p: 0.5 }) - 0.58) < 1e-4);
+  // Un modelo guardado antes (sin sym) se sigue leyendo como se entrenó: a se suma a los dos lados.
+  const legacy = used('soccer', { markets: { ml: { a: 0.3, b: 1 } } });
+  assert.ok(sum(legacy, 'ml', 0.52) > 1.1);
+});
+
+test('fitSport: valida por partido en varios tramos y solo activa con el límite inferior de la ganancia sobre 0', async () => {
+  const { rollingCheck } = await import('../lib/learn.mjs');
+  const data = games(400, { seed: 3 });
+  const v = rollingCheck(data, { igual: () => (r) => r.pRaw, peor: () => (r) => sig(2 * logit(r.pRaw)) }, { now: NOW });
+  assert.equal(v.folds, LEARN.folds);
+  assert.ok(v.games < v.nTest && v.nTest <= v.games * 4, `${v.games} partidos, ${v.nTest} filas`);
+  assert.deepEqual([v.by.igual.gain, v.by.igual.lo], [0, 0]);
+  assert.ok(v.by.peor.gain < 0 && v.by.peor.lo < v.by.peor.gain);
+  assert.ok(v.loDiff('igual', 'peor') > 0);
+  assert.equal(rollingCheck(data.slice(0, 60), { igual: () => (r) => r.pRaw }, { now: NOW }), null);
+  // Sin gameId, el partido es liga + hora de inicio.
+  const noId = rollingCheck(data.map(({ gameId, ...r }) => r), { igual: () => (r) => r.pRaw }, { now: NOW });
+  assert.equal(noId.games, v.games);
+  // Mismo registro, mismo veredicto (bootstrap con semilla fija).
+  assert.deepEqual(fitSport(data, { now: NOW }), fitSport(data, { now: NOW }));
+});
+
+test('fitSport: con el modelo base bien calibrado casi nunca se activa (antes, en 4 de cada 10 registros)', () => {
+  const RUNS = 40;
+  let on = 0;
+  for (let i = 1; i <= RUNS; i++) if (fitSport(games(250, { seed: i * 7919 }), { now: NOW }).status === 'en_uso') on++;
+  assert.ok(on / RUNS < 0.1, `activación falsa: ${on} de ${RUNS}`);
+});
+
+test('picks con línea: fitLineSport aprende cuánto pesa el modelo solo junto al mercado; apagado no cambia nada', async () => {
+  const { fitLineSport, applyLine, lineInUse, LINE } = await import('../lib/learn.mjs');
+  assert.equal(LINE.on, false);
+  // La verdad mezcla 70 % mercado y 30 % modelo (en logit); lo publicado (pRaw) es el mercado.
+  const r = rng(9);
+  const data = games(1500, { seed: 31 }).map((d) => {
+    const pModel = Math.round(sig(logit(d.pRaw) + 1.2 * (r() - 0.5)) * 1e4) / 1e4;
+    return { ...d, x: { mkt: 1 }, pModel, won: r() < sig(0.7 * logit(d.pRaw) + 0.6 * logit(pModel)) };
+  });
+  const s = fitLineSport(data, { now: NOW });
+  assert.equal(s.status, 'en_uso');
+  assert.ok(s.gainLo > 0 && s.llModel < s.llBase);
+  assert.ok(s.markets.ml.b2 > 0.3 && s.markets.ml.b1 < 0.95, JSON.stringify(s.markets.ml));
+  // Si el modelo no aporta nada sobre el mercado, no se activa.
+  const none = fitLineSport(games(1500, { seed: 32 }).map((d) => ({ ...d, pModel: Math.round((0.3 + 0.4 * r()) * 1e4) / 1e4 })), { now: NOW });
+  assert.equal(none.status, 'sin_mejora');
+  assert.equal(fitLineSport(data.map(({ pModel, ...d }) => d), { now: NOW }).status, 'pocos_datos'); // sin la columna
+  const model = learnModel({ soccer: [] }, { now: NOW, lines: { soccer: data } });
+  assert.deepEqual(parseModel(JSON.parse(JSON.stringify(model))), model);
+  const broken = parseModel({ ...model, lines: { soccer: { status: 'en_uso', markets: { ml: { s: 0, b1: 'x', b2: 0 } } } } });
+  assert.ok(broken && !('lines' in broken));
+  const q = { sport: 'soccer', league: 'l1', market: 'ml', p: 0.6, pModel: 0.75, x: { mkt: 1 } };
+  assert.equal(lineInUse(model, 'soccer'), false);
+  assert.equal(applyLine(model, { ...q, side: 0 }), 0.6); // apagado
+  LINE.on = true;
+  try {
+    assert.equal(lineInUse(model, 'soccer'), true);
+    const p0 = applyLine(model, { ...q, side: 0 }), p1 = applyLine(model, { ...q, side: 1, p: 0.4, pModel: 0.25 });
+    assert.ok(p0 > 0.61 && p0 < 0.8, String(p0));
+    assert.ok(Math.abs(p0 + p1 - 1) < 2.1e-4, `${p0} + ${p1}`);
+    assert.equal(applyLine(model, { ...q, side: 0, pModel: undefined }), 0.6); // sin p del modelo solo, la publicada
+    assert.equal(applyLine(model, { ...q, sport: 'tennis', side: 0 }), 0.6);
+  } finally { LINE.on = false; }
 });
