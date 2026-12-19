@@ -10,7 +10,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { marketsFor, picksOf } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
 import { gradePick } from '../lib/picklog.mjs';
@@ -82,7 +82,7 @@ async function main() {
   // El Elo ATP con el Challenger, como producción (lib/markets.mjs); solo se miden los partidos ATP.
   const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
   const atp = compare(withElo(atpMs, new Map(), (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === ATP_SEASON), 1, old.atp?.slope ?? 1);
-  const ch = compare(withElo(uniqueById(challengerSnapshot()), Object.assign(new Map(), { newDrop: NEW_DROP }), (m) => m.level === 'challenger' && m.date >= CH_TEST),
+  const ch = compare(withElo(uniqueById(challengerSnapshot()), circuitElo('men', challengerSnapshot()), (m) => m.level === 'challenger' && m.date >= CH_TEST),
     old.challenger?.slope ?? 1, old.challenger?.slope ?? 1);
   for (const [name, r] of [['atp', atp], ['challenger', ch]]) {
     console.log(`${name}: ${r.n} partidos de prueba, pendiente ${r.slope}, forma del día ${DAY_FORM}`);

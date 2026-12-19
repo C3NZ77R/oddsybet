@@ -3,13 +3,14 @@
 // Uso: node scripts/tennis-backtest.mjs [wta] [wta125] (sin argumentos, las dos). Sin red: solo lee data/.
 //   wta: el Elo recorre la historia de ESPN desde 2018 y se mide en 2026, igual que el ATP. ESPN mezcla los WTA 125 en su
 //     feed: la medida los incluye y, aparte, se informa la del circuito grande solo (tour), cruzando con LiveScore.
-//   wta125: como el Challenger, con el año de LiveScore; se mide desde mayo de 2026 solo en partidos del WTA 125.
+//   wta125: con el Elo de la WTA más los 125 que solo trae LiveScore (como producción: lib/markets.mjs); se mide desde
+//     mayo de 2026 solo en partidos del WTA 125.
 // La pendiente (slope) que aplana la P del Elo se ajusta en un tramo anterior al de prueba; si no mejora, queda en 1.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { predictAtp, scoreAtp, formBaseline } from './backtest.mjs';
 import { eloSnapshot, finished, uniqueById, normName } from '../lib/tennis.mjs';
-import { circuitSnapshot, NEW_DROP, calibrate } from '../lib/challenger.mjs';
+import { circuitSnapshot, calibrate, mergedHistory } from '../lib/challenger.mjs';
 
 const OUT = new URL('../docs/accuracy.json', import.meta.url);
 const SEASON = 2026, TEST = '2026-05-01', FIT = '2026-02-01';
@@ -50,11 +51,12 @@ export async function wtaEntry() {
     note: `Partidos de 2026 del feed de WTA de ESPN (incluye WTA 125). ${NOTE}` };
 }
 
-export function wta125Entry() {
-  const matches = finished(uniqueById(circuitSnapshot('women').rows));
-  const main = (m) => m.level === 'wta125';
+export async function wta125Entry() {
+  const full = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  const matches = finished(uniqueById(mergedHistory(finished(uniqueById([...eloSnapshot('wta'), ...full])), circuitSnapshot('women').rows, { level: 'wta125', dedupe: true })));
+  const main = (m) => m.level === 'wta125' || m.ls != null; // ls: el partido de ESPN que LiveScore tiene como WTA 125
   const test = (m) => main(m) && m.date >= TEST, fit = (m) => main(m) && m.date >= FIT && m.date < TEST;
-  const preds = (f) => predictAtp(matches, f, Object.assign(new Map(), { newDrop: NEW_DROP }));
+  const preds = (f) => predictAtp(matches, f);
   const slope = bestSlope(preds(fit));
   return { ...entry(at(slope, preds(test)), formBaseline(matches, null, { test, fit }), { season: SEASON, from: TEST, slope: r2(slope) }),
     note: `Partidos del WTA 125 desde mayo de 2026. ${NOTE}` };
@@ -64,7 +66,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const ids = process.argv.length > 2 ? process.argv.slice(2) : ['wta', 'wta125'];
   const fresh = {};
   if (ids.includes('wta')) fresh.wta = await wtaEntry();
-  if (ids.includes('wta125')) fresh.wta125 = wta125Entry();
+  if (ids.includes('wta125')) fresh.wta125 = await wta125Entry();
   for (const [id, a] of Object.entries(fresh)) {
     console.log(`${id}: ${a.n} partidos, Brier ${a.brier} (referencia ${a.baseline.brier}), log-loss ${a.logloss} (referencia ${a.baseline.logloss}), pendiente ${a.slope ?? 1}`
       + `${a.tour ? `, solo circuito grande ${a.tour.n} partidos con Brier ${a.tour.brier}` : ''} → ${a.publish ? 'se publica' : 'NO se publica'}`);

@@ -16,7 +16,7 @@ import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 
 export const LAG = 6 * 3_600_000;
 const DAY = 86_400_000;
@@ -269,7 +269,7 @@ async function challengerEntry() {
   const matches = finished(uniqueById(challengerSnapshot()));
   const ch = (m) => m.level === 'challenger';
   const test = (m) => ch(m) && m.date >= CH_TEST, fit = (m) => ch(m) && m.date >= CH_FIT && m.date < CH_TEST;
-  const preds = (f) => predictAtp(matches, f, Object.assign(new Map(), { newDrop: NEW_DROP }));
+  const preds = (f) => predictAtp(matches, f, circuitElo('men', matches)); // con la siembra por ranking, como producción
   const slope = slopeOf(preds(fit));
   const m = flat(slope, preds(test));
   const b = formBaseline(matches, null, { test, fit });

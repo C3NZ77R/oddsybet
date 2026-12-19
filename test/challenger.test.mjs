@@ -147,3 +147,72 @@ test('ratingIdOf: quien sube del Challenger llega a su primer partido de ESPN co
   assert.equal(rid({ id: '20', name: 'Carlos Pérez' }), '20'); // ya tiene rating
   assert.equal(rid({ id: '98', name: 'Nadie' }), '98');
 });
+
+// ---------- identidad de jugadores entre ESPN y LiveScore (ideas 18, 22 y 23) ----------
+import { joinByName, espnIdOf, rankSeed, circuitElo, SEED } from '../lib/challenger.mjs';
+test('joinByName: une por subconjunto de palabras (mismo primer y último nombre) y por alias', () => {
+  const espnPs = [
+    { id: '1', name: 'Tomas Martin Etcheverry' }, { id: '2', name: 'Daniel Elahi Galan' }, { id: '3', name: 'Facundo Diaz Acosta' },
+    { id: '4', name: 'J.J. Wolf' }, { id: '5', name: 'Chak Lam Coleman Wong' }, { id: '6', name: 'Aleksandr Shevchenko' }, { id: '7', name: 'Diego Dedura' },
+    { id: '8', name: 'Zhang Zhizhen' },
+  ];
+  const id = joinByName(espnPs);
+  assert.deepEqual(['Tomas Etcheverry', 'Daniel Galan', 'Facundo Acosta', 'Jeffrey John Wolf', 'Chak Wong', 'Alexander Shevchenko', 'Diego Dedura-Palomero'].map(id),
+    ['1', '2', '3', '4', '5', '6', '7']);
+  assert.equal(id('Zhizhen Zhang'), '8'); // lo exacto sigue igual
+  assert.equal(id('Tomas Machac'), undefined); // mismo nombre de pila, otro apellido
+  assert.equal(id('Martin Etcheverry'), undefined); // no empieza igual
+  assert.equal(id('Etcheverry'), undefined); // una sola palabra no alcanza
+});
+
+test('joinByName: si dos candidatos casan, no une a ninguno', () => {
+  const id = joinByName([{ id: '1', name: 'Juan Pablo Perez' }, { id: '2', name: 'Juan Manuel Perez' }, { id: '3', name: 'Otro Uno' }]);
+  assert.equal(id('Juan Perez'), null);
+  assert.equal(id('Juan Pablo Perez'), '1'); // el nombre completo no es ambiguo
+  // El mismo jugador escrito de dos formas en la lista no es ambigüedad.
+  assert.equal(joinByName([{ id: '1', name: 'Juan Pablo Perez' }, { id: '1', name: 'Juan P. Perez' }])('Juan Perez'), '1');
+});
+
+test('mergedHistory: une por subconjunto, y dos de LiveScore que caerían en el mismo id de ESPN no se unen por aproximación', () => {
+  const atp = [espn('e1', '2026-01-10', { id: '10', name: 'Tomas Martin Etcheverry' }, { id: '11', name: 'Juan Pablo Perez' })];
+  const ch = [ls('c1', '2026-01-05', { id: 'ls1', name: 'Tomas Etcheverry' }, { id: 'ls2', name: 'Juan Perez' }),
+    ls('c2', '2026-01-06', { id: 'ls3', name: 'Juan Pablo Perez' }, { id: 'ls4', name: 'Juan Pablo Luis Perez' })];
+  const out = mergedHistory(atp, ch).filter((m) => m.level);
+  assert.deepEqual(out.flatMap((m) => [m.a.id, m.b.id]), ['10', 'ls2', '11', 'ls4']); // el exacto (ls3) gana; los aproximados quedan aparte
+});
+
+test('mergedHistory con dedupe: el partido que ESPN ya trae no se repite y queda con el id de LiveScore', () => {
+  const wta = [espn('e1', '2026-01-10T15:00Z', { id: '10', name: 'Ana Uno' }, { id: '11', name: 'Bea Dos' }), espn('e2', '2026-02-10T15:00Z', { id: '10', name: 'Ana Uno' }, { id: '11', name: 'Bea Dos' })];
+  const w125 = [ls('c1', '2026-01-10T20:00Z', { id: 'ls2', name: 'Bea Dos' }, { id: 'ls1', name: 'Ana Uno' }, 'wta125'),
+    ls('c2', '2026-01-20T20:00Z', { id: 'ls1', name: 'Ana Uno' }, { id: 'ls3', name: 'Cata Tres' }, 'wta125'),
+    ls('c3', '2026-01-21T20:00Z', { id: 'ls1', name: 'Ana Uno' }, { id: 'ls3', name: 'Cata Tres' }, 'wta')];
+  const out = mergedHistory(wta, w125, { level: 'wta125', dedupe: true });
+  assert.deepEqual(out.map((m) => m.id), ['e1', 'c2', 'e2']);
+  assert.deepEqual([out[0].ls, out[0].lsSwap, out[2].ls], ['c1', true, undefined]);
+  assert.deepEqual([out[1].a.id, out[1].b.id], ['10', 'ls3']);
+  const rid = espnIdOf(out);
+  assert.deepEqual([rid({ id: 'ls1', name: 'Ana Uno' }), rid({ id: 'ls3', name: 'Cata Tres' }), rid({ id: 'ls9' })], ['10', 'ls3', 'ls9']);
+});
+
+test('rankSeed: los del top 150 arrancan arriba según su ranking; apagada no siembra a nadie', () => {
+  const ranked = ['Uno Primero', 'Tomas Martin Etcheverry', ...Array.from({ length: 148 }, (_, i) => `Relleno ${'abcdefghijklmnopqrstuvwxyz'[i % 26]}${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 26)]} Final`)];
+  const ps = [{ id: 'ls1', name: 'Uno Primero' }, { id: 'ls2', name: 'Tomas Etcheverry' }, { id: 'ls3', name: 'Nadie Nuevo' }, { id: 'ls4' }];
+  const seed = rankSeed('men', ps, { base: 300, gain: 200 }, ranked);
+  assert.deepEqual([...seed.keys()], ['ls1', 'ls2']);
+  assert.ok(seed.get('ls1') > seed.get('ls2') && seed.get('ls2') > 1800);
+  assert.equal(Math.round(seed.get('ls1')), Math.round(1800 + 200 * Math.log(151)));
+  assert.equal(rankSeed('men', ps, { base: 0, gain: 0 }, ranked).size, 0);
+  // El Elo usa la siembra solo para quien está en ella.
+  const elo = Object.assign(new Map(), { seed });
+  eloStep(elo, { date: '2026-01-01', winner: 'a', a: { id: 'ls3' }, b: { id: 'ls2' }, sets: [[6, 4], [6, 4]], surface: 'hard' });
+  assert.ok(elo.get('ls2').all > 1700 && elo.get('ls3').all < 1700);
+  assert.equal(ratingOf(elo, 'ls1').all, seed.get('ls1'));
+  assert.equal(ratingOf(elo, 'otro').all, 1500);
+});
+
+test('circuitElo: el Challenger arranca con su caída de nuevos y la siembra del archivo', () => {
+  const elo = circuitElo('men', [{ a: { id: 'ls1', name: 'Jannik Sinner' }, b: { id: 'ls2', name: 'Nadie Nuevo' } }]);
+  assert.equal(elo.newDrop, NEW_DROP);
+  assert.equal(elo.seed.has('ls1'), Boolean(SEED.base || SEED.gain));
+  assert.equal(elo.seed.has('ls2'), false);
+});
