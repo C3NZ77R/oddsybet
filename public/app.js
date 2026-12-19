@@ -202,16 +202,16 @@ function renderSlip() {
     foot.innerHTML = '';
     return;
   }
-  const { own, shared, conflicts, total } = slipModel(picks);
+  const { own, shared, warnings, blocked, total } = slipModel(picks);
   const groups = new Map();
   for (const p of own) {
     const k = bookInfo(p.book).key;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(p);
   }
-  body.innerHTML = h`${conflicts.length ? h`<p class="slip-warn">${conflicts.map(([a, b]) => h`«${a.label}» y «${b.label}» no pueden ganar juntas. `)}Quita una para ver la cuota combinada.</p>` : ''}
+  body.innerHTML = h`${warnings.map((w) => h`<p class="slip-warn">${w}</p>`)}
     ${[...groups.values()].map((list) => h`<section class="slip-group" aria-label="${bookInfo(list[0].book).name}: ${list.length} ${list.length === 1 ? 'pick' : 'picks'}">
-      <header class="slip-ghead">${bookChip(list[0].book)}<span class="slip-n">${list.length}/${picks.length}</span>${list.length > 1 && !conflicts.length ? h`<span class="slip-par" title="Cuota combinada del modelo">${fmtOdds(combinedOdds(list))}</span>` : ''}</header>
+      <header class="slip-ghead">${bookChip(list[0].book)}<span class="slip-n">${list.length}/${picks.length}</span>${list.length > 1 && !blocked ? h`<span class="slip-par" title="Cuota combinada del modelo">${fmtOdds(combinedOdds(list))}</span>` : ''}</header>
       <ul>${list.map(pickLi)}</ul></section>`)}
     ${shared.length ? h`<section class="slip-group slip-shared" aria-labelledby="slipSharedTitle">
       <header class="slip-ghead"><h3 id="slipSharedTitle">Picks que te compartieron</h3><span class="slip-n">${shared.length}/${picks.length}</span></header>

@@ -47,11 +47,42 @@ export const combinedOdds = (list) => {
   return prices.length ? parlayOdds(prices) : null;
 };
 
-// Lo que muestra el boleto. Los compartidos no entran en la cuota combinada, y si hay picks que se excluyen no hay combinada.
+// Partido de un pick según su id (el id de ESPN; el de un prop no trae liga), o null si no lo dice.
+function gameOf(id) {
+  if (id.startsWith('oddsy:')) return id.split(':')[2] || null;
+  try {
+    const g = JSON.parse(decodeURIComponent(id))?.g;
+    return g == null ? null : String(g);
+  } catch { return null; }
+}
+
+// Pares de picks del mismo partido que no se excluyen: sus resultados van juntos (Local en 1X2 y Local en empate no
+// apuesta ganan casi siempre a la vez), así que multiplicar las cuotas promete más de lo que vale: 1.50 × 1.20 = 1.80
+// por algo que paga ~1.50. Las casas tampoco las multiplican (las cotizan aparte como "crear apuesta").
+export function correlatedPairs(picks) {
+  const gs = picks.map((p) => gameOf(String(p.id)));
+  const excl = new Set(exclusivePairs(picks).map(([a, b]) => `${a.id}|${b.id}`));
+  const out = [];
+  for (let i = 0; i < picks.length; i++) {
+    for (let j = i + 1; j < picks.length; j++) {
+      if (gs[i] && gs[i] === gs[j] && !excl.has(`${picks[i].id}|${picks[j].id}`)) out.push([picks[i], picks[j]]);
+    }
+  }
+  return out;
+}
+
+// Lo que muestra el boleto. Los compartidos no entran en la cuota combinada, y no hay combinada (blocked) si hay picks
+// que se excluyen o dos del mismo partido. warnings: el aviso de cada caso, listo para mostrar.
 export function slipModel(picks) {
   const shared = picks.filter((p) => p.shared), own = picks.filter((p) => !p.shared);
-  const conflicts = exclusivePairs(own);
-  return { own, shared, conflicts, total: conflicts.length ? null : combinedOdds(own) };
+  const conflicts = exclusivePairs(own), correlated = correlatedPairs(own);
+  const pairs = (list) => list.map(([a, b]) => `«${a.label}» y «${b.label}»`).join('; ');
+  const warnings = [
+    ...(conflicts.length ? [`${pairs(conflicts)} no pueden ganar juntas. Quita una para ver la cuota combinada.`] : []),
+    ...(correlated.length ? [`${pairs(correlated)} son del mismo partido: sus resultados van juntos y multiplicar las cuotas daría más de lo que vale. No se combinan; deja una por partido para ver la cuota combinada.`] : []),
+  ];
+  const blocked = warnings.length > 0;
+  return { own, shared, conflicts, correlated, warnings, blocked, total: blocked ? null : combinedOdds(own) };
 }
 
 // Texto para WhatsApp del boleto.

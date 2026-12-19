@@ -1,7 +1,7 @@
 // Seguimiento de apuestas de NBA: evaluación pura de cada selección contra el partido en vivo (lib/track.mjs). Sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { near, SWING_MS, quartersDone, evaluateSelection, ACTIVE, updateBet } from '../lib/track.mjs';
+import { near, SWING_MS, quartersDone, evaluateSelection, ACTIVE, updateBet, played, liveRows } from '../lib/track.mjs';
 import { progress } from '../public/live.js';
 
 // LiveGame mínimo (como normLive): local DEN (id 1), visitante LAL (id 2).
@@ -77,7 +77,7 @@ test('línea entera exacta y hándicap al final', () => {
 });
 
 test('anulada: jugador sin minutos al final o partido aplazado', () => {
-  for (const players of [[], [jokic({ min: 0, pts: 0 })]]) {
+  for (const players of [[], [jokic({ min: 0, pts: 0, pf: 0 })], [{ id: '9', teamId: '1', stats: {} }]]) {
     const r = evaluateSelection(sel(), game({ state: 'post', players }), 0);
     assert.equal(r.status, 'anulada');
     assert.deepEqual(kinds(r), ['void']);
@@ -217,4 +217,45 @@ test('primer tick con el partido ya en juego: fija la base y no avisa un cuarto 
   assert.equal(pre.state.q, 0);
   assert.equal(evaluateSelection(sel(), game({ state: 'pre', period: null, clock: null }), 0).state.q, undefined); // props no la usan
   assert.deepEqual(kinds(evaluateSelection(total({ state: pre.state }), game({ period: 2, clock: 720, home: 55, away: 50 }), 0)), ['quarter']);
+});
+
+test('no se anula si el boxscore final llegó sin minutos pero el jugador sí jugó', () => {
+  const noMin = { id: '9', name: 'Nikola Jokić', teamId: '1', stats: { pts: 27, reb: 11, pf: 2 } };
+  assert.equal(played(noMin), true);
+  assert.equal(played({ id: '9', stats: { min: 0, pts: 0, reb: 0 } }), false);
+  assert.equal(played({ id: '9', stats: { min: 4, pts: 0 } }), true);
+  assert.equal(played(undefined), false);
+  const r = evaluateSelection(sel(), game({ state: 'post', players: [noMin] }), 0);
+  assert.equal(r.status, 'cumplida');
+  assert.equal(r.current, 27);
+});
+
+test('prórroga: la probabilidad del aviso no se va a 0 % ni a 100 %', () => {
+  const s = sel({ line: 27.5, prior: { mean: 27, variance: 60, kind: 'normal' } });
+  const r = evaluateSelection(s, game({ period: 5, clock: 300, home: 110, away: 110, players: [jokic({ pts: 26 })] }), 0);
+  const m = /(\d+) % de cumplir/.exec(r.alerts.find((a) => a.kind === 'near').text);
+  assert.ok(m && Number(m[1]) > 5 && Number(m[1]) < 95, r.alerts[0].text);
+  // Fuera por faltas: ya no suma, aunque quede partido.
+  const out = evaluateSelection(s, game({ period: 3, clock: 300, players: [jokic({ pts: 26, pf: 6 })] }), 0);
+  assert.match(out.alerts.find((a) => a.kind === 'near').text, /· 0 % de cumplir/);
+});
+
+test('señales en vivo guardadas en state.live por cuarto, una vez, y liveRows para medirlas', () => {
+  const s = sel({ prior: { mean: 26, variance: 60, kind: 'normal' } });
+  const a = evaluateSelection(s, game({ period: 1, clock: 300, players: [jokic({ pts: 6 })] }), 0);
+  assert.equal(a.state.live, undefined); // ningún cuarto cerrado
+  const b = evaluateSelection(sel({ ...s, state: a.state }), game({ period: 2, clock: 700, players: [jokic({ pts: 9 })] }), 0);
+  const [p, f] = b.state.live[1];
+  assert.ok(p > 0 && p < 1 && f > 0.25 && f < 0.27);
+  const c = evaluateSelection(sel({ ...s, state: b.state }), game({ period: 2, clock: 100, players: [jokic({ pts: 20 })] }), 0);
+  assert.deepEqual(c.state.live, b.state.live); // no se pisa dentro del mismo cuarto
+  const u = evaluateSelection(sel({ ...s, side: 'Under' }), game({ period: 2, clock: 700, players: [jokic({ pts: 9 })] }), 0);
+  assert.ok(Math.abs(u.state.live[1][0] + p - 1) < 0.002); // guarda la P de que se cumpla SU lado
+  assert.equal(evaluateSelection(sel(), game({ period: 2, clock: 700, players: [jokic({ pts: 9 })] }), 0).state.live, undefined); // sin prior no hay P
+  const t = evaluateSelection(total(), game({ period: 3, clock: 720, home: 60, away: 55 }), 0);
+  assert.ok(t.state.live[2][0] > 0 && t.state.live[2][0] < 1);
+  const w = evaluateSelection(side({ side: 'away' }), game({ period: 3, clock: 720, winProb: 0.7 }), 0);
+  assert.deepEqual(w.state.live[2], [0.3, 0.5]);
+  assert.deepEqual(liveRows({ ...s, status: 'cumplida', state: b.state }), [{ market: 'prop', stat: 'pts', q: 1, p, f, hit: true }]);
+  assert.deepEqual(liveRows({ ...s, status: 'anulada', state: b.state }), []);
 });

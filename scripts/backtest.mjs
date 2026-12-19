@@ -7,22 +7,31 @@
 // Cada JSON de ESPN que responde bien queda en .cache/espn/: una corrida cortada reanuda sin volver a pedirlo
 // (temporadas ya jugadas; borrar la carpeta para refrescar la vigente).
 // atp: sin red; los partidos salen de data/atp-elo.json (desde 2018) y data/atp-history.json (24 meses).
+// publish: la mejora de Brier contra la referencia, pareada partido a partido, tiene que pasar de 2 errores estándar
+// (gate); cada entrada guarda se (el de esa diferencia) y at (el día de la corrida).
+// _bins: una fila por partido y mercado (binRows); las cuentas de cada liga quedan en docs/accuracy-bins.json y el
+// deporte es la suma de sus ligas, así que correr un subconjunto no pisa lo de las demás.
+// euroliga y eurocup: de la API de la Euroleague (una petición por temporada), con sus constantes de lib/ratings.mjs
+// (ajustadas en 2024-25: no se recalibran aquí) y bins aparte (_bins.euroleague).
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LEAGUES, leagueById } from '../public/leagues.js';
+import { normResults, seasonOf } from '../lib/euroleague.mjs';
 import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
 import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
+import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
 export const LAG = 6 * 3_600_000;
 const DAY = 86_400_000;
 export const SIGMAS = Array.from({ length: 33 }, (_, i) => 8 + i / 2);
 const EPS = 1e-12; // log(0) sería Infinity, que JSON guarda como null
 const OUT = new URL('../docs/accuracy.json', import.meta.url);
+const BINS = new URL('../docs/accuracy-bins.json', import.meta.url);
 const CACHE = fileURLToPath(new URL('../.cache/espn/', import.meta.url));
 
 // fetch educado con ESPN: caché en disco, a lo sumo inFlight peticiones a la vez con una pausa entre ellas y, ante
@@ -126,21 +135,70 @@ export function settle(key, s, { homeScore: h, awayScore: a }) {
   }
 }
 
-// Registro de aciertos por mercado y tramo de probabilidad de 10 en 10: cuántas veces el modelo dijo ~p (said, promedio)
-// y en qué fracción se cumplió (hit). Las devoluciones no cuentan.
-export function hitBins(sport, preds) {
-  const bins = {};
-  for (const pr of preds) for (const mk of marketsFor(sport, pr.model)) for (const s of mk.selections) {
-    const won = settle(mk.key, s, pr);
+// Filas del registro de aciertos de un partido: una por mercado, la selección más probable de la línea principal (la más
+// pareja de las que se liquidan, como el pick de picksOf). Antes entraban los dos lados de cada mercado y las ~6 líneas
+// de cada total: el n salía inflado varias veces y las filas del mismo partido no son independientes. La doble
+// oportunidad va por selección (dc_0 local o empate, dc_1 local o visitante, dc_2 empate o visitante): juntas mezclaban
+// tres apuestas distintas en el mismo tramo. Las devoluciones no cuentan.
+const DC = ['Local o empate', 'Local o visitante', 'Empate o visitante'];
+export function binRows(sport, pr) {
+  const rows = [];
+  const main = new Map(); // mercado -> [selección, qué tan pareja es su línea]
+  for (const mk of marketsFor(sport, pr.model)) {
+    if (mk.key === 'dc') {
+      for (const s of mk.selections) rows.push({ key: `dc_${DC.indexOf(s.name)}`, p: s.p, won: settle('dc', s, pr) });
+      continue;
+    }
+    const fav = mk.selections.reduce((x, y) => (y.p > x.p ? y : x));
+    const won = settle(mk.key, fav, pr);
     if (won == null) continue;
-    const b = ((bins[mk.key] ??= {})[Math.min(9, Math.floor(s.p * 10))] ??= { n: 0, said: 0, hit: 0 });
-    b.n++;
-    b.said += s.p;
-    b.hit += won;
+    const even = Math.abs(mk.selections[0].p - 0.5);
+    if (!main.has(mk.key) || even < main.get(mk.key).even) main.set(mk.key, { even, row: { key: mk.key, p: fav.p, won } });
   }
-  return Object.fromEntries(Object.entries(bins).map(([k, bs]) => [k, Object.entries(bs)
-    .map(([i, b]) => ({ from: Number(i) * 10, n: b.n, said: r4(b.said / b.n), hit: r4(b.hit / b.n) }))]));
+  return [...rows, ...[...main.values()].map((m) => m.row)];
 }
+
+// Cuentas crudas por mercado y tramo de 10 en 10 ({ mercado: { tramo: [n, Σp, aciertos] } }): se suman entre ligas.
+export function binCounts(sport, preds) {
+  const c = {};
+  for (const pr of preds) for (const r of binRows(sport, pr)) {
+    const b = ((c[r.key] ??= {})[Math.min(9, Math.floor(r.p * 10))] ??= [0, 0, 0]);
+    b[0]++, (b[1] += r.p), (b[2] += r.won ? 1 : 0);
+  }
+  for (const bs of Object.values(c)) for (const b of Object.values(bs)) b[1] = r4(b[1]);
+  return c;
+}
+export function addCounts(list) {
+  const c = {};
+  for (const one of list) for (const [k, bs] of Object.entries(one ?? {})) for (const [i, b] of Object.entries(bs)) {
+    const t = ((c[k] ??= {})[i] ??= [0, 0, 0]);
+    b.forEach((x, j) => (t[j] += x));
+  }
+  return c;
+}
+// Intervalo de Wilson del 95 % de k aciertos en n.
+export function wilson(k, n, z = 1.96) {
+  const ph = k / n, d = 1 + z * z / n, mid = ph + z * z / (2 * n), half = z * Math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n));
+  return [Math.max(0, (mid - half) / d), Math.min(1, (mid + half) / d)];
+}
+// Forma publicada: cuántas veces el modelo dijo ~p (said, promedio), en qué fracción se cumplió (hit) y entre qué
+// valores cabe ese acierto con ese n (lo, hi).
+export const binsFrom = (counts) => Object.fromEntries(Object.entries(counts).sort(([x], [y]) => x.localeCompare(y)).map(([k, bs]) => [k, Object.entries(bs)
+  .map(([i, [n, said, hit]]) => ({ from: Number(i) * 10, n, said: r4(said / n), hit: r4(hit / n), lo: r4(wilson(hit, n)[0]), hi: r4(wilson(hit, n)[1]) }))]));
+export const hitBins = (sport, preds) => binsFrom(binCounts(sport, preds));
+
+// Puerta de publicación: la mejora de Brier contra la referencia, pareada partido a partido (d = referencia − modelo),
+// tiene que pasar de 2 errores estándar de su media. Antes bastaba brier < baseline: con 74 partidos una diferencia
+// así sale por azar la mitad de las veces.
+export function gate(model, base) {
+  const n = model.length;
+  if (n < 2 || base.length !== n) return { diff: NaN, se: NaN, publish: false };
+  const d = model.map((x, i) => base[i] - x);
+  const diff = sum(d, (x) => x) / n;
+  const se = Math.sqrt(sum(d, (x) => (x - diff) ** 2) / (n - 1) / n);
+  return { diff, se, publish: diff > 2 * se };
+}
+const today = () => new Date().toISOString().slice(0, 10);
 
 export const halves = (xs) => [xs.slice(0, Math.floor(xs.length / 2)), xs.slice(Math.floor(xs.length / 2))];
 
@@ -157,11 +215,15 @@ function metrics(sport, rows) {
   const ks = binary(sport) ? ['H'] : ['H', 'D', 'A'];
   let brier = 0;
   let logloss = 0;
+  const each = []; // Brier de cada fila, para la diferencia pareada de gate
   for (const { p, outcome } of rows) {
-    for (const k of ks) brier += (p[k] - (k === outcome)) ** 2;
+    const b = sum(ks, (k) => (p[k] - (k === outcome)) ** 2);
+    each.push(b);
+    brier += b;
     logloss -= Math.log(Math.max(p[outcome], EPS));
   }
-  return { n: rows.length, brier: brier / rows.length, logloss: logloss / rows.length };
+  const out = { n: rows.length, brier: brier / rows.length, logloss: logloss / rows.length };
+  return Object.defineProperty(out, 'each', { value: each }); // no enumerable: no sale en JSON ni en los ...spread
 }
 
 export const score = (sport, preds) => metrics(sport, preds.map(({ model, outcome }) => ({ outcome, p: probs(sport, model) })));
@@ -171,8 +233,32 @@ export function baseline(sport, prev, preds) {
   const os = prev.map(outcomeOf).filter((o) => !binary(sport) || o !== 'D');
   if (!os.length) throw new Error('sin temporada anterior para la referencia');
   const f = Object.fromEntries(['H', 'D', 'A'].map((k) => [k, os.filter((o) => o === k).length / os.length]));
-  const { brier, logloss } = metrics(sport, preds.map(({ outcome }) => ({ outcome, p: f })));
-  return { brier, logloss };
+  const m = metrics(sport, preds.map(({ outcome }) => ({ outcome, p: f })));
+  return Object.defineProperty({ brier: m.brier, logloss: m.logloss }, 'each', { value: m.each });
+}
+
+// Euroliga y EuroCup como en vivo (getSeasonResults de lib/euroleague.mjs): siempre la temporada anterior más la evaluada
+// hasta el corte, y expected() con las constantes de la liga.
+export function predictEuro(league, prev, games) {
+  const out = [];
+  let cut = null;
+  let ratings;
+  for (const g of [...games].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (g.homeScore === g.awayScore) continue;
+    const c = cutOf(g.date);
+    if (c !== cut) [cut, ratings] = [c, ratingsFromResults([...prev, ...games.filter((r) => Date.parse(r.date) < c)], { sport: 'basketball', asOf: c })];
+    out.push({ id: g.id, outcome: outcomeOf(g), homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore, points: g.homeScore + g.awayScore,
+      model: expected('basketball', ratings, g.homeId, g.awayId, { neutral: g.neutral, league }) });
+  }
+  return out;
+}
+const EURO = 'https://api-live.euroleague.net/v2/competitions';
+async function euroSeason(lg, year) {
+  const res = await fetch(`${EURO}/${lg.code}/seasons/${lg.code}${year}/games?limit=1000`);
+  if (!res.ok) throw new Error(`la Euroleague respondió ${res.status} en ${lg.code}${year}`);
+  const rows = normResults((await res.json())?.data);
+  if (!rows.length) throw new Error(`sin partidos en ${lg.code}${year}`);
+  return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // Modelo normal con la calibración aplicada; kRel es relativo al MU_SHRINK con el que se predijo.
@@ -207,7 +293,7 @@ export function predictAtp(matches, season, elo = new Map()) {
   const out = [];
   for (const m of finished(matches)) {
     if (!m.retired && inTest(m)) {
-      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface) });
+      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface), t: Date.parse(m.date) });
     }
     eloStep(elo, m);
   }
@@ -236,45 +322,46 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
   const at = (c, rs) => metrics('tennis', rs.map(({ x, outcome }) => ({ outcome, p: { H: 1 / (1 + Math.exp(-c * x)), A: 1 - 1 / (1 + Math.exp(-c * x)) } })));
   const fitRows = rows.filter((r) => r.y === 'fit');
   const c = Array.from({ length: 31 }, (_, i) => i / 20).reduce((a, b) => (at(b, fitRows).logloss < at(a, fitRows).logloss ? b : a));
-  return { c, ...at(c, rows.filter((r) => r.y === 'test')) };
+  const m = at(c, rows.filter((r) => r.y === 'test'));
+  return Object.defineProperty({ c, ...m }, 'each', { value: m.each });
 }
 
 // Con el Challenger, como en producción (lib/markets.mjs): predictAtp solo mide los partidos ATP (level ≠ challenger).
 const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
 
-// Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss.
-const flat = (c, ps) => scoreAtp(ps.map((x) => ({ ...x, p: calibrate(x.p, c) })));
-export const slopeOf = (fitPreds) => Array.from({ length: 41 }, (_, i) => 0.6 + i / 50).reduce((a, c) => (flat(c, fitPreds).logloss < flat(a, fitPreds).logloss ? c : a));
+// Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss, en la
+// rejilla común de lib/tennis-slope.mjs (0.4 a 1.4).
+export const slopeOf = bestSlope;
 
-// La pendiente se ajusta en la temporada anterior y se mide en ATP_SEASON: el Elo solo sale sobreconfiado (en 2026 el
-// favorito decía 65.5 % y ganó 62.7 %; raw = sin pendiente). El registro de picks vio lo mismo (65.8 % dicho, 63.9 % cumplido).
+// Pendiente móvil (lib/tennis-slope.mjs): slope es la de hoy, la que publica tennisMarkets; las métricas son las de
+// ATP_SEASON con la pendiente que había cada semana (raw = sin pendiente). La fija de 2025 (0.82) empeoraba 2026.
 async function atpEntry() {
   const matches = finished(uniqueById(await atpMatches()));
-  const atpYear = (y) => (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === y;
-  const preds = predictAtp(matches, atpYear(ATP_SEASON));
-  const slope = slopeOf(predictAtp(matches, atpYear(ATP_SEASON - 1)));
-  const m = flat(slope, preds), raw = scoreAtp(preds);
+  const all = predictAtp(matches, (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() >= ATP_SEASON - 1);
+  const preds = walkSlope(all, Date.UTC(ATP_SEASON, 0, 1));
+  const slope = rollingSlope(all);
+  const m = scoreAtp(preds), raw = scoreAtp(preds.map((x) => ({ ...x, p: x.raw })));
   const b = formBaseline(matches.filter((x) => x.level !== 'challenger'), ATP_SEASON);
   const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), raw: { brier: r4(raw.brier), logloss: r4(raw.logloss) },
     baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
-  return { ...out, publish: out.brier < out.baseline.brier,
+  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, at: today(),
     note: 'La referencia es la forma: victorias de cada jugador en las 52 semanas previas, convertidas en probabilidad con lo ajustado en la temporada anterior.' };
 }
 
 // Challenger (data/challenger-elo.json, LiveScore desde octubre de 2025): se mide desde CH_TEST, con 7 meses de quema del
-// Elo, solo en partidos del Challenger. En los tres meses previos se ajustan la pendiente que aplana la P del Elo (slope,
-// la usa tennisMarkets) y el c de la forma: la prueba no ve su propio ajuste.
+// Elo, solo en partidos del Challenger. La pendiente que aplana la P del Elo es móvil, como la de la ATP (slope, la de
+// hoy; las métricas, con la de cada semana); el c de la forma se ajusta en los tres meses previos.
 const CH_TEST = '2026-05-01', CH_FIT = '2026-02-01';
 async function challengerEntry() {
   const matches = finished(uniqueById(challengerSnapshot()));
   const ch = (m) => m.level === 'challenger';
   const test = (m) => ch(m) && m.date >= CH_TEST, fit = (m) => ch(m) && m.date >= CH_FIT && m.date < CH_TEST;
-  const preds = (f) => predictAtp(matches, f, circuitElo('men', matches)); // con la siembra por ranking, como producción
-  const slope = slopeOf(preds(fit));
-  const m = flat(slope, preds(test));
+  const all = predictAtp(matches, (m) => ch(m) && m.date >= CH_FIT, circuitElo('men', matches)); // con la siembra por ranking, como producción
+  const slope = rollingSlope(all);
+  const m = scoreAtp(walkSlope(all, Date.parse(CH_TEST)));
   const b = formBaseline(matches, null, { test, fit });
   const out = { season: Number(CH_TEST.slice(0, 4)), from: CH_TEST, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
-  return { ...out, publish: out.brier < out.baseline.brier,
+  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, at: today(),
     note: 'Partidos del Challenger desde mayo de 2026. La referencia es la forma: victorias de cada jugador en las 52 semanas previas.' };
 }
 
@@ -292,14 +379,21 @@ async function main(args) {
     return;
   }
   await mkdir(CACHE, { recursive: true });
-  const espn = politeFetch(globalThis.fetch, { dir: CACHE });
+  // BACKTEST_INFLIGHT=1: en serie, para no competir con otros procesos que también le piden a ESPN.
+  const espn = politeFetch(globalThis.fetch, { dir: CACHE, inFlight: Number(process.env.BACKTEST_INFLIGHT) || 2 });
   globalThis.fetch = espn; // lib/espn.mjs pide con el fetch global
   const runs = [];
   for (const id of ids.filter((x) => leagueById(x).sport !== 'tennis')) {
     try {
-      const { sport } = leagueById(id);
+      const { sport, src } = leagueById(id);
+      if (src === 'euroleague') { // la última temporada completa es la anterior a la vigente
+        const year = seasonOf() - 1;
+        const [games, prev] = [await euroSeason(leagueById(id), year), await euroSeason(leagueById(id), year - 1)];
+        runs.push({ id, sport, group: src, season: year, prev, preds: predictEuro(id, prev, games) });
+        continue;
+      }
       const [test, prev] = [await getPastSeason(id, 1), await getPastSeason(id, 2)];
-      runs.push({ id, sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results) });
+      runs.push({ id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results) });
     } catch (err) {
       console.error(`${id}: ${err.message}`);
       process.exitCode = 1;
@@ -310,8 +404,8 @@ async function main(args) {
       + ' volver a correr más tarde reanuda desde ahí.');
   }
   const fits = {};
-  for (const sport of new Set(runs.map((r) => r.sport).filter((s) => SPORT_MODEL[s] === 'normal'))) {
-    const f = fitNormal(sport, runs.filter((r) => r.sport === sport).flatMap((r) => halves(r.preds)[0]));
+  for (const sport of new Set(runs.filter((r) => r.group === r.sport).map((r) => r.sport).filter((s) => SPORT_MODEL[s] === 'normal'))) {
+    const f = fitNormal(sport, runs.filter((r) => r.group === sport).flatMap((r) => halves(r.preds)[0]));
     fits[sport] = f;
     console.log(`${sport}: k ${r2(f.k)}, σ ${f.sigma} (desvío real ${r2(f.residualSd)}), σ_T ${r1(f.sigmaT)}`
       + ` → lib/ratings.mjs tiene k ${MU_SHRINK[sport]}, σ ${SIGMA[sport]}, σ_T ${SIGMA_T[sport]}`);
@@ -320,19 +414,22 @@ async function main(args) {
     }
   }
   const fresh = {};
-  for (const { id, sport, season, prev, preds } of runs) {
-    const f = fits[sport];
+  const counts = {}; // liga -> cuentas de aciertos de su mitad de prueba
+  for (const { id, sport, group, season, prev, preds } of runs) {
+    const f = fits[group];
     const [cal, hold] = halves(f ? adjust(preds, f) : preds);
+    counts[id] = binCounts(sport, hold);
     const half = (ps) => {
       const m = score(sport, ps);
       const b = baseline(sport, prev, ps);
       return { n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
     };
     const out = half(hold);
-    const publish = out.brier < out.baseline.brier;
-    fresh[id] = { season, ...out, publish, calibration: half(cal),
+    const g = gate(score(sport, hold).each, baseline(sport, prev, hold).each);
+    const publish = g.publish;
+    fresh[id] = { season, ...out, se: r4(g.se), publish, at: today(), calibration: half(cal),
       ...(f && { k: r2(f.k), sigma: f.sigma, residualSd: r2(f.residualSd), sigmaT: r1(f.sigmaT) }) };
-    console.log(`${id} ${season}: ${out.n} partidos de prueba, Brier ${out.brier} (referencia ${out.baseline.brier}), log-loss`
+    console.log(`${id} ${season}: ${out.n} partidos de prueba, Brier ${out.brier} (referencia ${out.baseline.brier}, mejora ${r4(g.diff)} ± ${r4(g.se)}), log-loss`
       + ` ${out.logloss} (referencia ${out.baseline.logloss}) → ${publish ? 'se publica' : 'NO se publica'}`);
   }
   if (ids.includes('atp')) {
@@ -350,12 +447,6 @@ async function main(args) {
     console.log(`challenger desde ${a.from}: ${a.n} partidos, Brier ${a.brier} (referencia ${a.baseline.brier}), log-loss ${a.logloss}`
       + ` (referencia ${a.baseline.logloss}) → ${a.publish ? 'se publica' : 'NO se publica'}`);
   }
-  // Aciertos por deporte con las mitades de prueba de todas sus ligas (más casos por tramo que liga por liga).
-  const bins = {};
-  for (const sport of new Set(runs.map((r) => r.sport))) {
-    const f = fits[sport];
-    bins[sport] = hitBins(sport, runs.filter((r) => r.sport === sport).flatMap((r) => halves(f ? adjust(r.preds, f) : r.preds)[1]));
-  }
   if (!Object.keys(fresh).length) return;
   let old = {};
   try {
@@ -363,6 +454,21 @@ async function main(args) {
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
+  // Aciertos por deporte: la suma de las mitades de prueba de sus ligas (más casos por tramo que liga por liga). Las
+  // cuentas de cada liga se guardan aparte: una corrida de un subconjunto cambia las suyas y deja las de las demás.
+  let byLeague = {};
+  try {
+    byLeague = JSON.parse(await readFile(BINS, 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  byLeague = { ...byLeague, ...counts };
+  const groupOf = (id) => leagueById(id)?.src ?? leagueById(id)?.sport;
+  const bins = {};
+  for (const group of new Set(runs.map((r) => r.group))) {
+    bins[group] = binsFrom(addCounts(Object.entries(byLeague).filter(([id]) => groupOf(id) === group).map(([, c]) => c)));
+  }
+  if (runs.length) await writeFile(BINS, `{\n${Object.entries(byLeague).map(([id, c]) => `${JSON.stringify(id)}: ${JSON.stringify(c)}`).join(',\n')}\n}\n`);
   // Cada liga se mezcla con lo que ya tenía: otros scripts le cuelgan sus medidas (atp.set1, atp.markets, nba.absences).
   const merged = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, { ...old[k], ...v }]));
   await writeFile(OUT, `${JSON.stringify({ ...old, ...merged, _bins: { ...old._bins, ...bins } }, null, 2)}\n`);
