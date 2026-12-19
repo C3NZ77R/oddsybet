@@ -5,7 +5,7 @@
 // Uso: node scripts/tennis-lab.mjs <variante> [--sellado] [--todo-2026]
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloStep, matchProb, eloSnapshot } from '../lib/tennis.mjs';
+import { finished, uniqueById, eloStep, matchProb, eloSnapshot, SURFACE } from '../lib/tennis.mjs';
 import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
@@ -103,8 +103,9 @@ export function passes(results) {
 
 // ---------- datos ----------
 async function circuits() {
-  const atpFull = JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches;
-  const wtaFull = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  // La superficie se recalcula como en producción (loadSnapshot): la guardada puede venir de antes de lib/surfaces.mjs.
+  const read = async (t) => JSON.parse(await readFile(new URL(`../data/${t}-history.json`, import.meta.url), 'utf8')).matches.map((m) => ({ ...m, surface: SURFACE(m.tournament, t, m.date) }));
+  const atpFull = await read('atp'), wtaFull = await read('wta');
   return {
     // El ATP de producción: con el Challenger (Task 4, ya en el modelo).
     atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
