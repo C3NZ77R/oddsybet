@@ -12,6 +12,7 @@ import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initFabs } from './fabs.js';
 import { initTips } from './tips.js';
 import { initScrollHints } from './scrollhint.js';
+import { initTheme } from './theme.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
@@ -343,4 +344,5 @@ initChat();
 initFabs();
 initTips();
 initScrollHints();
+initTheme();
 route();

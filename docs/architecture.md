@@ -138,3 +138,67 @@ Curva de los jugadores (`playerShare` en `public/live.js`, `PLAYER_CURVE`): 26.8
 
 `lib/corners.mjs` + `data/stats-colombia.json` (córners, tarjetas y árbitro por partido; `node scripts/stats-snapshot.mjs`, incremental y en serie). Un mercado solo se publica si pasa la puerta: `node scripts/stats-backtest.mjs --write` ajusta con los partidos anteriores a 2026-01-01 (shrink de equipo, shrink de árbitro, dependencia entre lados), evalúa walk-forward con los posteriores y escribe en `data/stats-gate.json` los mercados cuyo log-loss le gana a la media de liga por más de 2 errores estándar (diferencia pareada). `statMarketsFor` lee ese archivo; sin mercados aprobados no pide nada a ESPN. Corrida 2026-12-19 (418 partidos de evaluación): tarjetas no pasan (total −0.0027 ± 0.0052) y dejaron de publicarse; córners pasan visita (−0.0198 ± 0.0063) y «más córners» (−0.0181 ± 0.0066), no el total ni el local. Los dos lados se unen con una cópula de Frank (`jointGrid`): en córners (θ < 0) mejora el total 3.3 EE y está adoptada; en tarjetas (θ > 0) arregla el empate pero ensancha el total, y queda apagada. Efecto de árbitro (`refPrior`): implementado y apagado (tarjetas +1.8 EE, no llega a 2; además habría que conocer el árbitro antes del partido).
 
+
+## Sistema de diseño
+
+Tokens en `public/styles.css`, componentes en `public/ui.js` (que reexporta `public/ui/html.js`, `components.js` y `overlays.js`), sus estilos en `public/css/ui.css`, tema en `public/theme.js`. Todo se importa de `ui.js`. Regla: ningún color, radio ni tamaño suelto; si falta un token, se añade aquí.
+
+### Tema
+
+Oscuro por defecto. Claro si el sistema lo pide (`prefers-color-scheme`) o con `<html data-theme="light">`; `data-theme="dark"` fuerza oscuro. El botón de la cabecera (`[data-theme-toggle]`) guarda la preferencia en `localStorage` (`oddsy.theme`: `light | dark | auto`). `setTheme('light'|'dark'|'auto')`, `currentTheme()`; `document.documentElement` emite `themechange` (`detail.theme`) para quien pinte con colores fijos (canvas). En CSS no hace falta nada: los tokens cambian solos. En claro los acentos son oscuros y `--color-on-accent` es blanco, así que **sobre un relleno de color usa siempre `--color-on-accent`**, nunca `#000`/`#fff`. `test/design-system.test.mjs` comprueba el contraste AA de los tokens en los dos temas.
+
+### Tokens
+
+| Grupo | Tokens |
+|---|---|
+| Superficies | `--color-bg` (página), `--color-surface` (tarjeta, tabla), `--color-surface-2` (control, cabecera de tabla, hover de fila), `--color-surface-3` (hover sobre surface-2) |
+| Bordes | `--color-border`, `--color-border-strong`, `--color-border-hover` |
+| Texto | `--color-text`, `--color-text-muted`, `--color-on-accent` (sobre rellenos de color y `--grad`) |
+| Acento | `--color-accent` (turquesa: enlaces, foco, selección), `--color-accent-2` (menta), `--color-accent-3` (durazno), `--grad` (gradiente de marca), `--sport` (color del deporte abierto) |
+| Estado | `--color-positive` (gana, por encima), `--color-negative` (pierde, por debajo, error), `--color-warning` (aviso, línea de referencia) |
+| Fondos tenues | `--color-accent-soft`, `--color-positive-soft`, `--color-negative-soft`, `--color-warning-soft` |
+| Capas | `--color-scrim` (velo), `--color-glass`, `--color-glass-strong`, `--color-glass-soft` (barras translúcidas) |
+| Marca fija | `--brand-teal`, `--brand-mint`, `--brand-peach`, `--brand-pink` (no cambian con el tema: logo) |
+| Espaciado | `--space-1` 4 · `-2` 8 · `-3` 12 · `-4` 16 · `-5` 20 · `-6` 24 · `-8` 32 px |
+| Radios | `--radius-sm` 8 · `-md` 10 (controles) · `-lg` 12 · `--radius` 14 · `-xl` 16 (tarjetas) · `-pill` |
+| Sombras | `--shadow-1` (sutil), `--shadow-2` (menús, burbujas), `--shadow-3` (hojas, cajones) |
+| Tipografía | `--font-sans`; `--text-xs` 11 · `-sm` 12 · `-md` 13 · `-base` 14 · `-body` 15 · `-lg` 16 · `-xl` 20 · `-2xl` 26 px; `--weight-medium/-semibold/-bold/-heavy`; `--leading-tight`, `--leading` |
+| Otros | `--ease-out`, `--ease-drawer`, `--z-modal` 80, `--z-popover` 90, `--tap` 44px, `--table-max-h` |
+
+Los nombres viejos (`--bg`, `--panel`, `--panel-2`, `--line`, `--text`, `--muted`, `--teal`, `--mint`, `--peach`, `--pos`, `--err`, `--warn`, `--on-accent`) son alias y siguen valiendo; código nuevo: `--color-*`. Cifras: las tablas ya llevan `font-variant-numeric: tabular-nums`; fuera de ellas, clase `.num`. Utilidades: `.stack` (columna con hueco), `.row` (fila que envuelve), `.grow`, `.muted`, `.num`, `.sr-only`. Tonos: `.ui-tone-neutral|accent|pos|neg|warn` dan `--tone` y `--tone-soft`.
+
+### Componentes de texto (devuelven HTML seguro: van en `h`...`` o `innerHTML`)
+
+| Firma | Ejemplo |
+|---|---|
+| `card(cuerpo, { title, sub, actions, footer, tag, className })` | `card(h`<p>…</p>`, { title: 'Puntos', sub: 'NYK @ BOS' })` |
+| `badge(texto, { tone, dot, title })` | `badge('En vivo', { tone: 'neg', dot: true })` |
+| `skeleton(kind, n)` — `rows \| cards \| text \| table \| chart` | `el.innerHTML = skeleton('cards', 4)` |
+| `emptyState({ title, text, icon, action })` — `action: { label, href }` o `h`…`` | `emptyState({ title: 'Sin props hoy', action: { label: 'Ver partidos', href: '#/nba/games' } })` |
+| `errorState(err, { title, retry })` — el botón lleva `data-retry` (app.js remonta la vista) | `el.innerHTML = errorState(e)` |
+| `meter(valor, { min, max, label, tone, text, mark })` — `role=meter`; `text: false` oculta la cifra | `meter(0.62, { label: 'Probabilidad', tone: 'pos', mark: 0.5 })` |
+| `progressBar(valor \| null, { label })` — `null` = indeterminada | `progressBar(null, { label: 'Leyendo el boleto' })` |
+| `sparkBars(valores, { line, width, height, title })` — mini barras: verde encima de la línea, rojo debajo | `sparkBars([12, 18, 9, 22], { line: 15.5, title: 'Puntos' })` |
+| `barChart({ values, labels, line, colorFn, title, height, format })` — gráfico grande con línea de referencia y etiquetas | `barChart({ values: pts, labels: rivales, line: 24.5, title: 'Puntos por partido' })` |
+| `dataTable({ columns: [{ key, label, align, render }], rows, caption, pinFirst })` — cabecera y 1.ª columna fijas | `dataTable({ columns: [{ key: 'n', label: 'Jugador' }, { key: 'pts', label: 'PTS', align: 'right' }], rows })` |
+| `infoTip(texto, { label })` — botón «i» con burbuja; o `data-tip="…"` en cualquier elemento | `h`Cuota mínima ${infoTip('Por debajo de esto no vale la pena.')}`` |
+| Ya existían: `empty`, `loading`, `errorBox`, `hitBar`, `bookChip`, `teamLogo`, `headshot`, `sourceBadge`, `fmtOdds`, `fmtPct` | |
+
+### Componentes interactivos (devuelven un `HTMLElement`: van con `append()`)
+
+| Firma | Ejemplo |
+|---|---|
+| `chipGroup({ options, value, multi, allowEmpty, label, onChange })` → `.value`, `.setValue(v)`; opciones: texto o `{ value, label, count }` | `el.append(chipGroup({ label: 'Estadística', options: ['Puntos', 'Rebotes'], value: 'Puntos', onChange: pintar }))` |
+| `tabs({ items: [{ id, label, count }], value, label, onChange, render(id, panel) })` → `.value`, `.select(id)`, `.panel`; flechas/Inicio/Fin, `role=tablist` | `el.append(tabs({ label: 'Secciones', items: [{ id: 'log', label: 'Historial' }], render: (id) => h`…` }))` |
+| `openSheet({ title, content, footer, kind, onClose, dismissible })` → `{ el, body, close(valor) }`; hoja inferior en móvil, diálogo desde 700 px (`kind: 'dialog'` siempre centrado); foco atrapado, Escape, velo, botón atrás, fondo `inert`; un botón `data-close value="…"` cierra con ese valor | `openSheet({ title: 'Filtros', content: form, footer: h`<button class="btn btn-primary" data-close value="ok">Aplicar</button>`, onClose: (v) => v === 'ok' && aplicar() })` |
+| `openPopover(ancla, contenido, { label, onClose })` → `{ el, close }`; panel no modal pegado al ancla | `btn.onclick = () => openPopover(btn, h`<p>…</p>`)` |
+| `sortableTable({ columns, rows, sortKey, sortDir, onRowClick, pageSize, caption, pinFirst })` → `.setRows(rows)`; `pinFirst: false \| true \| 2` | `el.append(sortableTable({ columns, rows, sortKey: 'pts' }))` |
+| `dropdown({ label, options, value, multi, onChange })` | `el.append(dropdown({ label: 'Rival', options, onChange }))` |
+
+### Tablas fijas (marcado propio)
+
+La cabecera y la primera columna se pegan solo si el contenedor desplaza en los dos ejes: envuelve la tabla en `.table-wrap` (alto máximo `--table-max-h`, cámbialo con `style="--table-max-h: …"`) y usa `<table class="tbl tbl-pin">`. `tbl-pin2` fija las dos primeras (la primera mide `--pin-w`, 44 px). Las celdas fijas necesitan fondo opaco (ya lo traen). No pongas `overflow` en un ancestro intermedio.
+
+### Clases que ya existen
+
+`.btn`, `.btn-primary`, `.icon-btn` (`.sm`), `.chips` (hijos `a`/`button` con `aria-pressed` o `aria-current`), `.card`, `.toolbar`, `.view-head`, `.hint`, `.pos`/`.neg`, `.tone-hi|good|mid|lo`, `.empty`, `.error-box`, `.skeleton`.

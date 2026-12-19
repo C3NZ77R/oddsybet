@@ -6,7 +6,7 @@
 .ins-flt > summary::after { content: '▾'; margin-left: 6px; color: var(--muted); }
 .ins-flt[open] > summary { border-color: var(--teal); }
 .ins-n { color: var(--teal); }
-.ins-opts { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; display: grid; gap: 2px; min-width: 220px; max-width: min(340px, calc(100vw - 32px)); max-height: 320px; overflow: auto; padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); }
+.ins-opts { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; display: grid; gap: 2px; min-width: 220px; max-width: min(340px, calc(100vw - 32px)); max-height: 320px; overflow: auto; padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2); }
 .ins-opts label { color: var(--text); padding: 5px 6px; border-radius: 6px; font-size: 13px; }
 .ins-opts label:hover { background: var(--panel); }
 .ins-opts input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--teal); }
@@ -22,7 +22,7 @@
 
 .ins-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
 .ins-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
-.ins-card:hover { border-color: #2a5a52; }
+.ins-card:hover { border-color: var(--color-border-hover); }
 .ins-ent { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ins-img { flex: none; display: flex; gap: 2px; align-items: center; }
 .ins-img img.headshot { border-radius: 50%; object-fit: cover; background: var(--panel-2); }

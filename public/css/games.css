@@ -43,9 +43,9 @@
 .gm-mkh .gm-pct, .gm-colb { font-size: 11px; font-weight: 700; }
 .gm-colb { width: 64px; text-align: center; }
 .gm-fav1 { color: var(--teal); }
-.gm-xicon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px dashed #36404a; color: var(--muted); font-size: 11px; font-weight: 800; }
+.gm-xicon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px dashed var(--color-border-strong); color: var(--muted); font-size: 11px; font-weight: 800; }
 .gm-split { display: flex; gap: 3px; height: 6px; }
-.gm-split i { min-width: 4px; border-radius: 999px; background: #2b333b; }
+.gm-split i { min-width: 4px; border-radius: 999px; background: var(--color-border-strong); }
 .gm-split i.gm-fav1 { background: var(--teal); }
 .gm-sel { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 40px; padding: 0 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font: inherit; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s; }
 .gm-sel:hover { border-color: var(--teal); }
