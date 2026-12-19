@@ -30,6 +30,58 @@
       "brier": 0.1814,
       "without": 0.1948,
       "baseline": 0.2475
+    },
+    "rest": {
+      "fit": [
+        2024,
+        2025
+      ],
+      "test": [
+        2026,
+        2027
+      ],
+      "coef": 3,
+      "fitN": 2462,
+      "fitB2b": 616,
+      "n": 1630,
+      "b2b": 382,
+      "without": 0.605,
+      "logloss": 0.6059,
+      "diff": 0.0009,
+      "lo": -0.0027,
+      "hi": 0.0042,
+      "b2bDiff": 0.0038,
+      "adopt": false,
+      "seasons": {
+        "2026": {
+          "coef": 3,
+          "fitN": 2462,
+          "fitB2b": 616,
+          "n": 1231,
+          "b2b": 301,
+          "without": 0.5976,
+          "logloss": 0.5985,
+          "diff": 0.0009,
+          "lo": -0.0032,
+          "hi": 0.005,
+          "b2bDiff": 0.0037,
+          "adopt": false
+        },
+        "2027": {
+          "coef": 3,
+          "fitN": 2462,
+          "fitB2b": 616,
+          "n": 399,
+          "b2b": 81,
+          "without": 0.6279,
+          "logloss": 0.6287,
+          "diff": 0.0008,
+          "lo": -0.0055,
+          "hi": 0.006,
+          "b2bDiff": 0.0039,
+          "adopt": false
+        }
+      }
     }
   },
   "wnba": {
