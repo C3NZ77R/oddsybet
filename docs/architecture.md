@@ -131,3 +131,8 @@ Curva de los jugadores (`playerShare` en `public/live.js`, `PLAYER_CURVE`): 26.8
 - Etiquetar con honestidad lo que no tiene fuente gratis (apuestas del público, boosts de las casas, popularidad global): mostrar "no disponible" o usar la actividad local.
 - Pie de página +18 / juego responsable (ya existe).
 - Tests: `node --test` debe pasar; todo cálculo nuevo con su test; el servidor se prueba con fixtures grabados en `test/fixtures/` (nada de red en los tests).
+
+## Tarjetas y córners (Liga BetPlay)
+
+`lib/corners.mjs` + `data/stats-colombia.json` (córners, tarjetas y árbitro por partido; `node scripts/stats-snapshot.mjs`, incremental y en serie). Un mercado solo se publica si pasa la puerta: `node scripts/stats-backtest.mjs --write` ajusta con los partidos anteriores a 2026-01-01 (shrink de equipo, shrink de árbitro, dependencia entre lados), evalúa walk-forward con los posteriores y escribe en `data/stats-gate.json` los mercados cuyo log-loss le gana a la media de liga por más de 2 errores estándar (diferencia pareada). `statMarketsFor` lee ese archivo; sin mercados aprobados no pide nada a ESPN. Corrida 2026-12-19 (418 partidos de evaluación): tarjetas no pasan (total −0.0027 ± 0.0052) y dejaron de publicarse; córners pasan visita (−0.0198 ± 0.0063) y «más córners» (−0.0181 ± 0.0066), no el total ni el local. Los dos lados se unen con una cópula de Frank (`jointGrid`): en córners (θ < 0) mejora el total 3.3 EE y está adoptada; en tarjetas (θ > 0) arregla el empate pero ensancha el total, y queda apagada. Efecto de árbitro (`refPrior`): implementado y apagado (tarjetas +1.8 EE, no llega a 2; además habría que conocer el árbitro antes del partido).
+
