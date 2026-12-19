@@ -3,10 +3,13 @@
 // desarrollo (la regla) y sellado (se abre una sola vez, con --sellado). La pendiente que aplana la P se ajusta en el
 // tramo de ajuste para cada modelo por separado.
 // Uso: node scripts/tennis-lab.mjs <variante> [--sellado] [--todo-2026]
+//      node scripts/tennis-lab.mjs --identidad   (unión de jugadores, siembra por ranking y Elo unido del WTA 125: antes → después)
+//      node scripts/tennis-lab.mjs --pendiente   (pendiente móvil contra la cruda y la fija, en las cuatro ligas)
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloStep, matchProb, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { finished, uniqueById, eloStep, matchProb, eloSnapshot, idsByName, SURFACE } from '../lib/tennis.mjs';
+import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory, rankSeed, SEED } from '../lib/challenger.mjs';
+import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 
@@ -15,6 +18,7 @@ const WINDOWS = {
   atp: { fit: ['2025-01-01', '2026-01-01'], dev: ['2026-01-01', '2026-10-01'], sealed: ['2026-10-01', '2026-12-01'] },
   wta: { fit: ['2025-01-01', '2026-01-01'], dev: ['2026-01-01', '2026-10-01'], sealed: ['2026-10-01', '2026-12-01'] },
   challenger: { fit: ['2026-02-01', '2026-05-01'], dev: ['2026-05-01', '2026-09-01'], sealed: ['2026-09-01', '2026-12-01'] },
+  wta125: { fit: ['2026-02-01', '2026-05-01'], dev: ['2026-05-01', '2026-09-01'], sealed: ['2026-09-01', '2026-12-01'] },
 };
 
 // Predicado del tramo. El sellado lanza si no se pidió explícitamente.
@@ -22,14 +26,14 @@ export function window(circuit, name, { sealed = false } = {}) {
   if (name === 'sealed' && !sealed) throw new Error('El tramo sellado solo se abre con --sellado (Task 8).');
   const [from, to] = WINDOWS[circuit][name];
   // En ATP/WTA no se predicen los partidos del Challenger que la variante «unido» mete en la historia.
-  const lvl = circuit === 'challenger' ? (m) => m.level === 'challenger' : (m) => m.level !== 'challenger';
+  const lvl = circuit === 'challenger' ? (m) => m.level === 'challenger' : circuit === 'wta125' ? (m) => m.level === 'wta125' : (m) => m.level !== 'challenger';
   return (m) => lvl(m) && m.date >= from && m.date < to;
 }
 
 // Una pasada cronológica: cada partido de un tramo se predice con el Elo de ese momento; después actualiza el Elo.
 // opts llega a eloStep y matchProb (la variante); sin opts, el modelo publicado.
-export function predictWith(matches, inWin, { opts, newDrop } = {}) {
-  const elo = Object.assign(new Map(), newDrop != null && { newDrop });
+export function predictWith(matches, inWin, { opts, newDrop, seed } = {}) {
+  const elo = Object.assign(new Map(), newDrop != null && { newDrop }, seed && { seed });
   const out = [];
   for (const m of matches) {
     if (!m.retired && m.winner && inWin(m)) out.push({ id: m.id, p: matchProb(elo, m.a.id, m.b.id, m.surface, opts), y: m.winner === 'a' ? 1 : 0, t: Date.parse(m.date) });
@@ -58,8 +62,7 @@ export function score(preds, slope = 1) {
   };
 }
 
-const SLOPES = Array.from({ length: 51 }, (_, i) => 0.4 + i / 50); // 0.4 a 1.4, como scripts/tennis-backtest.mjs
-export const slopeFit = (preds) => SLOPES.reduce((a, c) => (score(preds, c).logloss < score(preds, a).logloss ? c : a));
+export const slopeFit = bestSlope; // la rejilla común (0.4 a 1.4) de lib/tennis-slope.mjs
 
 // PRNG con semilla (mulberry32): el bootstrap da lo mismo cada vez.
 const rng = (seed) => () => {
@@ -103,13 +106,15 @@ export function passes(results) {
 
 // ---------- datos ----------
 async function circuits() {
-  const atpFull = JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches;
-  const wtaFull = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  // La superficie se recalcula como en producción (loadSnapshot): la guardada puede venir de antes de lib/surfaces.mjs.
+  const read = async (t) => JSON.parse(await readFile(new URL(`../data/${t}-history.json`, import.meta.url), 'utf8')).matches.map((m) => ({ ...m, surface: SURFACE(m.tournament, t, m.date) }));
+  const atpFull = await read('atp'), wtaFull = await read('wta');
   return {
     // El ATP de producción: con el Challenger (Task 4, ya en el modelo).
     atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
     wta: { matches: finished(uniqueById([...eloSnapshot('wta'), ...wtaFull])) },
-    challenger: { matches: finished(uniqueById(challengerSnapshot())), newDrop: NEW_DROP },
+    // El Challenger de producción: con la siembra por ranking (lib/challenger.mjs: SEED).
+    challenger: { matches: finished(uniqueById(challengerSnapshot())), newDrop: NEW_DROP, seed: rankSeed('men', challengerSnapshot().flatMap((m) => [m.a, m.b])) },
   };
 }
 
@@ -117,9 +122,11 @@ async function circuits() {
 export function compare(c, circuit, variant, { test = 'dev', sealed = false, testWin } = {}) {
   const fit = window(circuit, 'fit');
   const inTest = testWin ?? window(circuit, test, { sealed });
-  const run = (opts, ms = c.matches) => {
-    const f = predictWith(ms, fit, { opts, newDrop: c.newDrop });
-    const t = predictWith(ms, inTest, { opts, newDrop: c.newDrop });
+  // Una historia alterna puede traer su propio arranque: { matches, newDrop, seed } en vez de la lista sola.
+  const run = (opts, alt = c) => {
+    const { matches: ms, newDrop, seed } = Array.isArray(alt) ? { ...c, matches: alt } : alt;
+    const f = predictWith(ms, fit, { opts, newDrop, seed });
+    const t = predictWith(ms, inTest, { opts, newDrop, seed });
     const slope = slopeFit(f);
     return { slope, preds: t.map((r) => ({ ...r, p: calibrate(r.p, slope) })), m: score(t, slope) };
   };
@@ -131,10 +138,10 @@ export function compare(c, circuit, variant, { test = 'dev', sealed = false, tes
 }
 
 // Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
-export const VARIANTS = { actual: undefined };
+export const VARIANTS = { actual: undefined, inactivo: { idleDays: 90, idleK: 1.25, idleN: 1 }, margen: { movElo: 0.001 } };
 
 // Grillas de --ajustar: cada combinación sobre el valor base de la variante.
-const GRIDS = {};
+const GRIDS = { inactivo: { idleDays: [45, 60, 90], idleK: [1.25, 1.5, 2, 3], idleN: [1, 3, 5] }, margen: { movElo: [0.0005, 0.001, 0.002, 0.004, 0.006, 0.008] } };
 // hc/hg/cg de la grilla → rho del Elo.
 const asOpts = ({ hc, hg, cg, ...o }) => (hc == null ? o : { ...o, rho: { 'hard-clay': hc, 'hard-grass': hg, 'clay-grass': cg } });
 // uMin ≥ u0 deja la duda fija para todos (un K más grande disfrazado): esas combinaciones no cuentan.
@@ -146,7 +153,7 @@ export function tune(data, base, grid) {
   for (const c of combos(grid)) {
     const o = asOpts({ ...base, ...c });
     const ll = ['atp', 'challenger', 'wta'].reduce((s, k) => {
-      const f = predictWith(data[k].matches, window(k, 'fit'), { opts: o, newDrop: data[k].newDrop });
+      const f = predictWith(data[k].matches, window(k, 'fit'), { opts: o, newDrop: data[k].newDrop, seed: data[k].seed });
       return s + score(f, slopeFit(f)).logloss;
     }, 0);
     if (!best || ll < best.ll) best = { ll, o };
@@ -154,7 +161,75 @@ export function tune(data, base, grid) {
   return best;
 }
 
+// ---------- identidad de jugadores (ideas 18, 22 y 23) ----------
+// Cada fila: el modelo de antes (matches) contra el de ahora (unido), con compare() y sus mismos tramos.
+//   atp: unión de nombres exacta → por alias y subconjunto de palabras (lib/challenger.mjs: joinByName).
+//   challenger: todos arrancan en 1500 → siembra por ranking (SEED). --ajustar-siembra busca base y gain en el tramo de ajuste.
+//   wta125: Elo solo de LiveScore → el de la WTA (ESPN) más los 125 que solo trae LiveScore.
+//   wta: ESPN solo → más esos 125 (casi todos ya estaban: no cambia).
+export async function identity() {
+  const J = async (f) => JSON.parse(await readFile(new URL(`../data/${f}`, import.meta.url), 'utf8')).matches;
+  const atpE = finished(uniqueById([...eloSnapshot('atp'), ...(await J('atp-history.json'))])), wtaE = finished(uniqueById([...eloSnapshot('wta'), ...(await J('wta-history.json'))]));
+  const men = finished(uniqueById(challengerSnapshot())), women = finished(uniqueById(circuitSnapshot('women').rows));
+  const sorted = (ms) => ms.sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
+  // La unión de antes: solo el nombre completo.
+  const espnId = idsByName(atpE.flatMap((m) => [m.a, m.b]));
+  const exact = (p) => ({ ...p, id: (p.name && espnId(p.name)) || p.id });
+  const oldAtp = sorted([...atpE, ...men.filter((m) => m.level === 'challenger').map((m) => ({ ...m, a: exact(m.a), b: exact(m.b) }))]);
+  // El partido de ESPN que LiveScore tiene como WTA 125 se mide con el id de LiveScore, para emparejarlo con el de antes.
+  const wtaU = finished(uniqueById(mergedHistory(wtaE, women, { level: 'wta125', dedupe: true })));
+  const as125 = wtaU.map((m) => (m.ls ? { ...m, id: m.ls, level: 'wta125' } : m));
+  return {
+    atp: { matches: oldAtp, unido: finished(uniqueById(mergedHistory(atpE, men))) },
+    challenger: { matches: men, newDrop: NEW_DROP, unido: { matches: men, newDrop: NEW_DROP, seed: rankSeed('men', men.flatMap((m) => [m.a, m.b])) } },
+    wta125: { matches: women, newDrop: NEW_DROP, unido: { matches: as125 } },
+    wta: { matches: wtaE, unido: wtaU.filter((m) => m.level !== 'wta125') },
+  };
+}
+const line = (circuit, r) => {
+  const f = (x) => x.toFixed(4);
+  console.log(`${circuit.padEnd(10)} n=${r.n}  log-loss ${f(r.old.logloss)} → ${f(r.neu.logloss)}  (Δ ${f(r.diff)} [${f(r.lo)}, ${f(r.hi)}])  `
+    + `brier ${f(r.old.brier)} → ${f(r.neu.brier)}  ece ${f(r.old.ece)} → ${f(r.neu.ece)}  pendiente ${r.slopeOld.toFixed(2)} → ${r.slopeNew.toFixed(2)}`);
+};
+async function identityMain(args) {
+  const data = await identity();
+  if (args.includes('--ajustar-siembra')) {
+    const { matches, newDrop } = data.challenger, ps = matches.flatMap((m) => [m.a, m.b]);
+    let best = null;
+    for (const base of [0, 100, 200, 300, 400]) for (const gain of [0, 50, 100, 150, 200, 300]) {
+      const f = predictWith(matches, window('challenger', 'fit'), { newDrop, seed: rankSeed('men', ps, { base, gain }) });
+      const ll = score(f, slopeFit(f)).logloss;
+      if (!best || ll < best.ll) best = { base, gain, ll };
+    }
+    console.log(`siembra: en el tramo de ajuste gana base ${best.base}, gain ${best.gain} (log-loss ${best.ll.toFixed(4)}); lib/challenger.mjs tiene`, SEED);
+    return;
+  }
+  for (const circuit of ['atp', 'challenger', 'wta125', 'wta']) line(circuit, compare(data[circuit], circuit, { data: 'unido' }));
+}
+
+// Pendiente móvil de las cuatro ligas: log-loss de la p cruda, de una pendiente fija (la ajustada antes de `from`) y de
+// la móvil, semana a semana, sobre los mismos partidos; y la que se publicaría hoy.
+export function slopeReport(preds, from) {
+  const walked = walkSlope(preds, from), n = walked.length;
+  const fixed = bestSlope(preds.filter((r) => r.t < from));
+  const raw = walked.map((r) => ({ ...r, p: r.raw }));
+  return { n, raw: score(raw).logloss, fixed, fixedLL: score(raw, fixed).logloss, rolling: score(walked).logloss, now: rollingSlope(preds) };
+}
+const SLOPE_FROM = { atp: ['2025-01-01', '2026-01-01'], wta: ['2025-01-01', '2026-01-01'], challenger: ['2026-02-01', '2026-05-01'], wta125: ['2026-02-01', '2026-05-01'] };
+function slopes(data) {
+  // El WTA 125 de producción: el Elo de la WTA (ESPN) más los 125 que solo trae LiveScore; los que ESPN ya trae llevan ls.
+  const w125 = { matches: finished(uniqueById(mergedHistory(data.wta.matches, circuitSnapshot('women').rows, { level: 'wta125', dedupe: true }))).map((m) => (m.ls ? { ...m, level: 'wta125' } : m)) };
+  for (const [k, c] of Object.entries({ ...data, wta125: w125 })) {
+    const [since, from] = SLOPE_FROM[k];
+    const lvl = k === 'challenger' ? (m) => m.level === 'challenger' : k === 'wta125' ? (m) => m.level === 'wta125' : (m) => m.level !== 'challenger';
+    const r = slopeReport(predictWith(c.matches, (m) => lvl(m) && m.date >= since, { newDrop: c.newDrop, seed: c.seed }), Date.parse(from));
+    console.log(`${k.padEnd(10)} n=${r.n} desde ${from}  log-loss cruda ${r.raw.toFixed(4)}  fija (${r.fixed}) ${r.fixedLL.toFixed(4)}  móvil ${r.rolling.toFixed(4)}  pendiente de hoy ${r.now}`);
+  }
+}
+
 async function main(args) {
+  if (args.includes('--identidad')) return identityMain(args);
+  if (args.includes('--pendiente')) return slopes(await circuits());
   const name = args.find((a) => !a.startsWith('--')) ?? 'actual';
   if (!(name in VARIANTS)) throw new Error(`Variante desconocida: ${name}. Hay: ${Object.keys(VARIANTS).join(', ')}`);
   const sealed = args.includes('--sellado'), all = args.includes('--todo-2026');

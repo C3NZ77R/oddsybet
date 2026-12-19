@@ -15,9 +15,9 @@
 // Uso: node scripts/tennis-markets-backtest.mjs (sin red: lee data/).
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM, shapeOf } from '../lib/tennis.mjs';
-import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
-import { marketsFor, picksOf } from '../lib/markets.mjs';
+import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM, shapeOf, resurface } from '../lib/tennis.mjs';
+import { challengerSnapshot, circuitSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
+import { marketsFor, picksOf, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
 import { gradePick } from '../lib/picklog.mjs';
 
@@ -49,12 +49,14 @@ const distOf = (p, m, sigma, c = 0.64) => {
 const shapeFor = (m, { sigma, c, league }) => (league ? shapeOf(league, m.bestOf) : { sigma, c });
 
 // Los picks de cada partido como los arma producción, calificados: [{ market, p, won }].
-export function picksFor(rows, { slope, ...shape }) {
-  const out = [];
+// league: el centro, la forma del día, la línea y la pendiente del hándicap de esa liga (shapeOf, LINE_BY_LEAGUE,
+// HCP_SLOPE), como producción. line: la liga de la que se toman línea y pendiente del hándicap si no se pasa league.
+export function picksFor(rows, { slope, line, ...shape }) {
+  const out = [], lg = shape.league ?? line;
   for (const { m, p } of rows) {
     const q = Math.round(calibrate(p, slope) * 100) / 100; // a 2 decimales: la memo cubre toda la temporada
     const { sigma, c } = shapeFor(m, shape);
-    const markets = publishable(marketsFor('tennis', { kind: 'tennis', dist: distOf(q, m, sigma, c) }));
+    const markets = publishable(marketsFor('tennis', { kind: 'tennis', dist: distOf(q, m, sigma, c) }, { lineBy: LINE_BY_LEAGUE[lg], hcpSlope: HCP_SLOPE[lg] }));
     for (const pick of picksOf('tennis', markets)) {
       const g = gradePick({ sport: 'tennis', market: pick.market, side: pick.side, line: pick.line }, { sets: m.sets, winner: m.winner, retired: m.retired });
       if (g.status !== 'nula') out.push({ market: pick.market, p: pick.p, won: g.status === 'ganada' });
@@ -101,23 +103,24 @@ export function binsOf(picks) {
 // Antes (cadena sola, pendiente vieja) y después (forma del día y centro de la liga, pendiente de hoy) sobre los mismos
 // partidos. prev: con 0.64 y DAY_FORM, solo si la liga usa otros.
 export function compare(rows, oldSlope, slope, league) {
-  const after = picksFor(rows, { slope, league }), shape = shapeOf(league), old = { slope, sigma: DAY_FORM, c: 0.64 };
+  const after = picksFor(rows, { slope, league }), shape = shapeOf(league), old = { slope, sigma: DAY_FORM, c: 0.64, line: league };
   const moved = shape.c !== 0.64 || shape.sigma !== DAY_FORM;
-  return { slope, n: rows.length, shape, before: score(picksFor(rows, { slope: oldSlope, sigma: 0 })), after: score(after), picks: after,
+  return { slope, n: rows.length, shape, before: score(picksFor(rows, { slope: oldSlope, sigma: 0, line: league })), after: score(after), picks: after,
     fixed: { ...(moved && { prev: fixedFor(rows, old) }), after: fixedFor(rows, { slope, league }) }, ...(moved && { prev: score(picksFor(rows, old)) }) };
 }
 
 async function main() {
   const old = JSON.parse(await readFile(OUT, 'utf8'));
   // El Elo ATP con el Challenger, como producción (lib/markets.mjs); solo se miden los partidos ATP.
-  const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
+  const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...resurface(JSON.parse(await readFile(ATP, 'utf8')).matches)]), challengerSnapshot());
   const atp = compare(withElo(atpMs, new Map(), (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === ATP_SEASON), 1, old.atp?.slope ?? 1, 'atp');
-  const ch = compare(withElo(uniqueById(challengerSnapshot()), Object.assign(new Map(), { newDrop: NEW_DROP }), (m) => m.level === 'challenger' && m.date >= CH_TEST),
+  const ch = compare(withElo(uniqueById(challengerSnapshot()), circuitElo('men', challengerSnapshot()), (m) => m.level === 'challenger' && m.date >= CH_TEST),
     old.challenger?.slope ?? 1, old.challenger?.slope ?? 1, 'challenger');
-  const wtaMs = finished(uniqueById([...eloSnapshot('wta'), ...JSON.parse(await readFile(WTA, 'utf8')).matches]));
+  // WTA: el Elo de ESPN. WTA 125: ese Elo más los 125 que solo trae LiveScore, como producción (lib/markets.mjs).
+  const wtaMs = finished(uniqueById([...eloSnapshot('wta'), ...resurface(JSON.parse(await readFile(WTA, 'utf8')).matches, 'wta')]));
   const wta = compare(withElo(wtaMs, new Map(), (m) => new Date(m.date).getUTCFullYear() === ATP_SEASON), old.wta?.slope ?? 1, old.wta?.slope ?? 1, 'wta');
-  const w125 = compare(withElo(finished(uniqueById(circuitSnapshot('women').rows)), Object.assign(new Map(), { newDrop: NEW_DROP }), (m) => m.level === 'wta125' && m.date >= CH_TEST),
-    old.wta125?.slope ?? 1, old.wta125?.slope ?? 1, 'wta125');
+  const w125Ms = finished(uniqueById(mergedHistory(wtaMs, circuitSnapshot('women').rows, { level: 'wta125', dedupe: true })));
+  const w125 = compare(withElo(w125Ms, new Map(), (m) => (m.level === 'wta125' || m.ls != null) && m.date >= CH_TEST), old.wta125?.slope ?? 1, old.wta125?.slope ?? 1, 'wta125');
   const all = [['atp', atp], ['challenger', ch], ['wta', wta], ['wta125', w125]];
   for (const [name, r] of all) {
     console.log(`${name}: ${r.n} partidos de prueba, pendiente ${r.slope}, centro ${r.shape.c}, forma del día ${r.shape.sigma}`);

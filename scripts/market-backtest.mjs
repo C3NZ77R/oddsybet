@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { leagueById } from '../public/leagues.js';
 import { getPastSeason } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
+import { coverAt } from '../lib/book.mjs';
 import { SPORT_MODEL } from '../lib/ratings.mjs';
 import { politeFetch, predict } from './backtest.mjs';
 
@@ -50,7 +51,8 @@ export function marketRows(pred, lines) {
     const [o, u] = [normalOver(mu, sigma, 0), normalOver(-mu, sigma, 0)];
     add('ml', o / (o + u), lines.ml, pred.margin); // como marketsFor: sin empate, renormalizado
   }
-  if (lines.spread) add('spread', normalOver(mu, sigma, -lines.spread.line), lines.spread.odds, pred.margin + lines.spread.line);
+  // coverAt: la p del hándicap como la publica normal() (antes normalOver crudo, otra p que la de producción).
+  if (lines.spread) add('spread', coverAt(mu, sigma, lines.spread.line), lines.spread.odds, pred.margin + lines.spread.line);
   if (lines.total) add('ou', normalOver(total, sigmaT, lines.total.line), lines.total.odds, pred.points - lines.total.line);
   return rows;
 }
