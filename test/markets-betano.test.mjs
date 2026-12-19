@@ -206,6 +206,24 @@ test('picksOf: el acierto histórico sale del registro (model.bins) si el tramo 
   assert.deepEqual(picksOf('basketball', ml)[0].record, acc);
 });
 
+test('picksOf: un pick anclado a la línea (x.mkt) no muestra el acierto del backtest del modelo solo; el del registro sí', () => {
+  const ml = [{ key: 'ml', label: 'Ganador', selections: [{ name: 'Local', p: 0.72, fair: 1.39, oddsy: 1.32 }, { name: 'Visitante', p: 0.28, fair: 3.57, oddsy: 3.3 }] }];
+  const bins = { bins: { basketball: { ml: [{ from: 70, n: 150, said: 0.74, hit: 0.61 }] } } };
+  assert.ok(picksOf('basketball', ml)[0].record);
+  assert.equal(picksOf('basketball', ml, { x: { mkt: 1 } })[0].record, null);
+  assert.deepEqual(picksOf('basketball', ml, { model: bins, x: { mkt: 1 } })[0].record, { from: 70, n: 150, said: 0.74, hit: 0.61 });
+});
+
+test('picksOf: la doble oportunidad toma el acierto del backtest de su selección (dc_0, dc_1, dc_2)', () => {
+  const all = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8'))._bins.soccer;
+  assert.equal(all.dc, undefined);
+  const dc = (ps) => [{ key: 'dc', label: 'Doble oportunidad', selections: ['Local o empate', 'Local o visitante', 'Empate o visitante'].map((name, i) => ({ name, p: ps[i], fair: 1.3, oddsy: 1.3 })) }];
+  const want = (side, from) => all[`dc_${side}`].find((b) => b.from === from && b.n >= 20) ?? null;
+  assert.deepEqual(picksOf('soccer', dc([0.75, 0.7, 0.55]))[0].record, want(0, 70));
+  assert.deepEqual(picksOf('soccer', dc([0.55, 0.7, 0.75]))[0].record, want(2, 70));
+  assert.ok(want(0, 70) && want(2, 70));
+});
+
 test('valueOf: errores de cuota en cualquier selección y línea, de mayor a menor ventaja; fuera lo sospechoso, lo que paga menos de 1.25 y lo que no llega a la cuota mínima', () => {
   const s = (name, p, betano) => ({ name, p, fair: +(1 / p).toFixed(2), ...(betano && { betano }) });
   const ou = (line, over, under) => ({ key: 'ou', label: `Total de goles ${line}`, selections: [{ ...over, line }, { ...under, line }] });
