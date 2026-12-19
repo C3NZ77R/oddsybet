@@ -1,1 +1,39 @@
-{ "buildCommand": "node --test", "outputDirectory": "public", "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js}" } } }
+{
+  "buildCommand": "node --test && node scripts/sw-stamp.mjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/**/*.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "{lib/**,data/**,docs/accuracy.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js}"
+    }
+  },
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/icons/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ]
+}

@@ -20,6 +20,8 @@ import { dbFromEnv } from './lib/db.mjs';
 import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
+import { stampedSw } from './lib/sw-stamp.mjs';
+import { cacheControl, etagOf, notModified } from './lib/static.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -267,12 +269,15 @@ export async function handler(req, res) {
     }
     const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
     if (!file.startsWith(PUBLIC + path.sep)) throw Object.assign(new Error('Prohibido'), { status: 403 });
-    const content = await readFile(file).catch(() => {
+    // sw.js sale sellado con la versión y el cascarón de este árbol (lib/sw-stamp.mjs); SW_PROD=1: como en producción.
+    const content = await (url.pathname === '/sw.js' ? stampedSw(PUBLIC, { dev: process.env.SW_PROD !== '1' }) : readFile(file)).catch(() => {
       throw Object.assign(new Error('No encontrado'), { status: 404 });
     });
+    const etag = etagOf(content), cache = { 'cache-control': cacheControl(url.pathname), etag };
+    if (notModified(req, etag)) return res.writeHead(304, cache).end();
     res.writeHead(200, {
       'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'cache-control': 'public, max-age=0, must-revalidate',
+      ...cache,
       'x-content-type-options': 'nosniff',
     }).end(content);
   } catch (err) {
