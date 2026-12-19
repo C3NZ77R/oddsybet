@@ -35,7 +35,7 @@ test('euroleague: los resultados alimentan los ratings y el modelo usa las const
   const m = expected('basketball', ratingsFromResults(rs, { sport: 'basketball', now: NOW }), 'OLY', 'PRS', { league: 'euroliga' });
   assert.equal(m.sigma, SIGMA.euroliga);
   assert.ok(m.mu > 0);
-  assert.equal(expected('basketball', { teams: new Map() }, 'a', 'b', { league: 'nba' }).sigma, SIGMA.nba);
+  assert.equal(expected('basketball', { teams: new Map() }, 'a', 'b', { league: 'nba' }).sigma, SIGMA.basketball);
 });
 
 test('ligas: las de la Euroleague y el tenis son lite; las copas suman la liga de su país', () => {

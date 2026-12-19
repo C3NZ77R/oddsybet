@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, dayOf, sameSecret, staleReads, BACKFILL_DAYS, BACKFILL_STEPS, resultsOf } from '../lib/picklog.mjs';
 import { MODEL_V, versionOf } from '../lib/learn.mjs';
 import { regOf, normEvent } from '../lib/espn.mjs';
-import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER } from '../lib/ratings.mjs';
+import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
 import { DAY_FORM, SET_LEN } from '../lib/tennis.mjs';
 import { RHO } from '../lib/pricing.mjs';
 import { LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
@@ -128,11 +128,12 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
   // la versión y los valores nuevos.
   assert.deepEqual({
     soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO],
-    basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T],
+    basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL],
     tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE],
   }, {
     soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1],
-    basketball: [2, 365, { basketball: 12.5, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 }],
+    basketball: [2, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 },
+      { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
     tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
       { games: 'median', hcp: 'mean' }, { wta: { games: 'mean' }, challenger: { games: 'mean' }, wta125: { games: 'mean' } }, { wta: 1.24 }],
   });

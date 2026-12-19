@@ -462,21 +462,24 @@ test('ratingsFromResults: gpNow cuenta los partidos desde el último parón de 4
   assert.equal(ratingsFromResults(rs, { sport: 'soccer', asOf: Date.UTC(2026, 3, 2) }).teams.get('B').gpNow, 5); // dentro de la temporada pasada
 });
 
-test('expected: en NBA y WNBA el encogimiento de mu sube con los partidos de la temporada (del equipo con menos)', async () => {
-  const { GP_SHRINK, shrinkOf } = await import('../lib/ratings.mjs');
+test('expected: en la WNBA el encogimiento de mu sube con los partidos de la temporada (del equipo con menos); la NBA, fijo', async () => {
+  const { GP_SHRINK, GP_SHRINK_OFF, shrinkOf } = await import('../lib/ratings.mjs');
   const rt = (gh, ga) => ({ avgHome: 100, avgAway: 100, teams: new Map([['h', { gf: 105, ga: 95, gp: 82, gpNow: gh }], ['a', { gf: 100, ga: 100, gp: 82, gpNow: ga }]]) });
   const mu = (league, gh, ga) => expected('basketball', rt(gh, ga), 'h', 'a', { league }).mu;
-  const { k0, k1, G } = GP_SHRINK.nba;
-  close(mu('nba', 0, 50), 10 * k0);
-  close(mu('nba', 41, 60), 10 * (k0 + k1) / 2); // a media temporada, a medio camino
-  close(mu('nba', 82, 100), 10 * k1);
-  close(mu('nba', 120, 120), 10 * k1); // con playoffs no pasa de k1
-  close(mu('wnba', 22, 22), 10 * (GP_SHRINK.wnba.k0 + GP_SHRINK.wnba.k1) / 2);
-  close(mu(undefined, 82, 82), 10 * MU_SHRINK.basketball); // sin liga (backtest), el fijo del deporte
+  const { k0, k1, G } = GP_SHRINK.wnba;
+  close(mu('wnba', 0, 30), 10 * k0);
+  close(mu('wnba', G / 2, 40), 10 * (k0 + k1) / 2); // a media temporada, a medio camino
+  close(mu('wnba', G, 50), 10 * k1);
+  close(mu('wnba', 60, 60), 10 * k1); // con playoffs no pasa de k1
+  close(expected('basketball', { avgHome: 100, avgAway: 100, teams: new Map() }, 'x', 'y', { league: 'wnba' }).mu, 0);
+  assert.equal(shrinkOf('basketball', 'wnba'), k0); // equipo sin partidos
+  assert.equal(expected('basketball', rt(1, 1), 'h', 'a', { league: 'wnba' }).sigma, SIGMA.wnba);
+  // NBA: la rampa medida queda apagada (GP_SHRINK_OFF); sigue el fijo del deporte, igual que sin liga (backtest).
+  assert.deepEqual([GP_SHRINK.nba, SIGMA.nba, Object.keys(GP_SHRINK_OFF)], [undefined, undefined, ['nba']]);
+  for (const g of [0, 41, 82]) close(mu('nba', g, g), 10 * MU_SHRINK.basketball);
+  assert.equal(expected('basketball', rt(1, 1), 'h', 'a', { league: 'nba' }).sigma, SIGMA.basketball);
+  close(mu(undefined, 82, 82), 10 * MU_SHRINK.basketball);
   close(mu('euroliga', 30, 30), 10 * MU_SHRINK.euroliga);
-  close(expected('basketball', { avgHome: 100, avgAway: 100, teams: new Map() }, 'x', 'y', { league: 'nba' }).mu, 0);
-  assert.equal(shrinkOf('basketball', 'nba'), k0); // equipo sin partidos
-  assert.deepEqual([expected('basketball', rt(1, 1), 'h', 'a', { league: 'wnba' }).sigma, expected('basketball', rt(1, 1), 'h', 'a', { league: 'nba' }).sigma], [SIGMA.wnba, SIGMA.nba]);
 });
 
 test('ratingsFromResults: con nivel entre ligas, quien viene de la otra liga llega con lo que hizo allá corrido por el nivel', async () => {
