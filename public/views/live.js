@@ -3,7 +3,7 @@
 import { h, fmtPct, fmtOdds, teamLogo, empty, errorBox, ago } from '../ui.js';
 import { STATS } from '../stats.js';
 import { expectedValue } from '../betmath.js';
-import { propSignals, totalSignal, mainTotal, parseOdds, liveOver, isActive, LEVELS } from '../live.js';
+import { propSignals, totalSignal, totalPrior, winProbs, parseOdds, liveOver, isActive, LEVELS } from '../live.js';
 
 const REFRESH_MS = 15_000;
 const MAX_SIGS = 5; // señales visibles por partido antes de «Ver todas»
@@ -68,7 +68,7 @@ function sigCard(sig, sport, inputs) {
 const team = (t) => h`<span class="lv-team">${teamLogo(t)}<b>${t.abbr || t.name}</b><b class="lv-pts">${t.score ?? 0}</b></span>`;
 
 function gameCard(g, x, sigs, sport, inputs, open, league) {
-  const wp = g.winProb, stop = stopOn(g);
+  const wp = g.winProb, stop = stopOn(g), wps = winProbs(wp, sport); // en fútbol 1 − local no es el visitante (hay empate)
   const all = open.has(g.id), shown = all ? sigs : sigs.slice(0, MAX_SIGS);
   const waiting = !x ? 'Cargando las líneas de Oddsy de este partido…'
     : g.progress < 0.1 ? 'Aún es temprano: las señales salen después del 10% del partido.'
@@ -80,7 +80,7 @@ function gameCard(g, x, sigs, sport, inputs, open, league) {
       ${stop ? h`<p class="lv-stop">Pausa: ${stop.label}</p>` : ''}
       <a class="btn btn-primary lv-open" href="#/${league}/live/${g.id}">Ver estadio</a>
     </header>
-    ${wp > 0.01 && wp < 0.99 ? h`<p class="lv-wp">Probabilidad de ganar según ESPN: <b>${g.home.abbr} ${fmtPct(wp, 0)}</b> (cuota justa ${fmtOdds(1 / wp)}) · <b>${g.away.abbr} ${fmtPct(1 - wp, 0)}</b> (${fmtOdds(1 / (1 - wp))})</p>` : ''}
+    ${wp > 0.01 && wp < 0.99 ? h`<p class="lv-wp">Probabilidad de ganar según ESPN: <b>${g.home.abbr} ${fmtPct(wp, 0)}</b> (cuota justa ${fmtOdds(1 / wp)})${wps.away == null ? '' : h` · <b>${g.away.abbr} ${fmtPct(wps.away, 0)}</b> (${fmtOdds(1 / wps.away)})`}</p>` : ''}
     ${g.lastPlay ? h`<p class="lv-play"><small>Última jugada en ESPN${g.lastPlayAt ? ` (de hace ~${minsAgo(g.lastPlayAt)} min)` : ''}:</small> ${g.lastPlay}</p>` : ''}
     ${sigs.length ? h`<div class="lv-sigs" id="lv-sigs-${g.id}">${shown.map((s) => sigCard(s, sport, inputs))}</div>` : h`<p class="empty">${waiting}</p>`}
     ${sigs.length > MAX_SIGS ? h`<button type="button" class="btn sm lv-more" data-more="${g.id}" aria-expanded="${String(all)}" aria-controls="lv-sigs-${g.id}">${all ? 'Ver menos' : `Ver todas (${sigs.length})`}</button>` : ''}
@@ -111,7 +111,7 @@ export default {
       extras.set(id, null);
       Promise.all([
         api.props(lg.id, id).then((r) => r.data ?? []),
-        api.markets(lg.id, id).then((r) => (r.accuracy?.publish === false ? null : mainTotal(r.data?.markets))),
+        api.markets(lg.id, id).then((r) => (r.accuracy?.publish === false ? null : totalPrior(r.data?.markets))),
       ]).then(([props, total]) => { extras.set(id, { props, total }); paint(); }, () => extras.delete(id)); // falló: "sin señales" sería falso
     };
 

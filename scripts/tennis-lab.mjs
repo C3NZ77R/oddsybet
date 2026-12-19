@@ -3,10 +3,12 @@
 // desarrollo (la regla) y sellado (se abre una sola vez, con --sellado). La pendiente que aplana la P se ajusta en el
 // tramo de ajuste para cada modelo por separado.
 // Uso: node scripts/tennis-lab.mjs <variante> [--sellado] [--todo-2026]
+//      node scripts/tennis-lab.mjs --pendiente   (pendiente móvil contra la cruda y la fija, en las cuatro ligas)
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { finished, uniqueById, eloStep, matchProb, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 
@@ -58,8 +60,7 @@ export function score(preds, slope = 1) {
   };
 }
 
-const SLOPES = Array.from({ length: 51 }, (_, i) => 0.4 + i / 50); // 0.4 a 1.4, como scripts/tennis-backtest.mjs
-export const slopeFit = (preds) => SLOPES.reduce((a, c) => (score(preds, c).logloss < score(preds, a).logloss ? c : a));
+export const slopeFit = bestSlope; // la rejilla común (0.4 a 1.4) de lib/tennis-slope.mjs
 
 // PRNG con semilla (mulberry32): el bootstrap da lo mismo cada vez.
 const rng = (seed) => () => {
@@ -131,10 +132,10 @@ export function compare(c, circuit, variant, { test = 'dev', sealed = false, tes
 }
 
 // Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
-export const VARIANTS = { actual: undefined };
+export const VARIANTS = { actual: undefined, inactivo: { idleDays: 90, idleK: 1.25, idleN: 1 }, margen: { movElo: 0.001 } };
 
 // Grillas de --ajustar: cada combinación sobre el valor base de la variante.
-const GRIDS = {};
+const GRIDS = { inactivo: { idleDays: [45, 60, 90], idleK: [1.25, 1.5, 2, 3], idleN: [1, 3, 5] }, margen: { movElo: [0.0005, 0.001, 0.002, 0.004, 0.006, 0.008] } };
 // hc/hg/cg de la grilla → rho del Elo.
 const asOpts = ({ hc, hg, cg, ...o }) => (hc == null ? o : { ...o, rho: { 'hard-clay': hc, 'hard-grass': hg, 'clay-grass': cg } });
 // uMin ≥ u0 deja la duda fija para todos (un K más grande disfrazado): esas combinaciones no cuentan.
@@ -154,7 +155,27 @@ export function tune(data, base, grid) {
   return best;
 }
 
+// Pendiente móvil de las cuatro ligas: log-loss de la p cruda, de una pendiente fija (la ajustada antes de `from`) y de
+// la móvil, semana a semana, sobre los mismos partidos; y la que se publicaría hoy.
+export function slopeReport(preds, from) {
+  const walked = walkSlope(preds, from), n = walked.length;
+  const fixed = bestSlope(preds.filter((r) => r.t < from));
+  const raw = walked.map((r) => ({ ...r, p: r.raw }));
+  return { n, raw: score(raw).logloss, fixed, fixedLL: score(raw, fixed).logloss, rolling: score(walked).logloss, now: rollingSlope(preds) };
+}
+const SLOPE_FROM = { atp: ['2025-01-01', '2026-01-01'], wta: ['2025-01-01', '2026-01-01'], challenger: ['2026-02-01', '2026-05-01'], wta125: ['2026-02-01', '2026-05-01'] };
+function slopes(data) {
+  const w125 = { matches: finished(uniqueById(circuitSnapshot('women').rows)), newDrop: NEW_DROP };
+  for (const [k, c] of Object.entries({ ...data, wta125: w125 })) {
+    const [since, from] = SLOPE_FROM[k];
+    const lvl = k === 'challenger' ? (m) => m.level === 'challenger' : k === 'wta125' ? (m) => m.level === 'wta125' : (m) => m.level !== 'challenger';
+    const r = slopeReport(predictWith(c.matches, (m) => lvl(m) && m.date >= since, { newDrop: c.newDrop }), Date.parse(from));
+    console.log(`${k.padEnd(10)} n=${r.n} desde ${from}  log-loss cruda ${r.raw.toFixed(4)}  fija (${r.fixed}) ${r.fixedLL.toFixed(4)}  móvil ${r.rolling.toFixed(4)}  pendiente de hoy ${r.now}`);
+  }
+}
+
 async function main(args) {
+  if (args.includes('--pendiente')) return slopes(await circuits());
   const name = args.find((a) => !a.startsWith('--')) ?? 'actual';
   if (!(name in VARIANTS)) throw new Error(`Variante desconocida: ${name}. Hay: ${Object.keys(VARIANTS).join(', ')}`);
   const sealed = args.includes('--sellado'), all = args.includes('--todo-2026');
