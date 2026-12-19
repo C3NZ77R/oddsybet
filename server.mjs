@@ -20,6 +20,7 @@ import { dbFromEnv } from './lib/db.mjs';
 import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
+import { getMicro } from './lib/micro.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -111,6 +112,8 @@ const ROUTES = {
   },
   '/api/live': async (url) => ({ source: 'espn', data: await espn.getLive(teamLeague(url)) }),
   '/api/plays': async (url) => ({ source: 'espn', data: await espn.getPlays(teamLeague(url), param(url, 'id', RX.id, true)) }),
+  // Detalles finos de los dos equipos (lib/micro.mjs): goles por tramo de 15 min o puntos por cuarto en sus últimos partidos.
+  '/api/micro': async (url) => ({ source: 'espn', data: await getMicro(teamLeague(url), param(url, 'id', RX.id, true)) }),
   '/api/gamelog': async (url) => ({
     source: 'espn',
     data: await espn.getGamelog(teamLeague(url), param(url, 'athlete', RX.id, true), param(url, 'season', RX.season)),
@@ -148,7 +151,7 @@ const ROUTES = {
 };
 
 // Caché compartida en la CDN de Vercel (la memoria de cada instancia no se comparte): los ratings piden un calendario por equipo.
-const EDGE_S = { '/api/live': 10, '/api/plays': 10, '/api/games': 15, '/api/game': 15, '/api/markets': 1800, '/api/picks': 1800, '/api/record': 300, '/api/props': 1800, '/api/accuracy': 86400, '/api/tennis/rankings': 3600, '/api/tennis/player': 1800 };
+const EDGE_S = { '/api/live': 10, '/api/plays': 10, '/api/games': 15, '/api/game': 15, '/api/markets': 1800, '/api/picks': 1800, '/api/record': 300, '/api/props': 1800, '/api/accuracy': 86400, '/api/tennis/rankings': 3600, '/api/tennis/player': 1800, '/api/micro': 1800 };
 const json = (res, status, body, edge = 0) => res.writeHead(status, {
   'content-type': 'application/json; charset=utf-8',
   'x-content-type-options': 'nosniff',

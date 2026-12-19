@@ -94,6 +94,7 @@ export const api = {
   accuracy: () => get('/api/accuracy'),
   games: (league, date) => get('/api/games', { league, date }),
   game: (league, id) => get('/api/game', { league, id }),
+  micro: (league, id) => get('/api/micro', { league, id }),
   gamelog,
   props: (league, gameId) => get('/api/props', { league, game: gameId, pack: 1 }).then((b) => ({ ...b, data: unpack(b.data) })),
   injuries: (league) => get('/api/injuries', { league }),

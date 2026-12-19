@@ -556,6 +556,46 @@ function insightsHtml(d) {
   return `<ul class="gm-ins">${list.map((i) => `<li><p>${esc(i.text)}</p>${i.pct != null ? `<small>${esc(ui.fmtPct(i.pct, 0))}${i.n ? ` · ${esc(i.k)} de ${esc(i.n)}` : ''}</small>` : ''}</li>`).join('')}</ul>`;
 }
 
+// ---------- detalles finos (/api/micro, lib/micro.mjs) ----------
+// Solo conteos de los últimos partidos de cada equipo, siempre con su muestra; no son probabilidades de Oddsy.
+export const hasMicro = (lg) => !!lg?.espn && !lg.src && (lg.sport === 'soccer' || lg.sport === 'basketball');
+const kOfN = (k, n) => (n ? `${k} de ${n}` : '—');
+const perGame = (x, n, d = 1) => (n ? (x / n).toFixed(d) : '—');
+export function microHtml(d, m) {
+  const sides = ['away', 'home'];
+  const n = sides.map((s) => m?.[s]?.n ?? 0);
+  if (!m || !n.some(Boolean)) return ui.empty('ESPN no tiene partidos anteriores de estos equipos.');
+  const head = `<thead><tr><th scope="col">${m.sport === 'soccer' ? 'Minutos' : 'Cuarto'}</th>${sides.map((s) => `<th scope="col">${esc(d[s].abbr || d[s].name)}</th>`).join('')}</tr></thead>`;
+  const table = (title, rows, note = '', th = head) => `<section class="gm-mk"><h3>${esc(title)}</h3>${note ? `<p class="gm-src">${esc(note)}</p>` : ''}
+    <div class="scroll"><table class="gm-rt">${th}<tbody>${rows.map(([label, f]) => `<tr><th scope="row">${esc(label)}</th>${sides.map((s) => `<td>${m[s].n ? cell(f(m[s])) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  // Una celda es un texto o [texto, nota]: la nota va debajo para que la tabla quepa en 375 px.
+  const cell = (v) => (Array.isArray(v) ? `${esc(v[0])}<br><small class="gm-rank">${esc(v[1])}</small>` : esc(v));
+  const plain = head.replace(/<th scope="col">[^<]*<\/th>/, '<th scope="col">Situación</th>');
+  const sample = `<p class="gm-src">Últimos partidos de cada equipo: ${sides.map((s, i) => `${esc(d[s].abbr || d[s].name)} ${n[i]}`).join(' · ')}. Son conteos, no probabilidades de Oddsy.</p>`;
+  if (m.sport === 'soccer') {
+    const rec = (r) => (r.n ? [`${r.w}G ${r.d}E ${r.l}P`, `en ${r.n}`] : 'ninguno');
+    return sample
+      + table('Goles por tramo', (m.buckets ?? []).map((b, i) => [`${b}'`, (t) => `${t.gf[i]} – ${t.ga[i]}`]).concat([
+        ['1.er tiempo', (t) => `${t.half.gf[0]} – ${t.half.ga[0]}`], ['2.º tiempo', (t) => `${t.half.gf[1]} – ${t.half.ga[1]}`]]), 'A favor – en contra. El tiempo añadido cuenta en su tramo.')
+      + table('Según el marcador', [
+        ['Marcó primero', (t) => rec(t.scoredFirst)], ['Recibió primero', (t) => rec(t.concededFirst)],
+        ['Ganaba al descanso', (t) => rec(t.htLead)], ['Empataba al descanso', (t) => rec(t.htLevel)], ['Perdía al descanso', (t) => rec(t.htTrail)],
+        ['Marcó después del 75\'', (t) => kOfN(t.lateFor, t.n)], ['Recibió después del 75\'', (t) => kOfN(t.lateAgainst, t.n)],
+        ['Marcó en los dos tiempos', (t) => kOfN(t.bothHalves, t.n)], ['Terminó 0-0', (t) => kOfN(t.goalless, t.n)],
+      ], 'Partidos en esa situación y cómo terminaron: ganados, empatados y perdidos.', plain)
+      + table('Tarjetas', [
+        ['Amarillas por partido', (t) => perGame(t.yellows, t.n)], ['1.er tiempo / 2.º tiempo', (t) => `${perGame(t.yellowsHalf[0], t.n)} / ${perGame(t.yellowsHalf[1], t.n)}`],
+        ['Rojas', (t) => String(t.reds)],
+      ], '', plain);
+  }
+  return sample
+    + table('Puntos por cuarto', [0, 1, 2, 3].map((i) => [`${i + 1}.º`, (t) => [`${perGame(t.pf[i], t.n)} – ${perGame(t.pa[i], t.n)}`, `ganó ${kOfN(t.qWon[i], t.n)}`]]), 'Promedio a favor – en contra y cuartos ganados.')
+    + table('Según el marcador', [
+      ['Ganaba al descanso y ganó', (t) => kOfN(t.htLead.w, t.htLead.n)], ['Perdía al descanso y remontó', (t) => kOfN(t.htTrail.w, t.htTrail.n)],
+      ['Ganó la segunda mitad', (t) => kOfN(t.secondHalf, t.n)], ['Fue a prórroga', (t) => kOfN(t.ot, t.n)],
+    ], '', plain);
+}
+
 async function renderDetail(root, ctx, lg, id, state) {
   const { api } = ctx;
   root.innerHTML = `<a class="gm-back" href="#/${esc(lg.id)}/games">← Partidos</a><div data-detail>${ui.loading()}</div>`;
@@ -591,6 +631,7 @@ async function renderDetail(root, ctx, lg, id, state) {
           { id: 'matchup', label: 'Enfrentamiento', html: matchupHtml(d) },
           { id: 'lineup', label: 'Alineaciones', html: lineupHtml(d) },
           { id: 'insights', label: 'Tendencias', html: insightsHtml(d) },
+          ...(hasMicro(lg) ? [{ id: 'micro', label: 'Detalles finos', html: `<div data-micro>${ui.loading()}</div>` }] : []),
         ])}
       </aside>
     </div>`;
@@ -612,7 +653,20 @@ async function renderDetail(root, ctx, lg, id, state) {
       propsP = null;
     }
   };
-  root.addEventListener('click', (e) => onPickClick(e, pc) || onTabClick(root, e, loadProps));
+  // Detalles finos: también al abrir su pestaña (un año de partidos de la liga por petición).
+  const loadMicro = async (panel) => {
+    const slot = panel.querySelector('[data-micro]');
+    if (!slot || slot.dataset.done) return;
+    slot.dataset.done = '1';
+    try {
+      const r = await api.micro(lg.id, id);
+      if (!state.dead) slot.innerHTML = microHtml(d, dataOf(r));
+    } catch (err) {
+      if (!state.dead) slot.innerHTML = ui.errorBox(err);
+      delete slot.dataset.done;
+    }
+  };
+  root.addEventListener('click', (e) => onPickClick(e, pc) || onTabClick(root, e, (p) => { loadProps(p); loadMicro(p); }));
 
   state.timer = setInterval(async () => {
     if (document.hidden) return;

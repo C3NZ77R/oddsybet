@@ -3,6 +3,7 @@
 // Datos de /api/tennis/player.
 import { h, hitBar, dropdown, sortableTable, teamLogo, sourceBadge } from '../ui.js';
 import { STATS } from '../stats.js';
+import { keyMoments, MOMENTS } from '../tennis-micro.js';
 
 const SURF = { hard: 'Dura', clay: 'Arcilla', grass: 'Hierba' };
 // Líneas elegibles por estadística de STATS.tennis; la primera de cada una es la inicial.
@@ -56,6 +57,17 @@ export function hitsHtml(rows, stat, line) {
   })}</ul>`;
 }
 
+// Momentos clave (public/tennis-micro.js): k de n con su barra; con menos de MIN_N casos la barra no dice nada y se avisa.
+export const MIN_N = 5;
+export function momentsHtml(matches, id) {
+  const km = keyMoments(matches, id);
+  if (!km.n) return h`<p class="tn-muted">Sin partidos terminados en esta superficie.</p>`;
+  return h`<ul class="tn-hits tn-moments">${MOMENTS.map(([key, label, note]) => {
+    const { k, n } = km[key];
+    return h`<li><b title="${note}">${label}</b>${hitBar(n ? k / n : null, { label: true })}<small>${n ? `${k} de ${n}` : 'sin casos'}${n && n < MIN_N ? ' · muestra pequeña' : ''}</small></li>`;
+  })}</ul><p class="tn-muted">En ${km.n} partidos terminados, sin retiros. ESPN no publica el punto a punto: el detalle llega hasta el set.</p>`;
+}
+
 const columns = (q = '') => [
   { key: 'date', label: 'Fecha', render: (r) => dateTxt(r.date), sort: (r) => Date.parse(r.date) },
   { key: 'opp', label: 'Rival', sort: (r) => r.opp.name, defaultDir: 'asc',
@@ -80,6 +92,7 @@ export default {
       ${headHtml(data)}
       <div class="toolbar" data-bar><span class="tn-muted">${sourceBadge('espn')} Elo: nivel del jugador según Oddsy, con sus partidos desde 2018</span></div>
       <section class="card tn-sec"><h2 data-title></h2><div data-hits></div></section>
+      <section class="card tn-sec"><h2>Momentos clave</h2><div data-moments></div></section>
       <section class="tn-sec"><h2>Últimos partidos</h2><div data-table></div></section>`;
     const table = sortableTable({ columns: columns(q), sortKey: 'date', sortDir: 'desc', pageSize: 25, caption: `Últimos partidos de ${data.player.name}`, emptyText: 'Sin partidos en esta superficie.' });
     el.querySelector('[data-table]').append(table);
@@ -87,6 +100,7 @@ export default {
       const list = rows.filter((r) => !state.surface || r.surface === state.surface);
       el.querySelector('[data-title]').textContent = `Más de ${state.line} · ${statName(state.stat).toLowerCase()}`;
       el.querySelector('[data-hits]').innerHTML = hitsHtml(list, state.stat, state.line);
+      el.querySelector('[data-moments]').innerHTML = momentsHtml(data.matches.filter((m) => !state.surface || m.surface === state.surface), data.player.id);
       table.setRows(list);
     };
     const lineDd = () => dropdown({ label: 'Línea', value: state.line, options: [...LINES[state.stat]].sort((x, y) => x - y).map((l) => ({ value: l, label: `Más de ${l}` })), onChange: (v) => { state.line = v; draw(); } });

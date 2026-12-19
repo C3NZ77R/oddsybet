@@ -59,3 +59,8 @@
   .tf-table td.tf-num:nth-child(3) { white-space: normal; max-width: 9.5em; }
 }
 .tn-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+/* Momentos clave (public/tennis-micro.js): la etiqueta ocupa su columna para que las barras queden alineadas. */
+.tn-moments b { flex: 1 1 220px; min-width: 0; font-weight: 600; }
+.tn-moments + .tn-muted { margin: 10px 0 0; font-size: 12px; }
+.tn-moments small { min-width: 92px; text-align: right; }
