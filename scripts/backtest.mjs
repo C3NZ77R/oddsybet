@@ -15,6 +15,7 @@ import { LEAGUES, leagueById } from '../public/leagues.js';
 import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
+import { tuneSoccer } from '../lib/soccer-tune.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
 import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
 
@@ -87,7 +88,8 @@ const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
 
 // Igual que en vivo (getSeasonResults): la temporada evaluada hasta el corte, más la anterior (fútbol siempre; el resto
 // solo mientras la vigente sea corta, thinSeason) y expected() con la sede.
-export function predict(sport, prev, games) {
+// league: para los ajustes del fútbol sin línea (lib/soccer-tune.mjs); sin ella, la base por defecto.
+export function predict(sport, prev, games, league) {
   const teams = [...new Set(games.flatMap((g) => [g.homeId, g.awayId]))];
   const out = [];
   let cut = null;
@@ -101,7 +103,7 @@ export function predict(sport, prev, games) {
       [cut, ratings] = [c, ratingsFromResults(sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, { sport, asOf: c })];
     }
     out.push({ id: g.id, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore, points: g.homeScore + g.awayScore,
-      model: expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral }) });
+      model: tuneSoccer(expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral }), league) });
   }
   return out;
 }
@@ -299,7 +301,7 @@ async function main(args) {
     try {
       const { sport } = leagueById(id);
       const [test, prev] = [await getPastSeason(id, 1), await getPastSeason(id, 2)];
-      runs.push({ id, sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results) });
+      runs.push({ id, sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results, id) });
     } catch (err) {
       console.error(`${id}: ${err.message}`);
       process.exitCode = 1;

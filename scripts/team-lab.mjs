@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LEAGUES } from '../public/leagues.js';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
+import { tuneSoccer } from '../lib/soccer-tune.mjs';
 import { thinSeason } from '../lib/espn.mjs';
 import { cutOf, fitNormal, adjust, halves } from './backtest.mjs';
 
@@ -47,7 +48,8 @@ export async function loadSport(sport) {
 const outcomeOf = (r) => (r.homeScore > r.awayScore ? 'H' : r.homeScore < r.awayScore ? 'A' : 'D');
 
 // Como predict de scripts/backtest.mjs, con la variante: o.halfLife y o.prior van a ratingsFromResults, o.rho al modelo
-// de fútbol, o.b2b (puntos por noche seguida) a mu del básquet.
+// de fútbol, o.b2b (puntos por noche seguida) a mu del básquet. Fútbol sin línea (lib/soccer-tune.mjs): o.ratioK, o.bttsK,
+// o.bttsBase ({ liga: tasa, _: resto }) y o.leagueRho ({ liga: ρ }) pisan sus constantes; sin ellos, lo publicado.
 export function predictWith(sport, prev, games, o = {}) {
   const teams = [...new Set(games.flatMap((g) => [g.homeId, g.awayId]))];
   const out = [];
@@ -69,7 +71,8 @@ export function predictWith(sport, prev, games, o = {}) {
     }
     const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, ...(o.b2b != null && { rest, b2b: o.b2b }) });
     out.push({ id: g.id, t, league: g.league, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore,
-      points: g.homeScore + g.awayScore, rest, model: o.rho != null ? { ...model, rho: o.rho } : model });
+      points: g.homeScore + g.awayScore, rest,
+      model: tuneSoccer(o.rho != null ? { ...model, rho: o.rho } : model, g.league, { ratioK: o.ratioK, bttsK: o.bttsK, bttsBase: o.bttsBase, rho: o.leagueRho }) });
   }
   return out;
 }
@@ -85,7 +88,8 @@ export function lossesOf(sport, pr) {
     const p = { H: sel('1x2', 'Local'), D: sel('1x2', 'Empate'), A: sel('1x2', 'Visitante') };
     const over = sel('ou', 'Más', 2.5), yes = sel('btts', 'Sí');
     const both = pr.homeScore > 0 && pr.awayScore > 0;
-    return { main: { l: ll(p[pr.outcome]), p: p.H, y: pr.outcome === 'H' ? 1 : 0 }, ou: { l: ll(pts > 2.5 ? over : 1 - over), p: over, y: pts > 2.5 ? 1 : 0 },
+    const tie = pr.outcome === 'D'; // draw: log-loss binario del empate (objetivo de S5)
+    return { main: { l: ll(p[pr.outcome]), p: p.H, y: pr.outcome === 'H' ? 1 : 0 }, draw: { l: ll(tie ? p.D : 1 - p.D), p: p.D, y: tie ? 1 : 0 }, ou: { l: ll(pts > 2.5 ? over : 1 - over), p: over, y: pts > 2.5 ? 1 : 0 },
       btts: { l: ll(both ? yes : 1 - yes), p: yes, y: both ? 1 : 0 } };
   }
   const home = sel('ml', 'Local');
@@ -137,7 +141,9 @@ export function bootLoss(a, b, n = 1000, seed = 1) {
 export function passes(r, { target } = {}) {
   const goal = target ? r.sec[target] : r.main;
   if (!(goal.diff <= -0.001 && goal.hi < 0)) return false;
-  const others = target ? [r.main, ...Object.entries(r.sec).filter(([k]) => k !== target).map(([, v]) => v)] : Object.values(r.sec);
+  // draw es parte del principal (1X2): solo cuenta cuando es el objetivo, para no cambiar la regla de S1–S3.
+  const sec = Object.entries(r.sec).filter(([k]) => k !== target && k !== 'draw').map(([, v]) => v);
+  const others = target ? [r.main, ...sec] : sec;
   if (others.some((x) => x.diff > 0.001)) return false;
   return r.main.eceNew - r.main.eceOld <= 0.005;
 }
@@ -161,6 +167,19 @@ export function windows(sport, data, o) {
   return out;
 }
 
+// Tramos por temporada entera (S4–S6 del fútbol): ajuste en la penúltima (con la anterior de historia) y desarrollo en la
+// última. Sin sellado: no hay una cuarta temporada. Las ligas con menos de tres temporadas en caché no entran.
+export function seasonWindows(sport, data, o) {
+  const out = { fit: [], dev: [], sealed: [] };
+  for (const lg of data) {
+    const years = Object.keys(lg.seasons).map(Number).sort((x, y) => x - y).slice(-3);
+    if (years.length < 3) continue;
+    const pr = (y) => predictWith(sport, lg.seasons[y - 1] ?? [], lg.seasons[y].map((g) => ({ ...g, league: lg.id })), o);
+    out.fit.push(...pr(years[1])), out.dev.push(...pr(years[2]));
+  }
+  return out;
+}
+
 // Pérdidas por mercado de un tramo (básquet: con la calibración normal ajustada en el tramo de ajuste del mismo brazo).
 function armLosses(sport, w, which) {
   const ps = sport === 'basketball' ? adjust(w[which], fitNormal(sport, w.fit)) : w[which];
@@ -170,8 +189,9 @@ function armLosses(sport, w, which) {
 const meanL = (rs, k) => rs.reduce((s, r) => s + r[k].l, 0) / rs.length;
 
 // Compara el publicado (o = {}) con la variante en el tramo: { n, main, sec } con diff, intervalo y ECE de cada mercado.
-export function compare(sport, data, variant, which = 'dev') {
-  const [A, B] = [armLosses(sport, windows(sport, data, {}), which), armLosses(sport, windows(sport, data, variant), which)];
+// ref: opciones del brazo de referencia (S4: bttsK 1, el modelo sin encoger); win: windows o seasonWindows.
+export function compare(sport, data, variant, which = 'dev', { ref = {}, win = windows } = {}) {
+  const [A, B] = [armLosses(sport, win(sport, data, ref), which), armLosses(sport, win(sport, data, variant), which)];
   const one = (k) => {
     const pick = (rs) => rs.map((r) => ({ id: r.id, t: r.t, l: r[k].l }));
     const bt = bootLoss(pick(A), pick(B));
@@ -182,8 +202,8 @@ export function compare(sport, data, variant, which = 'dev') {
 }
 
 // Suma de pérdida del mercado principal (u objetivo) en el tramo de ajuste: para elegir parámetros sin mirar desarrollo.
-export function fitLoss(sport, data, variant, key = 'main') {
-  const w = windows(sport, data, variant);
+export function fitLoss(sport, data, variant, key = 'main', win = windows) {
+  const w = win(sport, data, variant);
   const rs = armLosses(sport, w, 'fit');
   return meanL(rs, key);
 }
@@ -199,12 +219,32 @@ export function b2bCoef(preds) {
   return { coef: n ? Math.round((10 * sxr) / n) / 10 : 0, n };
 }
 
-// ---------- variantes (todas declaradas en el plan) ----------
+// S4: tasa de «ambos marcan» por liga en unas predicciones ({ liga: tasa, _: la de todas }).
+export function bttsBases(preds) {
+  const rate = (ps) => ps.filter((p) => p.homeScore > 0 && p.awayScore > 0).length / ps.length;
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  return { ...Object.fromEntries([...new Set(preds.map((p) => p.league))].map((id) => [id, r4(rate(preds.filter((p) => p.league === id)))])), _: r4(rate(preds)) };
+}
+// S5: el ρ de cada liga con menor log-loss del empate en unas predicciones (empate = el más cercano al publicado).
+export const RHOS = [-0.25, -0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1];
+export function leagueRhos(preds) {
+  const loss = (ps, rho) => ps.reduce((s, pr) => s + lossesOf('soccer', { ...pr, model: { ...pr.model, rho } }).draw.l, 0);
+  return Object.fromEntries([...new Set(preds.map((p) => p.league))].map((id) => {
+    const ps = preds.filter((p) => p.league === id);
+    return [id, RHOS.reduce((a, r) => (loss(ps, r) < loss(ps, a) - 1e-9 ? r : a), -0.1)];
+  }));
+}
+
+// ---------- variantes (S1–S3 y B1–B3 declaradas en el plan; S4–S6, ideas 2, 5 y 6 del fútbol sin línea) ----------
 export const VARIANTS = {
   soccer: {
     S1: { grid: { rho: [-0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1] }, target: 'btts' },
     S2: { grid: { halfLife: [120, 180, 270, 365, 540, 730] } },
     S3: { grid: { prior: [2, 3, 5, 8, 12] } },
+    // Por temporada entera (seasonWindows). ref: el brazo contra el que se mide; prep: lo que sale del tramo de ajuste.
+    S4: { grid: { bttsK: [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1] }, target: 'btts', seasons: true, ref: { bttsK: 1 }, prep: (fit) => ({ bttsBase: bttsBases(fit) }) },
+    S5: { grid: { leagueRho: null }, target: 'draw', seasons: true, ref: { bttsK: 1 }, prep: (fit) => ({ bttsK: 1, leagueRho: leagueRhos(fit) }) },
+    S6: { grid: { ratioK: [0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05] }, seasons: true, ref: { ratioK: 1 } },
   },
   basketball: {
     B1: { grid: { halfLife: [30, 60, 90, 120, 180, 365] } },
@@ -238,23 +278,31 @@ async function main(args) {
   const v = VARIANTS[sport]?.[name];
   if (!v) throw new Error(`Variante desconocida: ${sport} ${name}`);
   const data = await loadSport(sport);
+  const win = v.seasons ? seasonWindows : windows;
+  const ref = v.ref ?? {};
+  // Lo que la variante saca del tramo de ajuste del brazo de referencia (bases de S4, ρ por liga de S5).
+  const extra = v.prep ? v.prep(win(sport, data, ref).fit) : {};
+  if (args.includes('--bases')) return console.log('tasa de ambos marcan en la última temporada:', JSON.stringify(bttsBases(win(sport, data, ref).dev)));
+  if (v.prep) console.log(`del tramo de ajuste: ${JSON.stringify(extra)}`);
   if (args.includes('--ajustar')) {
     const [[k, vals]] = Object.entries(v.grid);
-    if (!vals) {
+    if (!vals && sport === 'basketball') {
       const w = windows(sport, data, {});
       const { coef, n } = b2bCoef(adjust(w.fit, fitNormal(sport, w.fit)));
       console.log(`ajuste ${name} ${k}=${coef} (mínimos cuadrados, n=${n} con back-to-back de ${w.fit.length}): ${f4(fitLoss(sport, data, { [k]: coef }))}`);
     }
-    for (const x of vals ?? []) console.log(`ajuste ${name} ${k}=${x}: ${f4(fitLoss(sport, data, { [k]: x }, v.target ?? 'main'))}`);
-    console.log(`publicado: ${f4(fitLoss(sport, data, {}, v.target ?? 'main'))}`);
+    for (const x of vals ?? []) console.log(`ajuste ${name} ${k}=${x}: ${f4(fitLoss(sport, data, { ...ref, ...extra, [k]: x }, v.target ?? 'main', win))}`);
+    if (!vals && v.prep) console.log(`ajuste ${name}: ${f4(fitLoss(sport, data, { ...ref, ...extra }, v.target ?? 'main', win))}`);
+    console.log(`${v.ref ? 'referencia' : 'publicado'}: ${f4(fitLoss(sport, data, ref, v.target ?? 'main', win))}`);
     return;
   }
   const value = args.find((a) => a.startsWith('--valor='))?.slice(8);
-  if (value == null) throw new Error('Falta --valor=<el elegido en --ajustar>');
-  const [[k]] = Object.entries(v.grid);
+  const [[k, vals]] = Object.entries(v.grid);
+  if (value == null && vals) throw new Error('Falta --valor=<el elegido en --ajustar>');
   const which = args.includes('--sellado') ? 'sealed' : 'dev';
-  const r = compare(sport, data, { [k]: Number(value) }, which);
-  console.log(`${sport} ${name} ${k}=${value} · ${which} · n=${r.n}`);
+  if (which === 'sealed' && v.seasons) throw new Error('S4–S6 miden por temporada entera: no tienen tramo sellado');
+  const r = compare(sport, data, { ...ref, ...extra, ...(value != null && { [k]: Number(value) }) }, which, { ref, win });
+  console.log(`${sport} ${name} ${value != null ? `${k}=${value}` : k} · ${which} · n=${r.n}`);
   for (const [m, x] of [['principal', r.main], ...Object.entries(r.sec)]) {
     console.log(`  ${m.padEnd(10)} log-loss ${f4(x.old)} → ${f4(x.neu)} (Δ ${f4(x.diff)} [${f4(x.lo)}, ${f4(x.hi)}])  ECE ${f4(x.eceOld)} → ${f4(x.eceNew)}`);
   }
