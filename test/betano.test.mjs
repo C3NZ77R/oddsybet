@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { read, grab, bookmarklet, linesOf, decode, decodeAll, gamesOf, gameFor, priceFor, save, saved, lineFor, atLine, edge } from '../public/betano.js';
+import { read, grab, bookmarklet, linesOf, decode, decodeAll, gamesOf, gameFor, categoryOf, priceFor, save, saved, lineFor, atLine, edge } from '../public/betano.js';
 import { propOver, price } from '../public/betmath.js';
 import { store } from '../public/store.js';
 
@@ -323,4 +323,51 @@ test('priceFor con la lectura real: hándicap asiático, total asiático, goles 
   assert.equal(priceFor(th, { key: 'ou_games' }, { name: 'Más', line: t.gou[0][0] }), t.gou[0][1]);
   assert.equal(priceFor(th, { key: 'first_set' }, { name: 'B' }), t.s1[1]);
   assert.equal(priceFor(th, { key: 'games_hcp' }, { name: 'A', line: t.gh[0][0] }), t.gh[0][1]);
+});
+
+test('gameFor: con dos filas del mismo partido y horas distintas gana la lectura más reciente', () => {
+  const T0 = Date.parse('2026-12-20T20:00:00Z'), d = { start: '2026-12-20T22:00:00Z', home: { name: 'Millonarios' }, away: { name: 'Atlético Nacional' } };
+  const row = (t, at, ml) => ({ t, teams: ['Millonarios FC', 'Atl. Nacional'], ou: [], ml, at });
+  const old = row(T0, 1000, [2.1, 3.2, 3.4]), fresh = row(T0 + 2 * 3600e3, 5000, [1.9, 3.3, 3.9]);
+  // La vieja (hora anterior a la reprogramación) va primero: antes ganaba ella y con ella se juzgaban frescura y cuotas.
+  assert.equal(gameFor({ games: [old, fresh] }, d).g, fresh);
+  assert.equal(gameFor({ games: [fresh, old] }, d).g, fresh);
+  // Sin hora de lectura (lo guardado en el navegador): la de inicio más cercano al del partido.
+  const [a, b] = [row(T0, undefined, [2.1, 3.2, 3.4]), row(T0 + 2 * 3600e3, undefined, [1.9, 3.3, 3.9])];
+  assert.equal(gameFor({ games: [a, b] }, d).g, b);
+  // Un parecido mayor sigue mandando sobre la lectura más nueva.
+  const united = { t: T0, teams: ['Manchester United', 'Chelsea'], ou: [], at: 9000 }, city = { t: T0, teams: ['Manchester City', 'Chelsea'], ou: [], at: 1000 };
+  assert.equal(gameFor({ games: [united, city] }, { start: d.start, home: { name: 'Manchester City' }, away: { name: 'Chelsea' } }).g, city);
+});
+
+test('gameFor rechaza filas de otra categoría (femenino, juveniles, filial) salvo que nuestro equipo también la lleve', () => {
+  const t = Date.parse('2026-12-20T20:00:00Z');
+  const b = (h, a, extra = {}) => ({ games: [{ t, teams: [h, a], ou: [], ...extra }] });
+  const d = (h, a) => ({ start: '2026-12-20T21:00:00Z', home: { name: h }, away: { name: a } });
+  for (const [bh, ba, h, a] of [
+    ['Arsenal (F)', 'Chelsea (F)', 'Arsenal', 'Chelsea'],
+    ['Arsenal Femenino', 'Chelsea Women', 'Arsenal', 'Chelsea'],
+    ['Colombia Sub 20', 'Brasil Sub 20', 'Colombia', 'Brasil'],
+    ['Colombia U-20', 'Brasil U20', 'Colombia', 'Brasil'],
+    ['Barcelona B', 'Real Madrid Castilla', 'Barcelona', 'Real Madrid'],
+    ['Barcelona', 'Real Madrid Castilla', 'Barcelona', 'Real Madrid'], // basta un lado
+    ['Sevilla II', 'Betis Reservas', 'Sevilla', 'Real Betis'],
+    ['Jong Ajax', 'Jong PSV', 'Ajax', 'PSV Eindhoven'],
+    ['Colombia', 'Brasil', 'Colombia U20', 'Brasil U20'], // la marca es nuestra y Betano no la trae
+    ['Colombia Sub 17', 'Brasil Sub 17', 'Colombia U20', 'Brasil U20'], // otra edad
+    ['Barcelona B (F)', 'Madrid CFF B (F)', 'Barcelona Women', 'Madrid CFF Women'], // filial femenino contra el primer equipo
+  ]) assert.equal(gameFor(b(bh, ba), d(h, a)), null, `${bh} - ${ba} no es ${h} vs ${a}`);
+  for (const [bh, ba, h, a, extra] of [
+    ['Arsenal (F)', 'Chelsea (F)', 'Arsenal Women', 'Chelsea FC Women'],
+    ['Colombia Sub 20', 'Brasil Sub 20', 'Colombia U20', 'Brazil U20'.replace('z', 's')],
+    ['Barcelona B', 'Real Madrid Castilla', 'Barcelona B', 'Real Madrid Castilla'],
+    ['Las Vegas Aces (F)', 'New York Liberty (F)', 'Las Vegas Aces (F)', 'New York Liberty (F)'],
+    ['Las Vegas Aces', 'New York Liberty', 'Las Vegas Aces', 'New York Liberty'],
+    ['Las Vegas Aces', 'New York Liberty', 'Las Vegas Aces Women', 'New York Liberty Women'], // ESPN marca y Betano no: vale
+    ['Shelton B', 'Zverev A', 'Ben Shelton', 'Alexander Zverev', { s1: [1.8, 2.0] }], // en tenis la B es una inicial
+    ['Substanz FC', 'Club Brujas', 'Substanz', 'Brujas'], // "Sub…" y "…B…" dentro de una palabra no marcan
+  ]) assert.ok(gameFor(b(bh, ba, extra), d(h, a)), `${bh} - ${ba} es ${h} vs ${a}`);
+  assert.deepEqual([...categoryOf('Barcelona B (F)')].sort(), ['b', 'f']);
+  assert.deepEqual([...categoryOf('Colombia Sub-20')], ['u20']);
+  assert.deepEqual([...categoryOf('Atlético Nacional')], []);
 });

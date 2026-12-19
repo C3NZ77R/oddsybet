@@ -235,21 +235,54 @@ function likeness(a, b) {
   return [sh.length, strong];
 }
 
+// Marcas de otra categoría en un nombre de equipo: 'f' (femenino), 'uNN' (Sub NN / U-NN / juvenil) y 'b' (filial:
+// B, II, Castilla, reservas, Jong). "Arsenal (F)", "Colombia Sub 20" y "Barcelona B" no son el partido absoluto aunque
+// compartan todas las palabras. tennis: en tenis la "B" final es una inicial ("Shelton B"), no un filial.
+export function categoryOf(name, { tennis = false } = {}) {
+  const raw = String(name ?? '').normalize('NFD').replace(/\p{M}/gu, ''), s = raw.toLowerCase();
+  const out = new Set();
+  if (/\((f|w|fem)\)|\b(fem|femenin[oa]s?|femenil|feminas|feminin[oe]?|women'?s?|ladies|frauen)\b/.test(s)) out.add('f');
+  const u = /\b(?:sub|under|u)[\s.-]?(\d{2})\b/.exec(s);
+  if (u) out.add(`u${u[1]}`);
+  else if (/\b(juvenil|juveniles|youth|primavera)\b/.test(s)) out.add('u');
+  const end = raw.trim().replace(/\s*\((f|w|fem)\)$/i, ''); // "Barcelona B (F)"
+  if (/\b(castilla|reservas?|reserves?|jong|filial)\b/.test(s) || /\sII$/.test(end) || (!tennis && /\sB$/.test(end))) out.add('b');
+  return out;
+}
+// Betano y Oddsy hablan de la misma categoría: ninguna marca de la fila de Betano le falta a nuestro equipo, y las de
+// juveniles o filial que traiga el nuestro están en la fila. Femenino solo se exige de Betano hacia acá: ESPN no marca
+// a los equipos de una liga femenina ("Las Vegas Aces") y Betano sí pone "(F)".
+// El nombre sin las marcas de edad o de femenino, para comparar lo demás: "Colombia Sub 20" y "Colombia U20" no comparten
+// la palabra de la marca y quedaban como cruce débil.
+const bare = (name) => String(name ?? '').replace(/\((f|w|fem)\)|\b(?:sub|under|u)[\s.-]?\d{2}\b/gi, ' ');
+function sameCategory(theirs, ours, tennis) {
+  const [x, y] = [categoryOf(theirs, { tennis }), categoryOf(ours, { tennis })];
+  return [...x].every((m) => y.has(m)) && [...y].every((m) => m === 'f' || x.has(m));
+}
+
 // El partido de Betano de un juego de Oddsy (d.start, d.home.name, d.away.name) → { g, flip } o null. flip: el
-// equipo 1 de Betano es el visitante de Oddsy. Pide los dos equipos y menos de 12 h de diferencia en el inicio.
+// equipo 1 de Betano es el visitante de Oddsy. Pide los dos equipos, la misma categoría (categoryOf) y menos de 12 h de
+// diferencia en el inicio. La fila de Betano no trae deporte ni liga: no se puede acotar por ahí.
 export function gameFor(b, d) {
   const t = Date.parse(d?.start);
   let best = null;
   for (const g of b?.games ?? []) {
     if (!Number.isFinite(t) || Math.abs(g.t - t) > 12 * 3600 * 1000) continue;
+    const tennis = Boolean(g.gh || g.gou || g.s1); // mercados que solo tiene el tenis
     for (const flip of [false, true]) {
       const [h, a] = flip ? [g.teams[1], g.teams[0]] : g.teams;
-      const [sh, hs] = likeness(h, d.home?.name), [sa, as] = likeness(a, d.away?.name);
+      if (!sameCategory(h, d.home?.name, tennis) || !sameCategory(a, d.away?.name, tennis)) continue;
+      const [sh, hs] = likeness(bare(h), bare(d.home?.name)), [sa, as] = likeness(bare(a), bare(d.away?.name));
       // Un lado débil basta si el otro es fuerte ("AEK Atenas" con "Galatasaray SK"); dos débiles no ("Alexander Bublik"
       // y "Daniel Evans" no son Zverev y Altmaier). shortcut: un mismo rival el mismo día con dos "Alexander" distintos
       // cruzaría; si pasa, pedir el deporte aquí y no aceptar débiles en tenis.
       // "Manchester City" y "Manchester United" comparten una palabra: gana la que comparte más con cada lado.
-      if (sh && sa && (hs || as) && (!best || sh + sa > best.score)) best = { g, flip, score: sh + sa };
+      if (!(sh && sa && (hs || as))) continue;
+      // Empate de parecido: el mismo partido leído dos veces con horas de inicio distintas (lo reprogramaron y la clave
+      // de la lectura lleva la hora). Gana la lectura más reciente (at); con la vieja se juzgaban frescura y cuotas.
+      // Sin at o con la misma, la de inicio más cercano; si no, la primera.
+      const score = sh + sa, at = Number.isFinite(g.at) ? g.at : -Infinity, gap = Math.abs(g.t - t);
+      if (!best || score > best.score || (score === best.score && (at > best.at || (at === best.at && gap < best.gap)))) best = { g, flip, score, at, gap };
     }
   }
   return best && { g: best.g, flip: best.flip };

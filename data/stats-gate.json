@@ -1,0 +1,65 @@
+{
+ "colombia": {
+  "at": "2026-12-19T04:54:42.979Z",
+  "snapshot": "2026-12-19T00:20:27.337Z",
+  "split": "2026-01-01",
+  "gateSe": 2,
+  "cards": {
+   "n": 418,
+   "prior": 48,
+   "refPrior": null,
+   "minDisp": 1,
+   "shape": null,
+   "publish": [],
+   "vsBase": {
+    "ou": {
+     "diff": -0.0027,
+     "se": 0.0052
+    },
+    "home_ou": {
+     "diff": -0.0005,
+     "se": 0.0052
+    },
+    "away_ou": {
+     "diff": -0.0017,
+     "se": 0.0049
+    },
+    "1x2": {
+     "diff": 0.0028,
+     "se": 0.0059
+    }
+   }
+  },
+  "corners": {
+   "n": 418,
+   "prior": 48,
+   "refPrior": null,
+   "minDisp": 1,
+   "shape": {
+    "theta": -1.5
+   },
+   "publish": [
+    "corners_away_ou",
+    "corners_1x2"
+   ],
+   "vsBase": {
+    "ou": {
+     "diff": -0.0001,
+     "se": 0.0055
+    },
+    "home_ou": {
+     "diff": -0.0007,
+     "se": 0.0078
+    },
+    "away_ou": {
+     "diff": -0.0198,
+     "se": 0.0063
+    },
+    "1x2": {
+     "diff": -0.0181,
+     "se": 0.0066
+    }
+   }
+  }
+ }
+}

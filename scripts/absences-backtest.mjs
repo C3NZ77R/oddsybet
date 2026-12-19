@@ -1,7 +1,8 @@
 // Bajas en la NBA 2025-26 (ABSENCE en lib/absences.mjs): el modelo de backtest.mjs (calibrado en la primera mitad) con
 // mu += beta·(bajas de la visita − del local). Baja = jugador de los game logs de la muestra de live-props-backtest.mjs que
 // no aparece en el partido; su valor sale de absentValue con lo jugado antes. beta: mínimos cuadrados del residuo del
-// margen en la primera mitad. Las bajas son las reales (en producción, las Out del reporte de lesiones).
+// margen en la primera mitad. Las bajas son las reales (en producción, las Out del reporte de lesiones, con la misma
+// comprobación de equipo: lastTeamIs en lib/absences.mjs).
 // Uso: node scripts/absences-backtest.mjs. Sin red: solo .cache/espn/. Escribe docs/accuracy.json → nba.absences.
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';

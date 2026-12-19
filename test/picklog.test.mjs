@@ -3,6 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, dayOf, sameSecret, staleReads, BACKFILL_DAYS, BACKFILL_STEPS, resultsOf } from '../lib/picklog.mjs';
+import { MODEL_V, versionOf } from '../lib/learn.mjs';
+import { regOf, normEvent } from '../lib/espn.mjs';
+import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER } from '../lib/ratings.mjs';
+import { DAY_FORM, SET_LEN } from '../lib/tennis.mjs';
+import { RHO } from '../lib/pricing.mjs';
+import { LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { LEAGUES, leagueById } from '../public/leagues.js';
 
 const soc = (market, side, line, home, away, name = 'STATUS_FULL_TIME') => gradePick({ sport: 'soccer', market, side, line }, { home, away, name });
@@ -46,8 +52,8 @@ test('gradePick: básquet y tenis; devueltas, aplazados, prórroga de fútbol y 
   assert.equal(st(ten('ou_set1', 0, 12.5, sets)), 'ganada:0.5');
   assert.equal(ten('ml', 0, null, [[6, 2], [1, 0]], { retired: true }).status, 'nula');
   assert.equal(soc('1x2', 0, null, 0, 0, 'STATUS_POSTPONED').reason, 'Partido aplazado o cancelado');
-  assert.equal(soc('1x2', 0, null, 2, 1, 'STATUS_FINAL_AET').status, 'nula');
-  // Penales: con prórroga (aet true) o sin saberlo, nula; directo a penales (aet false) cuenta el marcador de los 90.
+  assert.equal(soc('ou', 0, 2.5, 2, 1, 'STATUS_FINAL_AET').status, 'nula');
+  // Penales: con prórroga (aet true) o sin saberlo, los goles nula; directo a penales (aet false) cuenta el marcador de los 90.
   const pen = (aet) => gradePick({ sport: 'soccer', market: 'ou', side: 0, line: 1.5 }, { home: 1, away: 1, name: 'STATUS_FINAL_PEN', aet });
   assert.equal(pen(true).status, 'nula');
   assert.equal(pen(undefined).status, 'nula');
@@ -55,6 +61,82 @@ test('gradePick: básquet y tenis; devueltas, aplazados, prórroga de fútbol y 
   assert.equal(gradePick({ sport: 'basketball', market: 'ml', side: 0 }, { home: 100, away: 90, name: 'STATUS_FINAL_OT' }).status, 'ganada'); // básquet cuenta la prórroga
   assert.equal(scoreOf({ home: 2, away: 1 }), '2-1');
   assert.equal(scoreOf({ sets }), '7-6 3-6 6-4');
+});
+
+test('gradePick: prórroga de fútbol; con el marcador a los 90 todo se califica y sin él solo los mercados de resultado (fue empate)', () => {
+  const aet = (market, side, line, extra = {}) => gradePick({ sport: 'soccer', market, side, line }, { home: 2, away: 1, name: 'STATUS_FINAL_AET', ...extra });
+  // Partido único 2-1 tras la prórroga, sin detalle de goles: a los 90 iban empatados, no se sabe a cuánto.
+  assert.equal(st(aet('1x2', 0)), 'perdida:-1');
+  assert.equal(st(aet('1x2', 1)), 'ganada:1');
+  assert.equal(st(aet('1x2', 2)), 'perdida:-1');
+  assert.equal(st(aet('dc', 0)), 'ganada:0.5'); // Local o empate
+  assert.equal(st(aet('dc', 1)), 'perdida:-0.5'); // Local o visitante
+  assert.equal(st(aet('dc', 2)), 'ganada:0.5');
+  assert.deepEqual([aet('dnb', 0).status, aet('dnb', 0).margin], ['nula', 0]);
+  for (const [m, line] of [['ou', 2.5], ['btts', null]]) assert.equal(aet(m, 0, line).reason, 'Fue a prórroga: los mercados son a 90 minutos');
+  // Vuelta de una eliminatoria: la prórroga sale del global, a los 90 pudo ir 2-1. Sin el marcador a los 90, todo nulo.
+  assert.equal(aet('1x2', 0, null, { leg: 2 }).status, 'nula');
+  assert.equal(aet('dc', 1, null, { leg: 2 }).status, 'nula');
+  // Con el marcador a los 90 (reg) se califica todo, también en la vuelta y a penales con prórroga.
+  assert.equal(st(aet('ou', 0, 1.5, { reg: [1, 1] })), 'ganada:0.5');
+  assert.equal(st(aet('ou', 0, 2.5, { reg: [1, 1] })), 'perdida:-0.5'); // 2-1 final, pero 1-1 a los 90
+  assert.equal(st(aet('btts', 0, null, { reg: [1, 1] })), 'ganada:1');
+  assert.equal(st(aet('btts', 1, null, { reg: [0, 0] })), 'ganada:1');
+  assert.equal(st(aet('1x2', 0, null, { reg: [2, 1], leg: 2 })), 'ganada:1');
+  assert.equal(st(gradePick({ sport: 'soccer', market: '1x2', side: 0 }, { home: 1, away: 0, name: 'STATUS_FINAL_PEN', aet: true, reg: [1, 0], leg: 2 })), 'ganada:1');
+  assert.equal(st(gradePick({ sport: 'soccer', market: '1x2', side: 1 }, { home: 1, away: 1, name: 'STATUS_FINAL_PEN', aet: null })), 'ganada:1');
+  // El básquet no cambia: la prórroga cuenta.
+  assert.equal(gradePick({ sport: 'basketball', market: 'ou', side: 0, line: 220.5 }, { home: 120, away: 118, name: 'STATUS_FINAL_OT', reg: [1, 1] }).status, 'ganada');
+});
+
+test('regOf: marcador a los 90 de los goles de ESPN; el descuento («90\'+3\'») cuenta, la prórroga y la tanda no; incompleto → null', () => {
+  const goal = (team, display, extra = {}) => ({ scoringPlay: true, shootout: false, team: { id: team }, clock: { displayValue: display }, ...extra });
+  const comp = (hs, as, details) => ({ leg: { value: 2 }, details, competitors: [{ homeAway: 'home', score: String(hs), team: { id: '10' } }, { homeAway: 'away', score: String(as), team: { id: '20' } }] });
+  const card = { scoringPlay: false, team: { id: '10' }, clock: { displayValue: "83'" } };
+  assert.deepEqual(regOf(comp(2, 1, [goal('10', "12'"), card, goal('20', "90'+3'"), goal('10', "105'+1'")])), [1, 1]);
+  assert.deepEqual(regOf(comp(1, 0, [goal('10', "1'"), goal('20', "120'", { shootout: true }), goal('10', "120'", { shootout: true })])), [1, 0]);
+  assert.deepEqual(regOf(comp(0, 1, [goal('20', "93'")])), [0, 0]);
+  assert.equal(regOf(comp(2, 1, [goal('10', "12'")])), null); // faltan goles
+  assert.equal(regOf(comp(1, 0, [goal('10', '')])), null); // gol sin minuto
+  assert.equal(regOf({}), null);
+  const ev = (name, c) => normEvent({ id: '1', status: { type: { state: 'post', name }, clock: 7200 }, competitions: [c] }, 'ucl');
+  assert.deepEqual([ev('STATUS_FINAL_AET', comp(0, 1, [goal('20', "93'")])).status.reg, ev('STATUS_FINAL_AET', comp(0, 1, [goal('20', "93'")])).status.leg], [[0, 0], 2]);
+  assert.equal('reg' in ev('STATUS_FULL_TIME', comp(0, 1, [goal('20', "93'")])).status, false);
+});
+
+test('gradePick: retiro en tenis; lo ya decidido se califica (primer set terminado, total de games ya pasado) y el resto se anula', () => {
+  const ret = (market, side, line, sets) => ten(market, side, line, sets, { retired: true });
+  const sets = [[6, 2], [1, 0]];
+  assert.equal(st(ret('first_set', 0, null, sets)), 'ganada:4');
+  assert.equal(st(ret('first_set', 1, null, sets)), 'perdida:-4');
+  assert.equal(st(ret('ou_set1', 0, 9.5, sets)), 'perdida:-1.5');
+  assert.equal(st(ret('ou_set1', 1, 9.5, sets)), 'ganada:1.5');
+  for (const m of ['ml', 'ou_sets', 'games_hcp']) assert.equal(ret(m, 0, m === 'ml' ? null : 2.5, sets).reason, 'Retiro o walkover: anulada');
+  assert.equal(ret('ou_games', 0, 22.5, sets).status, 'nula'); // 9 games: aún podía quedar por debajo
+  assert.equal(st(ret('ou_games', 0, 22.5, [[7, 6, 7, 3], [6, 7, 5, 7], [1, 0]])), 'ganada:4.5'); // 27 games ya jugados
+  assert.equal(st(ret('ou_games', 1, 22.5, [[7, 6, 7, 3], [6, 7, 5, 7], [1, 0]])), 'perdida:-4.5');
+  // Retiro con el primer set a medias, o walkover: todo nulo.
+  assert.equal(ret('first_set', 0, null, [[5, 3]]).status, 'nula');
+  assert.equal(ret('ou_set1', 0, 9.5, [[5, 3]]).status, 'nula');
+  assert.equal(ret('first_set', 0, null, []).status, 'nula');
+  assert.equal(st(ret('first_set', 0, null, [[7, 6, 7, 2], [0, 1]])), 'ganada:1');
+});
+
+test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versión', () => {
+  // Si este test falla cambiaste una constante que mueve las p base. Sube MODEL_V del deporte en lib/learn.mjs (lo
+  // aprendido corrige a un modelo concreto y el relleno sombra rehace la historia con la versión nueva) y copia aquí
+  // la versión y los valores nuevos.
+  assert.deepEqual({
+    soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO],
+    basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T],
+    tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE],
+  }, {
+    soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1],
+    basketball: [2, 365, { basketball: 12.5, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 }],
+    tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
+      { games: 'median', hcp: 'mean' }, { wta: { games: 'mean' }, challenger: { games: 'mean' }, wta125: { games: 'mean' } }, { wta: 1.24 }],
+  });
+  assert.deepEqual(MODEL_V, { basketball: 2, tennis: 3 });
 });
 
 test('reasonOf: por poco o lejos, con las señales raras', () => {
@@ -110,7 +192,7 @@ function deps(db, { board = {}, picks = {}, results = {}, past = {} } = {}) {
     pastPicks: async (lg, date) => ({ data: only(past, lg, date, []) }),
   };
 }
-const done = { league: 99, from: '20000101' }; // relleno ya terminado
+const done = { league: 99, from: '20000101', shadow: { cov: Object.fromEntries(LEAGUES.map((l) => [l.id, versionOf(l.sport)])), done: '20991231' } }; // relleno ya terminado y al día
 
 test('tick: congela solo los partidos en pre que empiezan en menos de 3 h, con todo lo que se mostró', async () => {
   const db = memDb(done);
@@ -165,42 +247,82 @@ test('tick: cierra con el resultado, anula aplazados y, sin resultado a los 3 d�
   assert.match(g('colombia:a:1x2').reason, /^Se perdió por poco \(por 1 gol\); inicio de temporada/);
 });
 
-test('tick: el relleno arranca en ayer y 120 días atrás, guarda backfill ya calificado y recorre una liga entera antes de la siguiente', async () => {
+const ALL = LEAGUES.map((l) => l.id);
+const covNow = Object.fromEntries(LEAGUES.map((l) => [l.id, versionOf(l.sport)]));
+const steps = async (db, d, now = NOW, max = 2000) => { for (let i = 0; i < max && (i === 0 || db.state().shadow?.pass); i++) await runTick(d(db), { now }); };
+
+test('relleno sombra: la primera vez, pasada completa de 120 días, primero los deportes con versión subida; filas shadow ya calificadas con la versión en el id', async () => {
   const fresh = memDb();
   await runTick(deps(fresh), { now: NOW });
-  assert.deepEqual(fresh.state(), { league: 0, day: '20261025', from: '20261102', until: '20260706', fails: 0 }); // 8 días de la NBA por tick
+  const first = fresh.state().shadow.pass;
+  assert.deepEqual({ ...first, ids: first.ids.slice(0, 2), vs: null }, { full: true, ids: ['atp', 'challenger'], vs: null, i: 0, day: '20261025', from: '20261102', until: '20260706', fails: 0 });
+  assert.deepEqual(first.ids.toSorted(), ALL.toSorted());
+  assert.equal(leagueById(first.ids.at(-1)).sport, 'soccer'); // versión 1: al final
   assert.equal(BACKFILL_DAYS, 120);
   assert.equal(BACKFILL_STEPS, 8);
 
-  const y = '20261102', col = LEAGUES.findIndex((l) => l.id === 'colombia');
-  const db = memDb({ league: col, day: y, from: y, until: '20261101', fails: 0 });
+  // Estado del relleno viejo ya terminado: sus claves se conservan y la sombra arranca igual.
+  const y = '20261102', db = memDb({ league: 99, day: y, from: '20260901', until: '20260504', fails: 0 });
   const past = { [y]: [{ gameId: 'p', x: {}, picks: [pk('dc', 0.8), pk('ou', 0.6, { line: 2.5 })] }, { gameId: 'q', x: {}, picks: [pk('dc', 0.7)] }] };
   const board = { [y]: [game('p', NOW - 30 * 3_600_000, 'post'), game('q', NOW - 30 * 3_600_000, 'post')] };
   const results = { [y]: { p: { home: 1, away: 0, name: 'STATUS_FULL_TIME' } } }; // q sin resultado: no entra
-  const out = await runTick(deps(db, { board, past, results }), { now: NOW });
-  assert.equal(out.backfilled, 2);
-  assert.deepEqual([...db.rows.values()].map((r) => [r.id, r.source, r.status]).sort(), [['colombia:p:dc', 'backfill', 'ganada'], ['colombia:p:ou', 'backfill', 'perdida']]);
-  // 2 días por liga y 8 pasos por tick: colombia, atp, challenger y wta; los siguientes hacen las demás y terminan.
-  assert.deepEqual(db.state(), { league: col + BACKFILL_STEPS / 2, day: y, from: y, until: '20261101', fails: 0 });
-  for (let i = 0; i < LEAGUES.length && db.state().league < LEAGUES.length; i++) await runTick(deps(db), { now: NOW }); // las ligas que haya
-  assert.equal(db.state().league, LEAGUES.length);
+  await steps(db, (d) => deps(d, { board, past, results }));
+  assert.deepEqual([...db.rows.values()].map((r) => [r.id, r.source, r.status]).sort(), [['colombia:p:dc:s1', 'shadow', 'ganada'], ['colombia:p:ou:s1', 'shadow', 'perdida']]);
+  assert.deepEqual(db.state(), { league: 99, day: y, from: '20260901', until: '20260504', fails: 0, shadow: { cov: covNow, done: y } });
 
   let asked = 0;
   const count = (d) => ({ ...d, pastPicks: async () => (asked++, { data: [] }) });
-  await runTick(count(deps(db)), { now: NOW }); // terminado: no pide nada más
+  await runTick(count(deps(db, { board, past, results })), { now: NOW }); // terminado y al día: no pide nada más
   await runTick(count(deps(memDb())), { now: NOW, budgetMs: 0 }); // sin plazo: no rellena
   assert.equal(asked, 0);
+  // Repetir un paso no duplica (ids iguales) y un tick da a lo sumo BACKFILL_STEPS pasos.
+  const again = memDb();
+  await runTick(count(deps(again)), { now: NOW });
+  assert.equal(asked, BACKFILL_STEPS);
 });
 
-test('tick: un paso del relleno que falla se reintenta y a la tercera se salta', async () => {
-  const db = memDb({ league: 0, day: '20261102', from: '20261102', until: '20260706', fails: 0 });
+test('relleno sombra: cada día agrega ayer para todas las ligas, y «ayer» cuenta desde las 06:00 de Colombia', async () => {
+  const db = memDb({ shadow: { cov: covNow, done: '20261102' } });
+  const asked = [];
+  const spy = (d) => ({ ...deps(d), pastPicks: async (lg, date) => (asked.push(`${lg.id}:${date}`), { data: [] }) });
+  await steps(db, spy, NOW + 12 * 3_600_000); // 03:00 del 4: el 3 todavía no
+  assert.deepEqual(asked, []);
+  const later = NOW + 2 * 86_400_000; // 15:00 del 5: faltan el 3 y el 4
+  await steps(db, spy, later);
+  assert.deepEqual(asked.toSorted(), ALL.flatMap((id) => [`${id}:20261103`, `${id}:20261104`]).toSorted());
+  assert.deepEqual(db.state().shadow, { cov: covNow, done: '20261104' });
+});
+
+test('relleno sombra: al subir la versión de un deporte o agregar una liga, pasada completa solo de esas ligas con la ventana contada desde hoy', async () => {
+  // La cobertura dice tenis 2 (hoy va en la 3) y no conoce a la Euroliga: liga agregada después del primer relleno.
+  const cov = { ...covNow, atp: 2, challenger: 2, wta: 2, wta125: 2 };
+  delete cov.euroliga;
+  const db = memDb({ league: 99, from: '20260901', shadow: { cov, done: '20261102' } });
+  const asked = new Map(), y = '20261102';
+  const tennisDeps = (d) => ({ ...deps(d), games: async (lg, date) => (lg.id === 'atp' && date === y ? [game('t', NOW - 30 * 3_600_000, 'post')] : []),
+    results: async (lg, date) => new Map(lg.id === 'atp' && date === y ? [['t', { sets: [[6, 4], [6, 4]], winner: 'a', retired: false }]] : []),
+    pastPicks: async (lg, date) => { (asked.get(lg.id) ?? asked.set(lg.id, []).get(lg.id)).push(date); return { data: lg.id === 'atp' && date === y ? [{ gameId: 't', x: { v: 3 }, picks: [pk('ml', 0.7)] }] : [] }; } });
+  // Ya había una fila sombra de la versión 2 de ese partido: la de la 3 entra con otro id, no choca.
+  await db.insertPicks([{ id: 'atp:t:ml:s2', source: 'shadow', status: 'ganada' }]);
+  await runTick(tennisDeps(db), { now: NOW });
+  assert.deepEqual(db.state().shadow.pass.ids, ['atp', 'challenger', 'wta', 'wta125', 'euroliga']);
+  await steps(db, tennisDeps);
+  assert.deepEqual([...asked.keys()].sort(), ['atp', 'challenger', 'euroliga', 'wta', 'wta125']);
+  // La liga nueva se llena desde ayer hasta 120 días atrás de HOY, no con el from/until del primer relleno.
+  assert.deepEqual([asked.get('euroliga').length, asked.get('euroliga')[0], asked.get('euroliga').at(-1)], [120, '20261102', '20260706']);
+  assert.deepEqual(db.rows.get('atp:t:ml:s3') && [db.rows.get('atp:t:ml:s3').source, db.rows.get('atp:t:ml:s3').status, db.rows.get('atp:t:ml:s3').x], ['shadow', 'ganada', { v: 3 }]);
+  assert.ok(db.rows.has('atp:t:ml:s2'));
+  assert.deepEqual(db.state().shadow, { cov: covNow, done: '20261102' });
+});
+
+test('relleno sombra: un paso que falla se reintenta y a la tercera se salta', async () => {
+  const db = memDb();
   const failing = { ...deps(db), pastPicks: async () => { throw new Error('ESPN caído'); } };
   await runTick(failing, { now: NOW });
-  assert.equal(db.state().fails, 1);
-  assert.equal(db.state().day, '20261102');
+  assert.deepEqual([db.state().shadow.pass.fails, db.state().shadow.pass.day], [1, '20261102']);
   await runTick(failing, { now: NOW });
   await runTick(failing, { now: NOW });
-  assert.equal(db.state().day, '20261101');
+  assert.deepEqual([db.state().shadow.pass.fails, db.state().shadow.pass.day], [0, '20261101']);
 });
 
 test('learn: lee las filas cerradas por deporte y guarda un modelo válido', async () => {
@@ -215,7 +337,6 @@ test('learn: lee las filas cerradas por deporte y guarda un modelo válido', asy
 });
 
 test('learn: solo aprende de las filas de la versión vigente del modelo base y guarda el acierto del registro por tramo', async () => {
-  const { MODEL_V } = await import('../lib/learn.mjs');
   const db = memDb(done);
   const row = (i, extra) => ({ id: `t${i}`, source: 'live', sport: 'tennis', league: 'atp', market: 'ml', side: 0, pRaw: 0.62, p: 0.66, x: {},
     status: i % 4 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 3_600_000).toISOString(), ...extra });
@@ -232,6 +353,30 @@ test('learn: solo aprende de las filas de la versión vigente del modelo base y 
   assert.equal(model.sports.tennis.v, MODEL_V.tennis);
   assert.deepEqual(model.bins.tennis, { ml: [{ from: 60, n: 8, said: 0.66, hit: 0.75 }] });
   assert.deepEqual(model.bins.soccer, { ou: [{ from: 50, n: 4, said: 0.55, hit: 0.75 }] }); // …pero sí al acierto del registro
+});
+
+test('learn: Euroliga y EuroCup no entran al ajuste ni a los tramos del básquet; los tramos del registro son solo de lo mostrado y un partido y mercado cuenta una vez', async () => {
+  const db = memDb(done), v = versionOf('basketball');
+  const row = (id, extra) => ({ id, sport: 'basketball', league: 'nba', market: 'ml', side: 0, pRaw: 0.62, p: 0.66, x: { v }, status: 'ganada', gameStart: new Date(NOW - 3_600_000).toISOString(), ...extra });
+  await db.insertPicks([
+    row('nba:1:ml', { source: 'live', gameId: '1' }), // mostrado, sin línea: entra al ajuste y al tramo del registro
+    row('nba:1:ml:s2', { source: 'shadow', gameId: '1', pRaw: 0.71, status: 'perdida' }), // su copia sombra: solo al tramo del modelo
+    row('nba:2:ml', { source: 'live', gameId: '2', x: { v, mkt: 1 }, status: 'perdida' }), // con línea: al tramo del registro, no al ajuste…
+    row('nba:2:ml:s2', { source: 'shadow', gameId: '2', pRaw: 0.71 }), // …y su sombra (modelo solo) sí entra al ajuste
+    row('nba:3:ml', { source: 'backfill', gameId: '3', pRaw: 0.71 }),
+    row('nba:3:ml:s2', { source: 'shadow', gameId: '3', pRaw: 0.75 }), // gana a la del relleno viejo
+    row('nba:3:ou:s2', { source: 'shadow', gameId: '3', market: 'ou', pRaw: 0.55 }), // otro mercado del mismo partido: aparte
+    row('nba:4:ml:s1', { source: 'shadow', gameId: '4', x: {} }), // de la versión anterior: fuera
+    row('euroliga:9:ml', { source: 'live', gameId: '9', league: 'euroliga' }),
+    row('eurocup:9:ml:s2', { source: 'shadow', gameId: '9', league: 'eurocup' }),
+  ]);
+  const seen = [];
+  const out = await runLearn({ db: { ...db, rowsSince: async (q) => (seen.push(q.select), db.rowsSince(q)) } }, { now: NOW });
+  assert.equal(out.basketball.n, 4); // partidos 1 (live), 2 y 3 (sombra) en ml y el ou del 3
+  assert.ok(seen.every((sel) => /game_id/.test(sel) && /source/.test(sel)));
+  const model = db.models.at(-1);
+  assert.deepEqual(model.bins.basketball, { ml: [{ from: 60, n: 2, said: 0.66, hit: 0.5 }] });
+  assert.deepEqual(model.binsBase.basketball, { ml: [{ from: 70, n: 4, said: 0.72, hit: 0.75 }], ou: [{ from: 50, n: 1, said: 0.55, hit: 1 }] });
 });
 
 test('registro: ayer 7 de 10 con el pick del partido; backfill y picks no destacados no cuentan en el "7 de 10"', () => {
