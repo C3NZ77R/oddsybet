@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
-import { matchDist, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
+import { matchDist, matchDistFrom, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
 import { calibrate, mergedHistory, challengerForAtp } from '../lib/challenger.mjs';
 import { getSeasonResults } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
@@ -165,13 +165,14 @@ test('mejores apuestas: a 5 sets, un solo total de sets (la línea más pareja)'
   assert.equal(ps[0].label, even.label);
 });
 
-test('markets: total de games en halfLine(media) y hándicap en halfLine(−margen medio)', () => {
+test('markets: total de games en la línea más pareja (mediana) y hándicap en halfLine(−margen medio)', () => {
   const ms = marketsFor('tennis', BO3);
   const d = BO3.dist;
-  const mean = d.games.reduce((s, p, k) => s + p * k, 0);
+  const over = (l) => d.games.reduce((s, p, k) => (k > l ? s + p : s), 0);
   const ou = pick(ms, 'ou_games');
-  assert.equal(ou.selections[0].line, halfLine(mean));
-  close(sel(ou, 'Más').p, d.games.reduce((s, p, k) => (k > halfLine(mean) ? s + p : s), 0));
+  const line = ou.selections[0].line;
+  for (let k = 0; k < d.games.length; k++) assert.ok(Math.abs(over(line) - 0.5) <= Math.abs(over(k + 0.5) - 0.5) + 1e-9, `${k + 0.5} es más pareja que ${line}`);
+  close(sel(ou, 'Más').p, over(line));
   const D = Object.entries(d.margin).map(([k, p]) => [Number(k), p]);
   const l = halfLine(-D.reduce((s, [k, p]) => s + k * p, 0));
   const hcp = pick(ms, 'games_hcp');
@@ -179,6 +180,60 @@ test('markets: total de games en halfLine(media) y hándicap en halfLine(−marg
   assert.equal(sel(hcp, 'A').line, l);
   assert.equal(sel(hcp, 'B').line, -l);
   close(sel(hcp, 'A').p, D.reduce((s, [k, p]) => (k + l > 0 ? s + p : s), 0));
+  // lineBy 'mean': lo de antes, la media línea bajo la media (las ligas de LINE_BY_LEAGUE).
+  const mean = d.games.reduce((s, p, k) => s + p * k, 0);
+  assert.equal(pick(marketsFor('tennis', BO3, { lineBy: { games: 'mean' } }), 'ou_games').selections[0].line, halfLine(mean));
+});
+
+test('markets: partido parejo, total propio en 22.5 con los dos lados cerca del 50 %; con la media era «Menos» por construcción', async () => {
+  const { picksOf } = await import('../lib/markets.mjs');
+  const even = { kind: 'tennis', dist: matchDistFrom(0.5, 3) };
+  const ou = pick(marketsFor('tennis', even), 'ou_games');
+  assert.equal(ou.selections[0].line, 22.5);
+  for (const s of ou.selections) assert.ok(Math.abs(s.p - 0.5) < 0.05, `${s.name} ${s.p}`);
+  const old = pick(marketsFor('tennis', even, { lineBy: { games: 'mean' } }), 'ou_games');
+  assert.equal(old.selections[0].line, 23.5);
+  assert.ok(sel(old, 'Más').p < 0.45);
+  // Existe el pick «Más»: en alguna p del favorito el lado más probable de la línea propia es el de arriba.
+  const sides = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85].map((p) => picksOf('tennis', marketsFor('tennis', { kind: 'tennis', dist: matchDistFrom(p, 3) }), { min: 0 }).find((k) => k.market === 'ou_games').name);
+  assert.ok(sides.includes('Más'), sides.join(' '));
+  assert.ok(sides.includes('Menos'), sides.join(' '));
+});
+
+test('markets: con la escalera de Betano se puntúan todas las líneas y salen las 3 más parejas, en orden; el hándicap por mediana es opcional', () => {
+  const d = BO3.dist, ladder = Array.from({ length: 18 }, (_, i) => 15.5 + i);
+  const over = (l) => d.games.reduce((s, p, k) => (k > l ? s + p : s), 0);
+  const ou = marketsFor('tennis', BO3, { games: ladder }).filter((m) => m.key === 'ou_games');
+  const lines = ou.map((m) => m.selections[0].line);
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines, [...lines].sort((a, b) => a - b));
+  const worst = Math.max(...lines.map((l) => Math.abs(over(l) - 0.5)));
+  for (const l of ladder) if (!lines.includes(l)) assert.ok(Math.abs(over(l) - 0.5) >= worst - 1e-9, `${l} quedó fuera siendo más pareja`);
+  assert.ok(lines.includes(ladder.reduce((x, y) => (Math.abs(over(y) - 0.5) < Math.abs(over(x) - 0.5) ? y : x))));
+  // Con la escalera corrida hacia abajo el lado más probable es «Más»: ya no hay un lado fijo.
+  assert.ok(marketsFor('tennis', BO3, { games: [19.5, 20.5, 21.5, 22.5] }).filter((m) => m.key === 'ou_games').every((m) => sel(m, 'Más').p > 0.5));
+  // Hándicap por mediana (apagado por defecto): la línea que deja a A más cerca del 50 %.
+  const D = Object.entries(d.margin).map(([k, p]) => [Number(k), p]);
+  const cover = (l) => D.reduce((s, [k, p]) => (k + l > 0 ? s + p : s), 0);
+  const med = pick(marketsFor('tennis', BO3, { lineBy: { hcp: 'median' } }), 'games_hcp');
+  const lm = sel(med, 'A').line;
+  for (const [k] of D) for (const x of [-k - 0.5, -k + 0.5]) assert.ok(Math.abs(cover(lm) - 0.5) <= Math.abs(cover(x) - 0.5) + 1e-9);
+  assert.ok(Math.abs(sel(med, 'A').p - 0.5) <= Math.abs(sel(pick(marketsFor('tennis', BO3), 'games_hcp'), 'A').p - 0.5) + 1e-9);
+});
+
+test('markets: pendiente del hándicap de games (HCP_SLOPE): estira la p de cubrir sin cambiar la línea ni el lado; 1 o ausente no toca nada', async () => {
+  const { HCP_SLOPE, LINE_BY, LINE_BY_LEAGUE } = await import('../lib/markets.mjs');
+  const base = pick(marketsFor('tennis', BO3), 'games_hcp'), up = pick(marketsFor('tennis', BO3, { hcpSlope: 1.24 }), 'games_hcp');
+  assert.equal(up.label, base.label);
+  const [p, q] = [sel(base, 'A').p, sel(up, 'A').p];
+  close(Math.log(q / (1 - q)), 1.24 * Math.log(p / (1 - p)));
+  close(sumP(up), 1);
+  assert.deepEqual(pick(marketsFor('tennis', BO3, { hcpSlope: 1 }), 'games_hcp'), base);
+  assert.deepEqual(pick(marketsFor('tennis', BO3, { hcpSlope: undefined, lineBy: undefined }), 'games_hcp'), base);
+  // Lo adoptado: solo la WTA tiene pendiente; total por mediana salvo en las ligas donde el «Más» pierde en el backtest.
+  assert.deepEqual(HCP_SLOPE, { wta: 1.24 });
+  assert.deepEqual(LINE_BY, { games: 'median', hcp: 'mean' });
+  assert.deepEqual(Object.keys(LINE_BY_LEAGUE).sort(), ['challenger', 'wta', 'wta125']);
 });
 
 test('markets: tenis exige un modelo de tenis', () => {
