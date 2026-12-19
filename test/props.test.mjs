@@ -122,7 +122,8 @@ test('doble-doble y triple-doble: 0/1 por partido, una sola línea 0.5 con P(Má
   const games = Array.from({ length: 20 }, (_, i) => ({ stats: { pts: 24, reb: i % 5 ? 11 : 6, ast: 4 } })); // 80 % doble-doble
   const dd = playerProps({ athlete: { id: '7', name: 'Pívot' }, games }, 'basketball', ctx).filter((p) => p.stat === 'dd');
   assert.deepEqual(dd.map((p) => [p.side, p.line]), [['Over', 0.5], ['Under', 0.5]]); // antes: Más 1.5, imposible
-  assert.ok(Math.abs(dd[0].p - 0.8) < 0.05, `p ${dd[0].p}`); // antes: 0.40 en la línea 0.5
+  // antes: 0.40 en la línea 0.5. La media mezclada (0.8) encogida hacia la tasa base: (20·m + k·base) / (20 + k) (SHRINK)
+  assert.ok(dd[0].p > 0.6 && dd[0].p < 0.8, `p ${dd[0].p}`);
   assert.equal(dd[0].kind, 'binary');
   const r = propLine(Array(12).fill(1), 'binary');
   assert.equal(r.line, 0.5);
@@ -235,4 +236,43 @@ test('getProps: un jugador Out o suspendido en el reporte de lesiones no tiene p
   const ids = new Set((await getProps('nba', '401871339')).data.map((p) => p.athleteId));
   assert.ok(!ids.has(out.id) && !ids.has(suspended.id), 'Out y Suspension quedan fuera');
   assert.ok(ids.has(dayToDay.id), 'Day-To-Day puede jugar: sigue');
+});
+
+test('playerProps: un partido de 0 minutos no cuenta; sin el dato de minutos (null) sí', async () => {
+  const { played } = await import('../lib/props.mjs');
+  assert.deepEqual([{ minutes: 0 }, { minutes: null }, {}, { minutes: 31 }].map(played), [false, true, true, true]);
+  const log = nbaLog();
+  const zero = { ...log.games[0], eventId: 'dnp', minutes: 0, stats: Object.fromEntries(Object.keys(log.games[0].stats).map((k) => [k, 0])) };
+  const key = (ps) => ps.map((p) => [p.id, p.p, p.mean, p.n]);
+  assert.deepEqual(key(playerProps({ ...log, games: [zero, ...log.games] }, 'basketball', ctx)), key(playerProps(log, 'basketball', ctx)));
+  const noMin = { ...zero, minutes: null };
+  assert.equal(playerProps({ ...log, games: [noMin, ...log.games] }, 'basketball', ctx).find((p) => p.stat === 'pts').n, 13);
+});
+
+test('propLine: la varianza de los conteos del baloncesto lleva su factor medido; la normal y los demás deportes, ×1', async () => {
+  const { PROP_VAR, PROP_CENTER } = await import('../public/betmath.js');
+  const vals = [3, 7, 4, 9, 2, 8, 5, 11, 6, 4, 10, 3];
+  const [plain, nba] = [propLine(vals, 'count'), propLine(vals, 'count', 'basketball')];
+  assert.ok(Math.abs(nba.variance - PROP_VAR.basketball.count * plain.variance) < 1e-12);
+  assert.equal(nba.mean, plain.mean);
+  assert.equal(propLine(vals, 'count', 'soccer').variance, plain.variance);
+  assert.equal(propLine(vals, 'normal', 'basketball').variance, PROP_VAR.basketball.normal * propLine(vals, 'normal').variance);
+  assert.equal(PROP_CENTER, 'all'); // alrededor de la media de todos: centrar en la mezcla perdió en el backtest
+  const m = vals.reduce((s, x) => s + x, 0) / vals.length;
+  assert.ok(Math.abs(plain.variance - vals.reduce((s, x) => s + (x - m) ** 2, 0) / (vals.length - 1)) < 1e-12);
+  const over = playerProps(nbaLog(), 'basketball', ctx).find((p) => p.stat === 'reb' && p.side === 'Over');
+  assert.ok(Math.abs(over.variance - propLine(nbaLog().games.map((g) => g.stats.reb), 'count', 'basketball').variance) < 1e-12);
+});
+
+test('modelo de minutos: minutos recientes × tasa por minuto; apagado por defecto y mezclado con ctx.minutesMix', async () => {
+  const { minutesMean, MINUTES_MIX } = await import('../lib/props.mjs');
+  assert.equal(MINUTES_MIX, 0);
+  assert.equal(minutesMean(Array(7).fill([10, 30])), null);
+  // Medio punto por minuto siempre; los últimos 5 jugó 36 y antes 24: (0.5·36 + 0.5·30) × 0.5.
+  const pairs = [...Array(5).fill([18, 36]), ...Array(7).fill([12, 24])];
+  assert.ok(Math.abs(minutesMean(pairs) - 16.5) < 1e-12);
+  const log = nbaLog(), of = (ps) => ps.find((p) => p.stat === 'pts' && p.side === 'Over');
+  const pts = log.games.map((g) => [g.stats.pts, g.minutes]);
+  const [off, half] = [of(playerProps(log, 'basketball', ctx)), of(playerProps(log, 'basketball', { ...ctx, minutesMix: 0.5 }))];
+  assert.ok(Math.abs(half.mean - (0.5 * off.mean + 0.5 * minutesMean(pts))) < 1e-9);
 });

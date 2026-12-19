@@ -302,12 +302,23 @@ export function bookLine(kind, mean, variance) {
   return off(line + 1) < off(line) ? line + 1 : line;
 }
 
+// Factor de la varianza por deporte y forma, y centro de la varianza: 'all' (la media de todos los partidos) o 'blend'
+// (la media mezclada m). scripts/props-backtest.mjs → docs/accuracy.json → props.nba (NBA 2025-26 y lo que va de 2026-27):
+// en los conteos la varianza muestral de dos temporadas es mayor que la del partido siguiente (incluye los cambios de
+// rol) y ×0.7 baja el log-loss en la prueba y en la reserva (casi todo en la línea propia; lejos de ella las colas quedan
+// algo confiadas); en la normal ×1 es el mínimo (×0.9 y ×1.1 pierden, y de ×1.2 a ×1.8, más). Centrar en la mezcla sube la
+// varianza y pierde: queda apagado.
+export const PROP_VAR = { basketball: { normal: 1, count: 0.7 } };
+export const PROP_CENTER = 'all';
+
 // values: del más reciente al más viejo. null con menos de MIN_GAMES partidos. kind 'binary': la media es P(Más 0.5).
-export function propLine(values, kind = 'count') {
+// sport: para el factor de la varianza (sin él, o en un deporte sin medir, ×1).
+export function propLine(values, kind = 'count', sport) {
   if (values.length < MIN_GAMES) return null;
   const avg = (xs) => sum(xs) / xs.length;
   const m = 0.5 * avg(values.slice(0, 10)) + 0.3 * avg(values) + 0.2 * avg(values.slice(0, 5));
-  const variance = values.reduce((s, x) => s + (x - avg(values)) ** 2, 0) / (values.length - 1);
+  const c = PROP_CENTER === 'blend' ? m : avg(values);
+  const variance = (PROP_VAR[sport]?.[kind] ?? 1) * values.reduce((s, x) => s + (x - c) ** 2, 0) / (values.length - 1);
   const line = kind === 'binary' ? 0.5 : bookLine(kind, m, variance);
   return { line, mean: m, variance, pOver: propOver(kind, m, variance, line) };
 }

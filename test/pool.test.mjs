@@ -96,9 +96,9 @@ test('pool: centers da prior y peso propios por equipo en ratingsFromResults', (
 });
 
 test('pool: las constantes apuntan a ligas reales y with solo nombra ligas de fútbol existentes', () => {
-  for (const id of [...Object.keys(OUTSIDER), ...Object.keys(STRENGTH)]) assert.ok(leagueById(id)?.with?.length, id);
+  for (const id of [...Object.keys(OUTSIDER), ...Object.keys(STRENGTH)]) assert.ok(leagueById(id)?.sport === 'soccer' && leagueById(id).with?.length, id);
   for (const id of Object.keys(HOME_EDGE)) assert.equal(leagueById(id)?.sport, 'soccer');
-  for (const lg of LEAGUES) for (const w of lg.with ?? []) assert.equal(leagueById(w)?.sport, 'soccer', `${lg.id} → ${w}`);
+  for (const lg of LEAGUES) for (const w of lg.with ?? []) assert.equal(leagueById(w)?.sport, lg.sport, `${lg.id} → ${w}`);
   assert.deepEqual(leagueById('europa').with, ['laliga', 'epl', 'seriea', 'bundesliga', 'ligue1']);
   for (const id of ['ucl', 'libertadores', 'sudamericana']) assert.equal(leagueById(id).with, undefined); // medido: no mejora
 });

@@ -23,8 +23,8 @@ import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { poolRatings } from '../lib/pool.mjs';
 import { marketsFor } from '../lib/markets.mjs';
-import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
-import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
+import { finished, matchProb, eloStep, eloSnapshot, resurface } from '../lib/tennis.mjs';
+import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
 export const LAG = 6 * 3_600_000;
@@ -330,7 +330,7 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
 }
 
 // Con el Challenger, como en producción (lib/markets.mjs): predictAtp solo mide los partidos ATP (level ≠ challenger).
-const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
+const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...resurface(JSON.parse(await readFile(ATP, 'utf8')).matches)]), challengerSnapshot());
 
 // Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss, en la
 // rejilla común de lib/tennis-slope.mjs (0.4 a 1.4).
@@ -359,7 +359,7 @@ async function challengerEntry() {
   const matches = finished(uniqueById(challengerSnapshot()));
   const ch = (m) => m.level === 'challenger';
   const test = (m) => ch(m) && m.date >= CH_TEST, fit = (m) => ch(m) && m.date >= CH_FIT && m.date < CH_TEST;
-  const all = predictAtp(matches, (m) => ch(m) && m.date >= CH_FIT, Object.assign(new Map(), { newDrop: NEW_DROP }));
+  const all = predictAtp(matches, (m) => ch(m) && m.date >= CH_FIT, circuitElo('men', matches)); // con la siembra por ranking, como producción
   const slope = rollingSlope(all);
   const m = scoreAtp(walkSlope(all, Date.parse(CH_TEST)));
   const b = formBaseline(matches, null, { test, fit });
@@ -398,7 +398,7 @@ async function main(args) {
       const [test, prev] = [await getPastSeason(id, 1), await getPastSeason(id, 2)];
       const lg = leagueById(id);
       const extra = [];
-      for (const w of lg.with ?? []) extra.push([...(await getPastSeason(w, 2)).results, ...(await getPastSeason(w, 1)).results]);
+      for (const w of sport === 'soccer' ? lg.with ?? [] : []) extra.push([...(await getPastSeason(w, 2)).results, ...(await getPastSeason(w, 1)).results]);
       runs.push({ id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results, { lg, extra }) });
     } catch (err) {
       console.error(`${id}: ${err.message}`);

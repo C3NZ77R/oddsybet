@@ -254,3 +254,23 @@ test('retiros: los snapshots guardados con el bug se corrigen al leerlos (sin re
   assert.ok(nextGen.length > 10 && nextGen.every((m) => !m.retired)); // sets a 4: no es retiro
 });
 
+
+test('tenis: centro del saque y forma del día por liga (shapeOf): la ATP queda en 0.64 y DAY_FORM, la WTA juega menos games', async () => {
+  const { shapeOf, MATCH_SHAPE } = await import('../lib/tennis.mjs');
+  assert.deepEqual(shapeOf('atp'), { c: 0.64, sigma: DAY_FORM });
+  assert.deepEqual(shapeOf('atp', 5), { c: 0.64, sigma: DAY_FORM }); // sigma5 sin valor: a cinco sets, la misma
+  assert.deepEqual(shapeOf(undefined), { c: 0.64, sigma: DAY_FORM });
+  assert.deepEqual(shapeOf('wta'), { c: MATCH_SHAPE.wta.c, sigma: MATCH_SHAPE.wta.sigma });
+  assert.deepEqual(shapeOf('wta125'), shapeOf('wta'));
+  assert.equal(shapeOf('challenger').sigma, DAY_FORM);
+  for (const s of Object.values(MATCH_SHAPE)) assert.ok(s.c > 0.5 && s.c < 0.7 && (s.sigma ?? DAY_FORM) > 0.02 && (s.sigma ?? DAY_FORM) < 0.08);
+  const mean = (d) => d.games.reduce((s, p, k) => s + p * k, 0);
+  const atp = matchDistFrom(0.62, 3, shapeOf('atp')), base = matchDistFrom(0.62, 3), wta = matchDistFrom(0.62, 3, shapeOf('wta')), ch = matchDistFrom(0.62, 3, shapeOf('challenger'));
+  assert.deepEqual(atp, base);
+  for (const d of [wta, ch]) { // el centro no mueve la p del partido: solo el largo
+    close(d.pA, 0.62, 1e-4);
+    close(sum(d.games), 1, 1e-9);
+  }
+  assert.ok(mean(wta) < mean(ch) && mean(ch) < mean(base), `${mean(wta)} ${mean(ch)} ${mean(base)}`);
+  assert.ok(mean(wta) > 21 && mean(wta) < 22.5, `${mean(wta)}`); // la WTA juega 21.7 games a tres sets
+});
