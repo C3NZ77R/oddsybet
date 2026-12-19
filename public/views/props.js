@@ -42,8 +42,8 @@ const valsOf = (games, sport, stat) => games.map((g) => S.statOf(sport, stat, g.
 const curSeason = (games) => Math.max(...games.map((g) => g.season).filter(Number.isFinite));
 // La misma línea del servidor (bm.propLine); con menos de MIN_GAMES partidos, la mediana de los últimos 20 + 0.5.
 // vals: del más reciente al más viejo.
-export const medianLine = (vals, stat) => {
-  const own = bm.propLine(vals, bm.NORMAL.has(stat) ? 'normal' : 'count')?.line;
+export const medianLine = (vals, stat, sport) => {
+  const own = bm.propLine(vals, bm.NORMAL.has(stat) ? 'normal' : 'count', sport)?.line;
   const med = bm.summarize(vals.slice(0, 20)).median;
   return own ?? (med == null ? 0.5 : Math.floor(med) + 0.5);
 };
@@ -502,7 +502,7 @@ async function renderDetail(el, ctx) {
   const lineOf = (stat) => mine.find((p) => p.stat === stat)?.line ?? null;
   const bt = league === 'nba' ? B.saved(store) : null;
   const btOf = (stat) => B.lineFor(bt, pk.player, stat); // [línea, cuota Más, cuota Menos] de Betano
-  const defaultLine = (stat) => btOf(stat)?.[0] ?? lineOf(stat) ?? (S.STATS[sport]?.find((d) => d.key === stat)?.binary ? 0.5 : medianLine(valsOf(games, sport, stat), stat)); // 0/1 por partido
+  const defaultLine = (stat) => btOf(stat)?.[0] ?? lineOf(stat) ?? (S.STATS[sport]?.find((d) => d.key === stat)?.binary ? 0.5 : medianLine(valsOf(games, sport, stat), stat, sport)); // 0/1 por partido
   const minutesMax = Math.ceil(Math.max(0, ...games.map((g) => g.minutes).filter(Number.isFinite)));
   // Corte de "partidos altos / bajos": la mediana de los totales (puntos o goles) de sus partidos.
   const midTotal = bm.summarize(games.map(bm.totalOf)).median, cut = midTotal == null ? null : Math.floor(midTotal);

@@ -236,3 +236,52 @@ test('getProps: un jugador Out o suspendido en el reporte de lesiones no tiene p
   assert.ok(!ids.has(out.id) && !ids.has(suspended.id), 'Out y Suspension quedan fuera');
   assert.ok(ids.has(dayToDay.id), 'Day-To-Day puede jugar: sigue');
 });
+
+test('playerProps: un partido de 0 minutos no cuenta; sin el dato de minutos (null) sí', async () => {
+  const { played } = await import('../lib/props.mjs');
+  assert.deepEqual([{ minutes: 0 }, { minutes: null }, {}, { minutes: 31 }].map(played), [false, true, true, true]);
+  const log = nbaLog();
+  const zero = { ...log.games[0], eventId: 'dnp', minutes: 0, stats: Object.fromEntries(Object.keys(log.games[0].stats).map((k) => [k, 0])) };
+  const key = (ps) => ps.map((p) => [p.id, p.p, p.mean, p.n]);
+  assert.deepEqual(key(playerProps({ ...log, games: [zero, ...log.games] }, 'basketball', ctx)), key(playerProps(log, 'basketball', ctx)));
+  const noMin = { ...zero, minutes: null };
+  assert.equal(playerProps({ ...log, games: [noMin, ...log.games] }, 'basketball', ctx).find((p) => p.stat === 'pts').n, 13);
+});
+
+test('propLine: la varianza de los conteos del baloncesto lleva su factor medido; la normal y los demás deportes, ×1', async () => {
+  const { PROP_VAR, PROP_CENTER } = await import('../public/betmath.js');
+  const vals = [3, 7, 4, 9, 2, 8, 5, 11, 6, 4, 10, 3];
+  const [plain, nba] = [propLine(vals, 'count'), propLine(vals, 'count', 'basketball')];
+  assert.ok(Math.abs(nba.variance - PROP_VAR.basketball.count * plain.variance) < 1e-12);
+  assert.equal(nba.mean, plain.mean);
+  assert.equal(propLine(vals, 'count', 'soccer').variance, plain.variance);
+  assert.equal(propLine(vals, 'normal', 'basketball').variance, PROP_VAR.basketball.normal * propLine(vals, 'normal').variance);
+  assert.equal(PROP_CENTER, 'all'); // alrededor de la media de todos: centrar en la mezcla perdió en el backtest
+  const m = vals.reduce((s, x) => s + x, 0) / vals.length;
+  assert.ok(Math.abs(plain.variance - vals.reduce((s, x) => s + (x - m) ** 2, 0) / (vals.length - 1)) < 1e-12);
+  const over = playerProps(nbaLog(), 'basketball', ctx).find((p) => p.stat === 'reb' && p.side === 'Over');
+  assert.ok(Math.abs(over.variance - propLine(nbaLog().games.map((g) => g.stats.reb), 'count', 'basketball').variance) < 1e-12);
+});
+
+test('playerProps: los factores de contexto (ctx.factors) escalan la media de su estadística y se multiplican entre sí', () => {
+  const plain = playerProps(nbaLog(), 'basketball', ctx);
+  const seen = [];
+  const up = playerProps(nbaLog(), 'basketball', { ...ctx, factors: [(stat, log, c) => (seen.push([stat, log.athlete.id, c.opp]), stat === 'pts' ? 1.1 : 1), (stat) => (stat === 'pts' ? 1.1 : 1), () => undefined] });
+  const of = (ps, stat) => ps.find((p) => p.stat === stat && p.side === 'Over');
+  assert.ok(Math.abs(of(up, 'pts').mean - of(plain, 'pts').mean * 1.21) < 1e-9);
+  assert.equal(of(up, 'reb').mean, of(plain, 'reb').mean);
+  assert.deepEqual(seen[0], ['pts', '4433188', 'DET']);
+});
+
+test('modelo de minutos: minutos recientes × tasa por minuto; apagado por defecto y mezclado con ctx.minutesMix', async () => {
+  const { minutesMean, MINUTES_MIX } = await import('../lib/props.mjs');
+  assert.equal(MINUTES_MIX, 0);
+  assert.equal(minutesMean(Array(7).fill([10, 30])), null);
+  // Medio punto por minuto siempre; los últimos 5 jugó 36 y antes 24: (0.5·36 + 0.5·30) × 0.5.
+  const pairs = [...Array(5).fill([18, 36]), ...Array(7).fill([12, 24])];
+  assert.ok(Math.abs(minutesMean(pairs) - 16.5) < 1e-12);
+  const log = nbaLog(), of = (ps) => ps.find((p) => p.stat === 'pts' && p.side === 'Over');
+  const pts = log.games.map((g) => [g.stats.pts, g.minutes]);
+  const [off, half] = [of(playerProps(log, 'basketball', ctx)), of(playerProps(log, 'basketball', { ...ctx, minutesMix: 0.5 }))];
+  assert.ok(Math.abs(half.mean - (0.5 * off.mean + 0.5 * minutesMean(pts))) < 1e-9);
+});

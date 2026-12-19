@@ -13,6 +13,7 @@ import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
+import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
 import { parseBody, rateOk } from './lib/chat.mjs';
 import { chatFromEnv } from './lib/chat-service.mjs';
 import { dbFromEnv } from './lib/db.mjs';
@@ -202,6 +203,7 @@ async function picklogRoute(req, res, url) {
     if (!tg) throw espn.httpError(503, 'El canal de Telegram no está configurado');
     return json(res, 200, await tg.run());
   }
+  if (job === 'props') return json(res, 200, await runPropsTick(proplogDeps(dbFromEnv()))); // registro de props (lib/proplog.mjs)
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
   json(res, 200, await picklog()[job]());
 }
