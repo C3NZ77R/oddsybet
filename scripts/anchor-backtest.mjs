@@ -15,7 +15,7 @@ import { leagueById } from '../public/leagues.js';
 import { getPastSeason, getSeasonResults } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
-import { anchor, lineFrom } from '../lib/book.mjs';
+import { anchor, coverAt, lineFrom } from '../lib/book.mjs';
 import { politeFetch, predict, halves } from './backtest.mjs';
 
 const OUT = new URL('../docs/accuracy.json', import.meta.url);
@@ -44,10 +44,11 @@ function lossesNormal(pred, line, model) {
   const out = {};
   if (line.ml || line.spread) {
     const [o, u] = [normalOver(mu, sigma, 0), normalOver(-mu, sigma, 0)];
-    out.ml = loss(pred.margin > 0 ? o / (o + u) : u / (o + u));
+    const w = model.pWin ?? o / (o + u); // pWin: mezcla con el moneyline (lib/book.mjs, ML_BLEND)
+    out.ml = loss(pred.margin > 0 ? w : 1 - w);
   }
   if (line.spread && pred.margin + line.spread.line !== 0) {
-    const p = normalOver(mu, sigma, -line.spread.line);
+    const p = coverAt(mu, sigma, line.spread.line); // como la publica normal(); antes normalOver crudo
     out.spread = loss(pred.margin + line.spread.line > 0 ? p : 1 - p);
   }
   if (line.total && pred.points !== line.total.line) {

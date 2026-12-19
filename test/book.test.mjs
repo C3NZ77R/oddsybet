@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT } from '../lib/book.mjs';
+import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT, coverAt, modelSpread, ML_BLEND } from '../lib/book.mjs';
 import { normalOver, scoreGrid, spreadCover } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 
@@ -100,4 +100,46 @@ test('anchor: peso 0 = la línea, peso 1 = el modelo; sin línea, el modelo', ()
   const x = marketsFor('soccer', soc).find((m) => m.key === '1x2').selections.map((s) => s.p);
   close(x[0], 0.55, 0.01);
   close(x[2], 0.2, 0.01);
+});
+
+test('coverAt: media línea como spreadCover; entera sin la devolución, y el ancla reproduce la línea entera', () => {
+  close(coverAt(5, 12.5, -5.5), spreadCover(5, 12.5, -5.5));
+  const [o, u] = [normalOver(5, 12.5, 6), 1 - normalOver(5, 12.5, 5)];
+  close(coverAt(5, 12.5, -6), o / (o + u));
+  close(coverAt(5, 12.5, -6) + coverAt(-5, 12.5, 6), 1);
+  const model = { kind: 'normal', mu: 1, sigma: 12.5, total: 220, sigmaT: 19.1 };
+  const m = anchor('basketball', model, { spread: { line: -6, p: 0.53 } }, { mu: 0, total: 0 });
+  close(marketsFor('basketball', m, { spread: -6 }).find((x) => x.key === 'spread').selections[0].p, 0.53, 1e-4);
+});
+
+test('modelSpread: simétrico, el favorito da el medio punto (halfLine(-mu) se lo daba al local con mu entero)', () => {
+  assert.deepEqual([5.2, -5.2, 5.7, -5.7, 5, -5, 0.3, -0.3].map(modelSpread), [-5.5, 5.5, -5.5, 5.5, -5.5, 5.5, -0.5, 0.5]);
+  for (const mu of [5, 2.4, 11]) assert.equal(modelSpread(mu), -modelSpread(-mu));
+  const sp = (mu) => marketsFor('basketball', { kind: 'normal', mu, sigma: 12.5, total: 220, sigmaT: 19.1 }).find((x) => x.key === 'spread').selections;
+  assert.equal(sp(5)[0].line, -5.5);
+  assert.equal(sp(-5)[0].line, 5.5);
+  close(sp(5)[0].p, sp(-5)[1].p);
+});
+
+test('impliedNormal: mezcla del ganador (moneyline y hándicap) apagada por defecto, y bandera gap a más de 3 puntos', () => {
+  const s = { sigma: 12.5, sigmaT: 19.1 };
+  const line = { ml: [0.75, 0.25], spread: { line: -6.5, p: 0.5 } };
+  const off = impliedNormal(line, s);
+  assert.equal(ML_BLEND, 0);
+  assert.equal(off.pWin, undefined);
+  assert.equal(off.gap, true); // el hándicap implica ~0.69
+  const [o, u] = [normalOver(off.mu, 12.5, 0), normalOver(-off.mu, 12.5, 0)];
+  const on = impliedNormal(line, s, 0.5);
+  close(on.pWin, (0.75 + o / (o + u)) / 2);
+  close(on.mu, off.mu);
+  assert.equal(impliedNormal({ ml: [0.7, 0.3], spread: { line: -6.5, p: 0.5 } }, s).gap, undefined);
+  assert.equal(impliedNormal({ spread: { line: -6.5, p: 0.5 } }, s, 0.5).pWin, undefined); // sin moneyline no hay mezcla
+  // El ancla lleva la bandera y, con mezcla, normal() publica pWin en el ganador sin mover el hándicap.
+  const model = { kind: 'normal', mu: 1, sigma: 12.5, total: 220, sigmaT: 19.1 };
+  const a = anchor('basketball', model, line);
+  assert.equal(a.gap, true);
+  assert.equal(a.pWin, undefined);
+  const ms = marketsFor('basketball', { ...a, pWin: on.pWin }, { spread: -6.5 });
+  close(ms.find((x) => x.key === 'ml').selections[0].p, on.pWin);
+  close(ms.find((x) => x.key === 'spread').selections[0].p, 0.5, 1e-4);
 });
