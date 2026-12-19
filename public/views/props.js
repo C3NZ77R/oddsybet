@@ -7,6 +7,8 @@ import { leagueById } from '../leagues.js';
 import * as ui from '../ui.js';
 import * as B from '../betano.js';
 import { skeleton } from '../skeleton.js';
+import * as PC from '../prop-chart.js';
+import { withParams } from '../router.js';
 
 const PAGE = 50;
 const CONCURRENCY = 4;
@@ -507,15 +509,13 @@ async function renderDetail(el, ctx) {
   const minutesMax = Math.ceil(Math.max(0, ...games.map((g) => g.minutes).filter(Number.isFinite)));
   // Corte de "partidos altos / bajos": la mediana de los totales (puntos o goles) de sus partidos.
   const midTotal = bm.summarize(games.map(bm.totalOf)).median, cut = midTotal == null ? null : Math.floor(midTotal);
-  const s = { stat: k.stat ?? statsHere[0]?.key ?? defs[0]?.key, line: k.line, side: k.side, win: 'l10', loc: 'all', rest: 'all', result: 'all', margin: 20, total: 'all', minMin: 0, mate: '', mateMode: 'with', tab: 'matchup' };
+  const s = { stat: k.stat ?? statsHere[0]?.key ?? defs[0]?.key, line: k.line, side: k.side, win: PC.tabFromParam(ctx.router?.getState().params.w), rest: 'all', result: 'all', margin: 20, total: 'all', minMin: 0, mate: '', mateMode: 'with', tab: 'matchup' };
   if (!Number.isFinite(s.line)) s.line = defaultLine(s.stat);
   const keyNow = () => propKey({ ...pk, stat: s.stat, line: s.line, side: s.side, gameId });
   store.track(keyNow(), 'view');
 
   const def = () => defOf(sport, s.stat);
   const team = sd?.team?.abbr ?? athlete.teamAbbr ?? '';
-  const winTitle = { l5: 'Últimos 5', l10: 'Últimos 10', l20: 'Últimos 20', h2h: `H2H${sd ? ` vs ${sd.oppTeam.abbr}` : ''}`, season: `Temporada ${hasCur ? cur : 'actual'}`, prev: `Temporada ${hasCur ? cur - 1 : 'anterior'}` };
-  const winShort = { l5: 'Últ. 5', l10: 'Últ. 10', l20: 'Últ. 20', h2h: 'Vs rival', season: hasCur ? String(cur) : 'Temp.', prev: hasCur ? String(cur - 1) : 'Temp. ant.' };
   const seg = (key, opts, label) => `<div class="pp-seg" role="group" aria-label="${label}">${opts.map(([v, text]) => `<button type="button" data-sv="${key}:${v}" aria-pressed="${String(s[key]) === String(v)}">${text}</button>`).join('')}</div>`;
 
   el.innerHTML = `<div class="pp pp-detail">
@@ -530,8 +530,6 @@ async function renderDetail(el, ctx) {
     <div class="pp-grid">
       <section class="pp-main" aria-label="Historial">
         <div class="pp-winbar">
-          ${seg('win', WINS.map((w) => [w, winShort[w]]), 'Periodo')}
-          <label class="pp-field">Ubicación <select data-s="loc"><option value="all">Local y visita</option><option value="home">Solo local</option><option value="away">Solo visita</option></select></label>
           ${dd('f', 'Filtros', `
             <label class="pp-field">Días de descanso <select data-s="rest"><option value="all">Todos</option><option value="0">0 (jugó el día anterior)</option><option value="1">1</option><option value="2">2</option><option value="3+">3 o más</option></select></label>
             <label class="pp-field">Compañero <select data-s="mate"><option value="">Ninguno</option>${mates.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${a.pos ? ` (${esc(a.pos)})` : ''}</option>`).join('')}</select></label>
@@ -542,6 +540,7 @@ async function renderDetail(el, ctx) {
             ${minutesMax > 0 ? `<label class="pp-field">Minutos mínimos <input type="range" min="0" max="${minutesMax}" step="1" data-s="minMin" value="0"><output data-o="minMin"></output></label>` : ''}
             <button type="button" class="pp-link" data-act="freset">Quitar filtros</button>`, 'pp-filters')}
         </div>
+        <div data-pchart></div>
         <div id="pp-ana" data-ana aria-live="polite"></div>
       </section>
       <aside class="pp-side" aria-label="Partido">
@@ -580,29 +579,19 @@ async function renderDetail(el, ctx) {
   // Partidos que pasan los filtros, con su valor de la estadística (del más reciente al más antiguo).
   function picked(window) {
     const mateLog = s.mate ? done.get(logKey(league, s.mate)) : null;
-    const opts = { window, oppId, location: s.loc, result: s.result, minMinutes: s.minMin || undefined, maxMargin: s.margin < 20 ? s.margin : undefined, daysRest: s.rest === 'all' ? undefined : s.rest, minTotal: s.total === 'high' ? cut + 1 : undefined, maxTotal: s.total === 'low' ? cut : undefined, [s.mateMode === 'with' ? 'withAthlete' : 'withoutAthlete']: mateLog ?? undefined };
-    return bm.splitGames(games, opts).map((g) => ({ g, v: S.statOf(sport, s.stat, g.stats) })).filter((x) => Number.isFinite(x.v));
+    const opts = { result: s.result, minMinutes: s.minMin || undefined, maxMargin: s.margin < 20 ? s.margin : undefined, daysRest: s.rest === 'all' ? undefined : s.rest, minTotal: s.total === 'high' ? cut + 1 : undefined, maxTotal: s.total === 'low' ? cut : undefined, [s.mateMode === 'with' ? 'withAthlete' : 'withoutAthlete']: mateLog ?? undefined };
+    if (window === undefined) return opts; // solo los filtros: el gráfico (prop-chart.js) aplica la ventana de cada pestaña
+    return PC.tabGames(games, window, { oppId, base: opts }).map((g) => ({ g, v: S.statOf(sport, s.stat, g.stats) })).filter((x) => Number.isFinite(x.v));
   }
   function ana() {
     if (!log) return str(ui.empty(athleteId == null ? 'No encontramos a este jugador en ESPN.' : 'No se pudo cargar su historial.'));
-    const d = def(), win = picked(s.win), vals = win.map((x) => x.v);
-    const h = rate(vals, s.line, s.side), sm = bm.summarize(vals);
-    const others = WINS.filter((w) => w !== s.win).map((w) => [w, rate(picked(w).map((x) => x.v), s.line, s.side)]);
+    const d = def(), win = picked(s.win);
     const chron = [...win].reverse();
-    const chart = str(ui.barChart({
-      values: chron.map((x) => x.v), labels: chron.map((x) => gameLabel(x.g)), line: s.line, title: `${statName(d, s.stat)} por partido`,
-      colorFn: (v) => (v === s.line ? 'push' : (s.side === 'Under' ? v < s.line : v > s.line) ? 'pos' : 'neg'),
-    }));
     const mins = chron.filter((x) => Number.isFinite(x.g.minutes)), ms = bm.summarize(mins.map((x) => x.g.minutes));
     let ins = [];
     try { ins = bm.insightsFor({ athlete, gamelog: log, prop: { ...pk, stat: s.stat, line: s.line, side: s.side, gameId }, statDef: d, league }); } catch (err) { console.warn('insightsFor', err); }
     const mateWait = s.mate && !done.has(logKey(league, s.mate)) ? '<p class="pp-muted">Cargando los partidos del compañero…</p>' : '';
-    return `${mateWait}<div class="pp-sum">
-        <p class="pp-big">${esc(winTitle[s.win])}: <b class="pp-hr ${hrCls(h.pct)}">${pctTxt(h.pct)}</b> <span class="pp-muted">(${h.hits} de ${h.n})</span></p>
-        <ul class="pp-wins">${others.map(([w, r]) => `<li><span>${esc(winShort[w])}</span> <b class="pp-hr ${hrCls(r.pct)}">${pctTxt(r.pct)}</b></li>`).join('')}</ul>
-        <p class="pp-avg">Promedio <b>${fmt1(sm.avg)}</b> · Mediana <b>${fmt1(sm.median)}</b> · Línea <b>${esc(fmtLine(s.line))}</b></p>
-      </div>
-      <figure class="pp-chart">${chart}</figure>
+    return `${mateWait}
       <h2 class="pp-h">Minutos jugados</h2>
       ${mins.length ? `<p class="pp-avg">Minutos: promedio <b>${fmt1(ms.avg)}</b> · mediana <b>${fmt1(ms.median)}</b></p><figure class="pp-chart">${str(ui.barChart({ values: mins.map((x) => x.g.minutes), labels: mins.map((x) => gameLabel(x.g)), line: Math.round(ms.avg * 10) / 10, title: 'Minutos por partido', colorFn: () => 'var(--teal)' }))}</figure>` : '<p class="pp-muted">ESPN no publica minutos para estos partidos.</p>'}
       ${injuryCard()}
@@ -672,6 +661,10 @@ async function renderDetail(el, ctx) {
   function paint() {
     root.querySelector('[data-hctl]').innerHTML = hctl();
     root.querySelector('[data-ana]').innerHTML = ana();
+    const house = btOf(s.stat)?.[0] ?? lineOf(s.stat), base = mine.find((p) => p.stat === s.stat && Number.isFinite(p.variance));
+    chart.update({ games, valueOf: (g) => S.statOf(sport, s.stat, g.stats), stat: statName(def(), s.stat).toLowerCase(), side: s.side, line: s.line, tab: s.win, base: picked(),
+      houseLine: house, houseLabel: btOf(s.stat) ? 'Betano' : 'Oddsy', oppId, oppAbbr: sd?.oppTeam?.abbr, venue: sd?.mine ?? null, fixedLine: !!def()?.binary,
+      model: base ?? null, modelWhy: gameId == null ? 'Sin partido próximo, el modelo no calcula probabilidad.' : 'El modelo no tiene probabilidad para esta estadística.' });
     const panel = root.querySelector('[data-panel]');
     panel.innerHTML = s.tab === 'lineup' ? lineupPanel() : s.tab === 'insights' ? insightsPanel() : matchupPanel();
     panel.setAttribute('aria-labelledby', `pp-tab-${s.tab}`);
@@ -686,8 +679,10 @@ async function renderDetail(el, ctx) {
     root.querySelector('[data-o="margin"]').textContent = s.margin < 20 ? `≤ ${s.margin}` : 'Cualquiera';
     const mo = root.querySelector('[data-o="minMin"]');
     if (mo) mo.textContent = s.minMin;
-    history.replaceState(history.state, '', `#/${league}/props/${keyNow()}`); // enlace compartible sin volver a montar la vista
+    history.replaceState(history.state, '', withParams(`#/${league}/props/${keyNow()}`, { ...ctx.router?.getState().params, w: s.win === PC.DEFAULT_TAB ? null : s.win })); // enlace compartible sin volver a montar la vista
   }
+  const chart = PC.createPropChart({ onTab: (id) => { s.win = id; paint(); }, onLine: (v) => { s.line = v; paint(); } });
+  root.querySelector('[data-pchart]').replaceWith(chart.el);
   paint();
   for (const i of hurt) loadLog(api, league, i.athlete.id).then(() => root.isConnected && paint());
 
