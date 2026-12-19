@@ -8,26 +8,12 @@
 //   se insertan con append(), no dentro de h`...`.
 import { leagueById } from './leagues.js';
 
-const SAFE = Symbol.for('oddsy.safe');
-class Safe {
-  constructor(s) { this.s = s; this[SAFE] = true; }
-  toString() { return this.s; }
-}
-const isSafe = (v) => v != null && v[SAFE] === true;
-export const raw = (s) => new Safe(String(s ?? ''));
+import { raw, esc, h, uid, node } from './ui/html.js';
+export { raw, esc, h };
+// Componentes base del sistema de diseño (tarjeta, chips, pestañas, hoja, tooltip, medidor…): docs/architecture.md.
+export * from './ui/components.js';
+export * from './ui/overlays.js';
 
-const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const esc = (v) => (isSafe(v) ? v.s : v == null ? '' : String(v).replace(/[&<>"']/g, (c) => ESC[c]));
-const part = (v) => (Array.isArray(v) ? v.map(part).join('') : v == null || v === false ? '' : esc(v));
-
-export function h(strings, ...vals) {
-  let out = strings[0];
-  for (let i = 0; i < vals.length; i++) out += part(vals[i]) + strings[i + 1];
-  return new Safe(out);
-}
-
-let seq = 0;
-const uid = (p = 'u') => `${p}-${++seq}`;
 const safeUrl = (u) => (typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(u) ? u : '');
 const hexColor = (c) => (typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c) ? `#${c.replace('#', '')}` : null);
 const initials = (s) => String(s ?? '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
@@ -306,7 +292,6 @@ export function barChart({ values = [], labels = [], line = null, colorFn, title
 const norm = (o) => (o && typeof o === 'object'
   ? { value: o.value ?? o.id ?? o.key, label: o.label ?? o.title ?? o.name ?? String(o.value ?? o.id ?? o.key) }
   : { value: o, label: String(o) });
-const node = (tag, cls) => Object.assign(document.createElement(tag), cls ? { className: cls } : {});
 
 // Menú desplegable. multi=true usa casillas y onChange recibe un array (vacío = "Todos").
 export function dropdown({ label = '', options = [], value, multi = false, onChange, placeholder = 'Todos' } = {}) {
@@ -358,7 +343,9 @@ export function dropdown({ label = '', options = [], value, multi = false, onCha
 
 // Tabla ordenable. columns: [{ key, label, render?(row) → Safe|texto, sort?(row) → valor, align?, className?, sortable?, defaultDir? }]
 // render debe devolver h`...` para HTML (un string normal se escapa). Devuelve el contenedor con .setRows(rows).
-export function sortableTable({ columns = [], rows = [], sortKey = null, sortDir = 'desc', onRowClick, pageSize = 100, emptyText = 'No hay resultados.', caption = '' } = {}) {
+// La cabecera queda fija al desplazar y, salvo pinFirst: false, también la primera columna (styles.css, «Tablas»).
+// pinFirst: 2 fija las dos primeras: la primera debe ser angosta (un número, un botón) y mide --pin-w (44 px).
+export function sortableTable({ columns = [], rows = [], sortKey = null, sortDir = 'desc', onRowClick, pageSize = 100, emptyText = 'No hay resultados.', caption = '', pinFirst = true } = {}) {
   const wrap = node('div', 'table-wrap');
   let data = rows, key = sortKey, dir = sortDir, limit = pageSize, shown = [];
   const valueOf = (c, r) => (c.sort ? c.sort(r) : r?.[c.key]);
@@ -380,7 +367,7 @@ export function sortableTable({ columns = [], rows = [], sortKey = null, sortDir
   function draw(focusKey) {
     const all = sorted();
     shown = all.slice(0, limit);
-    wrap.innerHTML = h`<table class="tbl">${caption ? h`<caption class="sr-only">${caption}</caption>` : ''}
+    wrap.innerHTML = h`<table class="${pinFirst === 2 ? 'tbl tbl-pin tbl-pin2' : pinFirst ? 'tbl tbl-pin' : 'tbl'}">${caption ? h`<caption class="sr-only">${caption}</caption>` : ''}
       <thead><tr>${columns.map((c) => h`<th scope="col" class="${[c.className, c.align && `al-${c.align}`].filter(Boolean).join(' ')}"${c.key === key ? raw(` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"`) : ''}>${c.sortable === false
         ? c.label
         : h`<button type="button" class="th-sort" data-key="${c.key}">${c.label}<span class="sort-ind" aria-hidden="true">${c.key === key ? (dir === 'asc' ? '▲' : '▼') : ''}</span></button>`}</th>`)}</tr></thead>

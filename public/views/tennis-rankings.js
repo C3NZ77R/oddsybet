@@ -24,6 +24,6 @@ export default {
     el.innerHTML = h`<header class="view-head"><div><h1>Ranking ${t.name}</h1>
       <p class="hint">Top 150 en individuales, con el Elo de Oddsy.</p></div>${sourceBadge('espn')}</header>
       <p class="tn-links"><a class="gm-more" href="#/${tour}/games">Partidos ${t.name} →</a><a class="gm-more" href="#/tennis-rankings${TOURS[other].q}">Ranking ${TOURS[other].name} →</a></p>`;
-    el.append(sortableTable({ columns: columns(t), rows: data, sortKey: 'rank', sortDir: 'asc', caption: `Ranking ${t.name}`, onRowClick: (r) => navigate(`#/tennis-player/${encodeURIComponent(r.player.id)}${t.q}`) }));
+    el.append(sortableTable({ columns: columns(t), rows: data, sortKey: 'rank', sortDir: 'asc', pinFirst: 2, caption: `Ranking ${t.name}`, onRowClick: (r) => navigate(`#/tennis-player/${encodeURIComponent(r.player.id)}${t.q}`) }));
   },
 };

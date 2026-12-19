@@ -16,6 +16,7 @@ import { router } from './router.js';
 import { skeleton, skeletonFor } from './skeleton.js';
 import { transition, kindOf } from './transitions.js';
 import { initNav, restoreTabs, heroFor, saveScroll, savedScroll } from './nav.js';
+import { initTheme } from './theme.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
@@ -353,4 +354,5 @@ initChat();
 initFabs();
 initTips();
 initScrollHints();
+initTheme();
 route();
