@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT } from '../lib/book.mjs';
+import { lineOf, lineFrom, impliedNormal, impliedPoisson, anchor, MODEL_WEIGHT, QUARTER_TOTALS, totalOk } from '../lib/book.mjs';
 import { normalOver, scoreGrid, spreadCover } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 
@@ -100,4 +100,65 @@ test('anchor: peso 0 = la línea, peso 1 = el modelo; sin línea, el modelo', ()
   const x = marketsFor('soccer', soc).find((m) => m.key === '1x2').selections.map((s) => s.p);
   close(x[0], 0.55, 0.01);
   close(x[2], 0.2, 0.01);
+});
+
+// El 1X2 de la casa se publica tal cual: con ρ fijo las dos λ no clavan su empate (0.274 contra 0.29 en la pareja;
+// 0.160 contra 0.147 en el favorito) y la doble oportunidad salía hasta 0.016 lejos del mercado.
+test('anchor de fútbol: 1X2, doble oportunidad y empate no válido son los del mercado; las λ cotizan el resto', () => {
+  const model = { kind: 'poisson', lh: 1.3, la: 1.2 };
+  for (const [H, D, A] of [[0.45, 0.29, 0.26], [0.766, 0.147, 0.087]]) {
+    const anchored = anchor('soccer', model, { ml: [H, D, A], total: { line: 2.5, p: 0.52 } });
+    const ms = marketsFor('soccer', anchored);
+    const ps = (key, label) => ms.find((m) => m.key === key && (!label || m.label === label)).selections.map((s) => s.p);
+    const x = ps('1x2'), dc = ps('dc'), dnb = ps('dnb');
+    [H, D, A].forEach((p, i) => close(x[i], p, 0.002));
+    close(x[0] + x[1] + x[2], 1, 1e-9);
+    [H + D, H + A, D + A].forEach((p, i) => close(dc[i], p, 0.002));
+    close(dnb[0], H / (H + A), 0.002);
+    close(dnb[0] + dnb[1], 1, 1e-9);
+    // Los hándicaps asiáticos que son el mismo resultado dicen lo mismo que el 1X2.
+    close(ps('ah', 'Hándicap asiático local -0.5')[0], H, 1e-9);
+    close(ps('ah', 'Hándicap asiático local +0.5')[0], H + D, 1e-9);
+    close(ps('ah', 'Hándicap asiático local -0.25')[0], H / (1 - D / 2), 1e-9); // media en −0.5 y media en 0, que devuelve con empate
+    // Los derivados siguen saliendo de las λ: el total de la casa se reproduce y cada mercado suma 1.
+    const ou = ps('ou', 'Total de goles 2.5');
+    close(ou[0], 0.52, 0.01);
+    close(ou[0] + ou[1], 1, 1e-9);
+    close(ps('cs').reduce((s, p) => s + p, 0), 1, 1e-9);
+    // El modelo solo (sin línea) no cambia: su 1X2 sale de la grilla.
+    assert.equal(anchored.p1x2.length, 3);
+    assert.equal(anchor('soccer', model, null).p1x2, undefined);
+  }
+});
+
+test('anchor de fútbol: con peso intermedio el 1X2 queda entre el modelo y la línea y suma 1; con peso 1, el modelo', () => {
+  const model = { kind: 'poisson', lh: 1.3, la: 1.2 }, line = { ml: [0.766, 0.147, 0.087], total: { line: 2.5, p: 0.52 } };
+  const own = marketsFor('soccer', model).find((m) => m.key === '1x2').selections.map((s) => s.p);
+  const half = anchor('soccer', model, line, 0.5).p1x2;
+  close(half.reduce((s, p) => s + p, 0), 1, 1e-9);
+  assert.ok(half[0] > own[0] && half[0] < 0.766);
+  const one = anchor('soccer', model, line, 1);
+  assert.equal(one.p1x2, undefined);
+  close(one.lh, 1.3, 1e-9);
+});
+
+test('total de goles de cuarto: lineOf lo acepta con 1X2 de tres salidas e impliedPoisson recupera las λ', () => {
+  assert.equal(QUARTER_TOTALS, true);
+  assert.ok(totalOk(2.75, [0.4, 0.3, 0.3]) && totalOk(2.25, [0.4, 0.3, 0.3]) && totalOk(3, [0.5, 0.5]));
+  assert.ok(!totalOk(2.75, [0.5, 0.5]) && !totalOk(2.75, undefined) && !totalOk(2.6, [0.4, 0.3, 0.3]) && !totalOk(null, [0.4, 0.3, 0.3]));
+  const o = { homeTeamOdds: { moneyLine: -150 }, drawOdds: { moneyLine: 280 }, awayTeamOdds: { moneyLine: 400 }, overUnder: 2.75, overOdds: -105, underOdds: -115 };
+  assert.equal(lineOf(o).total.line, 2.75);
+  // Cuota justa de la línea de cuarto: media apuesta en 2.5 y media en 3 (que devuelve con 3 goles).
+  for (const [lh0, la0, t] of [[1.7, 0.9, 2.75], [1.2, 1.1, 2.25]]) {
+    const g = scoreGrid(lh0, la0);
+    let H = 0, D = 0, lo = 0, eq = 0, hi = 0;
+    const [a, b] = t === 2.75 ? [2.5, 3] : [2, 2.5]; // la entera es b en 2.75 y a en 2.25
+    const n = Number.isInteger(a) ? a : b;
+    g.forEach((row, i) => row.forEach((p, j) => { if (i > j) H += p; else if (i === j) D += p; if (i + j < n) lo += p; else if (i + j === n) eq += p; else hi += p; }));
+    // Más gana con > n en la entera y con > la media en la otra; Menos, al revés.
+    const over = Number.isInteger(b) ? (hi + eq + hi) / 2 : (hi + hi) / 2, under = Number.isInteger(b) ? (lo + lo) / 2 : (lo + lo + eq) / 2;
+    const { lh, la } = impliedPoisson({ ml: [H, D, 1 - H - D], total: { line: t, p: over / (over + under) } });
+    close(lh, lh0, 0.01);
+    close(la, la0, 0.01);
+  }
 });
