@@ -461,3 +461,53 @@ test('ratingsFromResults: gpNow cuenta los partidos desde el último parón de 4
   assert.equal(ratingsFromResults(rs, { sport: 'soccer', asOf: Date.UTC(2026, 7, 30) }).teams.get('B').gpNow, 0); // nada desde el parón
   assert.equal(ratingsFromResults(rs, { sport: 'soccer', asOf: Date.UTC(2026, 3, 2) }).teams.get('B').gpNow, 5); // dentro de la temporada pasada
 });
+
+test('expected: en la WNBA el encogimiento de mu sube con los partidos de la temporada (del equipo con menos); la NBA, fijo', async () => {
+  const { GP_SHRINK, GP_SHRINK_OFF, shrinkOf } = await import('../lib/ratings.mjs');
+  const rt = (gh, ga) => ({ avgHome: 100, avgAway: 100, teams: new Map([['h', { gf: 105, ga: 95, gp: 82, gpNow: gh }], ['a', { gf: 100, ga: 100, gp: 82, gpNow: ga }]]) });
+  const mu = (league, gh, ga) => expected('basketball', rt(gh, ga), 'h', 'a', { league }).mu;
+  const { k0, k1, G } = GP_SHRINK.wnba;
+  close(mu('wnba', 0, 30), 10 * k0);
+  close(mu('wnba', G / 2, 40), 10 * (k0 + k1) / 2); // a media temporada, a medio camino
+  close(mu('wnba', G, 50), 10 * k1);
+  close(mu('wnba', 60, 60), 10 * k1); // con playoffs no pasa de k1
+  close(expected('basketball', { avgHome: 100, avgAway: 100, teams: new Map() }, 'x', 'y', { league: 'wnba' }).mu, 0);
+  assert.equal(shrinkOf('basketball', 'wnba'), k0); // equipo sin partidos
+  assert.equal(expected('basketball', rt(1, 1), 'h', 'a', { league: 'wnba' }).sigma, SIGMA.wnba);
+  // NBA: la rampa medida queda apagada (GP_SHRINK_OFF); sigue el fijo del deporte, igual que sin liga (backtest).
+  assert.deepEqual([GP_SHRINK.nba, SIGMA.nba, Object.keys(GP_SHRINK_OFF)], [undefined, undefined, ['nba']]);
+  for (const g of [0, 41, 82]) close(mu('nba', g, g), 10 * MU_SHRINK.basketball);
+  assert.equal(expected('basketball', rt(1, 1), 'h', 'a', { league: 'nba' }).sigma, SIGMA.basketball);
+  close(mu(undefined, 82, 82), 10 * MU_SHRINK.basketball);
+  close(mu('euroliga', 30, 30), 10 * MU_SHRINK.euroliga);
+});
+
+test('ratingsFromResults: con nivel entre ligas, quien viene de la otra liga llega con lo que hizo allá corrido por el nivel', async () => {
+  const { LEVEL } = await import('../lib/ratings.mjs');
+  const { leagueById } = await import('../public/leagues.js');
+  assert.deepEqual([leagueById('euroliga').with, leagueById('eurocup').with], [['eurocup'], ['euroliga']]);
+  assert.equal(LEVEL.euroliga.eurocup, -LEVEL.eurocup.euroliga);
+  assert.ok(LEVEL.euroliga.eurocup < 0); // la EuroCup está por debajo
+  const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString();
+  let n = 0;
+  const league = (ids, from, d0) => ids.flatMap((h) => ids.filter((a) => a !== h).map((a) => ({ id: `g${++n}`, date: day(d0 + n % 60), homeId: h, awayId: a, homeScore: 80, awayScore: 80, ...(from && { from }) })));
+  // Liga propia A–D, todos iguales; la otra W–Z igual, salvo M, que allá gana siempre por 10 y hoy juega en la propia (1 partido).
+  const own = [...league(['A', 'B', 'C', 'D'], null, 0), { id: 'm1', date: day(200), homeId: 'M', awayId: 'A', homeScore: 80, awayScore: 80 }];
+  const other = [...league(['W', 'X', 'Y', 'Z'], 'eurocup', 0), ...['W', 'X', 'Y', 'Z'].flatMap((o, i) => [0, 1, 2].map((k) => ({ id: `o${i}${k}`, date: day(100 + i + k), homeId: 'M', awayId: o, homeScore: 90, awayScore: 80, neutral: true, from: 'eurocup' })))];
+  const net = (rt, id) => rt.teams.get(id).gf - rt.teams.get(id).ga;
+  const opts = { sport: 'basketball', halfLife: Infinity, now: Date.parse(day(210)) };
+  const alone = ratingsFromResults(own, opts);
+  const joint = ratingsFromResults([...own, ...other], { ...opts, league: 'euroliga', level: { eurocup: -10 } });
+  const flat = ratingsFromResults([...own, ...other], opts);
+  assert.ok(Math.abs(net(alone, 'M')) < 0.5); // sola: un empate, equipo medio
+  assert.ok(net(flat, 'M') > 4); // unidas sin nivel: como si la otra liga valiera lo mismo
+  assert.ok(Math.abs(net(joint, 'M')) < 3 && net(joint, 'M') < net(flat, 'M') - 4); // +10 allá con la otra liga 10 abajo: cerca de la media
+  assert.ok(net(joint, 'W') < -7 && Math.abs(net(joint, 'A')) < 1.5); // los de la otra liga quedan en su nivel; los propios, en la media
+  // Las medias y la localía, solo de la liga propia; sin partidos propios, de lo que haya.
+  const hi = other.map((r) => ({ ...r, homeScore: r.homeScore + 20, awayScore: r.awayScore + 20 }));
+  close(ratingsFromResults([...own, ...hi], { ...opts, league: 'euroliga' }).avgHome, alone.avgHome);
+  close(ratingsFromResults(hi, { ...opts, league: 'euroliga' }).teams.size, 5);
+  // Fútbol (copas con with): la marca from no cambia nada.
+  const s = own.map((r) => ({ ...r, homeScore: 2, awayScore: 1 }));
+  assert.deepEqual(ratingsFromResults(s.map((r) => ({ ...r, from: 'laliga' })), { sport: 'soccer', league: 'copadelrey', now: opts.now }), ratingsFromResults(s, { sport: 'soccer', now: opts.now }));
+});

@@ -3,7 +3,8 @@
 // log-loss de cada peso del modelo (0 = solo la línea, 1 = solo el modelo) en los mercados que publica Oddsy. Básquet:
 // peso de mu (ganador y hándicap en la línea de la casa) y del total (Más/Menos en la línea). Fútbol: un peso para las
 // λ, medido en 1X2, total en la línea y ambos marcan (este último no está en la línea: prueba que las λ de la casa
-// sirven también fuera de ella). Imprime el mejor peso de toda la temporada y de cada mitad; copiar a MODEL_WEIGHT.
+// sirven también fuera de ella; el 1X2 anclado es el de la casa mezclado con el del modelo, no el de las λ: anchor →
+// p1x2). Imprime el mejor peso de toda la temporada y de cada mitad; copiar a MODEL_WEIGHT.
 // Uso: node scripts/anchor-backtest.mjs [--vigente] [liga…] (sin ligas: nba laliga epl ucl). Sin red: solo .cache/espn/.
 // --vigente: la temporada en curso (lo jugado este año calendario, como Liga BetPlay y Libertadores) contra lo anterior,
 // con red educada para los calendarios que falten (quedan en la caché).
@@ -15,7 +16,7 @@ import { leagueById } from '../public/leagues.js';
 import { getPastSeason, getSeasonResults } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
 import { marketsFor } from '../lib/markets.mjs';
-import { anchor, lineFrom } from '../lib/book.mjs';
+import { anchor, coverAt, lineFrom } from '../lib/book.mjs';
 import { politeFetch, predict, halves } from './backtest.mjs';
 
 const OUT = new URL('../docs/accuracy.json', import.meta.url);
@@ -44,10 +45,11 @@ function lossesNormal(pred, line, model) {
   const out = {};
   if (line.ml || line.spread) {
     const [o, u] = [normalOver(mu, sigma, 0), normalOver(-mu, sigma, 0)];
-    out.ml = loss(pred.margin > 0 ? o / (o + u) : u / (o + u));
+    const w = model.pWin ?? o / (o + u); // pWin: mezcla con el moneyline (lib/book.mjs, ML_BLEND)
+    out.ml = loss(pred.margin > 0 ? w : 1 - w);
   }
   if (line.spread && pred.margin + line.spread.line !== 0) {
-    const p = normalOver(mu, sigma, -line.spread.line);
+    const p = coverAt(mu, sigma, line.spread.line); // como la publica normal(); antes normalOver crudo
     out.spread = loss(pred.margin + line.spread.line > 0 ? p : 1 - p);
   }
   if (line.total && pred.points !== line.total.line) {

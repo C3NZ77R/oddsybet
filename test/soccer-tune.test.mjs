@@ -59,8 +59,8 @@ test('marketsFor: con el ajuste solo cambia «ambos marcan», y sigue sumando 1'
 test('predict del backtest: fútbol con el ajuste de la liga; básquet sin tocar', () => {
   const games = [{ id: '1', date: '2025-01-10T20:00Z', homeId: 'a', awayId: 'b', homeScore: 2, awayScore: 1 }];
   const prev = [{ id: '0', date: '2024-05-10T20:00Z', homeId: 'a', awayId: 'b', homeScore: 1, awayScore: 1 }];
-  assert.deepEqual(predict('soccer', prev, games, 'colombia')[0].model.btts, { base: BTTS_BASE.colombia, k: BTTS_K });
-  assert.equal(predict('basketball', prev, games, 'nba')[0].model.btts, undefined);
+  assert.deepEqual(predict('soccer', prev, games, { lg: { id: 'colombia', sport: 'soccer' } })[0].model.btts, { base: BTTS_BASE.colombia, k: BTTS_K });
+  assert.equal(predict('basketball', prev, games, { lg: { id: 'nba', sport: 'basketball' } })[0].model.btts, undefined);
 });
 
 test('laboratorio: bases de ambos marcan, ρ por liga, pérdida del empate y tramos por temporada', () => {

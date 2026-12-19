@@ -290,15 +290,78 @@ test('backtest: settle liquida cada mercado con el marcador final (null = devolu
   assert.equal(settle('cs', { name: '2-1' }, g), undefined);
 });
 
-test('backtest: hitBins agrupa por tramo y cuenta aciertos', async () => {
-  const { hitBins } = await import('../scripts/backtest.mjs');
+test('backtest: hitBins cuenta una fila por partido y mercado (favorito de la línea principal) y la doble oportunidad por selección', async () => {
+  const { hitBins, binRows } = await import('../scripts/backtest.mjs');
   const pr = (homeScore, awayScore) => ({ homeScore, awayScore, model: { kind: 'poisson', lh: 2.2, la: 0.6 } });
-  const b = hitBins('soccer', [pr(2, 0), pr(0, 1), pr(1, 1)]);
-  const dnb = b.dnb.reduce((s, x) => s + x.n, 0);
-  assert.equal(dnb, 4); // el empate devuelve: 2 partidos × 2 lados
-  const fav = b['1x2'].find((x) => x.said > 0.6);
-  assert.equal(fav.n, 3);
+  const games = [pr(2, 0), pr(0, 1), pr(1, 1)];
+  const b = hitBins('soccer', games);
+  const n = (k) => b[k].reduce((s, x) => s + x.n, 0);
+  assert.equal(n('dnb'), 2); // el empate devuelve; antes 4: los dos lados de cada partido
+  assert.equal(n('ou'), 3); // una línea por partido, no las ~6 del total
+  assert.equal(n('1x2'), 3);
+  const fav = b['1x2'][0];
+  assert.ok(fav.said > 0.6);
   assert.equal(fav.hit, 0.3333);
+  assert.ok(fav.lo < fav.hit && fav.hit < fav.hi && fav.lo > 0 && fav.hi < 1); // Wilson
+  assert.equal(b.dc, undefined);
+  for (const k of ['dc_0', 'dc_1', 'dc_2']) assert.equal(n(k), 3);
+  assert.equal(b.dc_0[0].hit, 0.6667); // local o empate: 2-0 y 1-1
+  assert.equal(b.dc_2[0].hit, 0.6667); // empate o visitante: 0-1 y 1-1
+  const rows = binRows('soccer', games[0]);
+  assert.equal(new Set(rows.map((r) => r.key)).size, rows.length); // ningún mercado repite fila
+  for (const r of rows.filter((x) => !x.key.startsWith('dc_'))) assert.ok(r.p >= 1 / 3, `${r.key} ${r.p}`); // el lado más probable
+});
+
+test('backtest: wilson y la suma de cuentas entre ligas', async () => {
+  const { wilson, addCounts, binsFrom } = await import('../scripts/backtest.mjs');
+  const [lo, hi] = wilson(50, 100);
+  close(lo, 0.4038, 1e-3);
+  close(hi, 0.5962, 1e-3);
+  assert.deepEqual(wilson(0, 10).map((x) => Math.round(x * 1e4) / 1e4), [0, 0.2775]);
+  const sum = addCounts([{ ml: { 6: [10, 6.5, 7] } }, { ml: { 6: [30, 19.5, 17], 7: [5, 3.7, 4] } }, undefined]);
+  assert.deepEqual(sum, { ml: { 6: [40, 26, 24], 7: [5, 3.7, 4] } });
+  const out = binsFrom(sum).ml[0];
+  assert.deepEqual([out.from, out.n, out.said, out.hit], [60, 40, 0.65, 0.6]);
+});
+
+test('backtest: gate publica solo si la mejora pareada pasa de 2 errores estándar', async () => {
+  const { gate } = await import('../scripts/backtest.mjs');
+  // 100 partidos: el modelo mejora 0.02 de media con desvío ~0.2 → se ≈ 0.02: mejor Brier, pero dentro del ruido.
+  const base = Array.from({ length: 100 }, () => 0.25);
+  const noisy = base.map((x, i) => x - 0.02 + (i % 2 ? 0.2 : -0.2));
+  const g = gate(noisy, base);
+  close(g.diff, 0.02);
+  close(g.se, 0.0201, 1e-4);
+  assert.equal(g.publish, false); // antes (brier < baseline) se publicaba
+  const steady = gate(base.map((x, i) => x - 0.02 + (i % 2 ? 0.05 : -0.05)), base);
+  close(steady.se, 0.005, 1e-4);
+  assert.equal(steady.publish, true);
+  assert.equal(gate(base.map((x) => x + 0.01), base).publish, false); // peor que la referencia
+  assert.equal(gate([0.1], [0.3]).publish, false); // sin error estándar no hay puerta que pasar
+});
+
+test('backtest: score, baseline y formBaseline llevan el Brier de cada partido sin ensuciar el JSON', () => {
+  const preds = [{ outcome: 'H', model: { kind: 'poisson', lh: 2, la: 1 } }, { outcome: 'A', model: { kind: 'poisson', lh: 2, la: 1 } }];
+  const m = score('soccer', preds);
+  assert.equal(m.each.length, 2);
+  close((m.each[0] + m.each[1]) / 2, m.brier);
+  assert.deepEqual(Object.keys(m), ['n', 'brier', 'logloss']);
+  const b = baseline('soccer', [{ homeScore: 1, awayScore: 0 }, { homeScore: 0, awayScore: 0 }], preds);
+  assert.equal(b.each.length, 2);
+  assert.deepEqual(Object.keys(b), ['brier', 'logloss']);
+});
+
+test('backtest: predictEuro usa siempre la temporada anterior y las constantes de la liga', async () => {
+  const { predictEuro } = await import('../scripts/backtest.mjs');
+  const { SIGMA, SIGMA_T } = await import('../lib/ratings.mjs');
+  const G = (id, date, homeId, awayId, homeScore, awayScore) => ({ id, date, homeId, awayId, homeScore, awayScore, neutral: false });
+  const prev = Array.from({ length: 12 }, (_, i) => G(`p${i}`, `2025-0${1 + (i % 9)}-10T18:00Z`, i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', i % 2 ? 90 : 70, i % 2 ? 70 : 90));
+  const games = [G('g1', '2025-10-01T18:00Z', 'a', 'b', 85, 80), G('g2', '2025-10-08T18:00Z', 'b', 'a', 80, 80)];
+  const out = predictEuro('euroliga', prev, games);
+  assert.equal(out.length, 1); // el empate no se mide
+  assert.equal(out[0].model.sigma, SIGMA.euroliga);
+  assert.equal(out[0].model.sigmaT, SIGMA_T.euroliga);
+  assert.ok(out[0].model.mu > 5, `${out[0].model.mu}`); // a le ganó siempre a b la temporada anterior: sin ella mu sería solo la localía
 });
 
 test('atp: slopeOf encoge un Elo sobreconfiado (pendiente < 1) y deja en paz uno calibrado', async () => {
@@ -330,4 +393,22 @@ test('tenis: el backtest de mercados cotiza con el Elo previo, arma los picks co
   const sc = score(picks);
   assert.deepEqual([sc.ml.n, sc.ml.hit, sc.ou_sets.hit], [1, 1, 0]);
   assert.deepEqual(binsOf([{ market: 'ml', p: 0.62, won: true }, { market: 'ml', p: 0.68, won: false }]), { ml: [{ from: 60, n: 2, said: 0.65, hit: 0.5 }] });
+});
+
+test('tenis: el backtest de mercados usa el centro y la forma del día de la liga y mide líneas fijas de games', async () => {
+  const { withElo, picksFor, fixedFor, compare, FIXED } = await import('../scripts/tennis-markets-backtest.mjs');
+  const { shapeOf } = await import('../lib/tennis.mjs');
+  const T = (id, date, a, b, winner, sets) => ({ ...M(id, date, a, b, winner), sets, bestOf: 3, slam: false });
+  const rows = withElo([T('1', '2026-01-05T10:00Z', 'x', 'y', 'a', [[6, 4], [6, 3]]), T('2', '2026-01-06T10:00Z', 'x', 'y', 'a', [[6, 4], [3, 6], [6, 2]])], new Map(), () => true);
+  // Por liga da lo mismo que pasar su c y su sigma a mano; con la ATP, lo de siempre (0.64 y DAY_FORM).
+  assert.deepEqual(picksFor(rows, { slope: 1, league: 'wta' }), picksFor(rows, { slope: 1, line: 'wta', ...shapeOf('wta') }));
+  assert.deepEqual(picksFor(rows, { slope: 1, league: 'atp' }), picksFor(rows, { slope: 1, sigma: 0.045 }));
+  const atp = fixedFor(rows, { slope: 1, league: 'atp' }), wta = fixedFor(rows, { slope: 1, league: 'wta' });
+  assert.equal(FIXED.length, 6);
+  assert.deepEqual([atp.n, atp.actual], [2, 23]); // 19 y 27 games
+  assert.ok(wta.mean < atp.mean && atp.logloss > 0 && wta.exact > 0 && wta.sets > 0);
+  const cmp = compare(rows, 1, 1, 'wta'), same = compare(rows, 1, 1, 'atp');
+  assert.deepEqual(cmp.shape, shapeOf('wta'));
+  assert.ok(cmp.prev && cmp.fixed.prev && !same.prev && !same.fixed.prev); // prev solo donde la liga se aparta de 0.64 y DAY_FORM
+  assert.deepEqual(cmp.fixed.prev, atp);
 });

@@ -12,7 +12,22 @@ test('progress: fracción jugada por deporte', () => {
   near(L.progress('basketball', 'nba', { period: 2, clock: 0 }), 0.5);
   near(L.progress('basketball', 'wnba', { period: 4, clock: 300 }), 0.875); // cuartos de 10 min
   near(L.progress('soccer', 'epl', { clock: 2700 }), 0.5);
-  assert.equal(L.progress('basketball', 'nba', { period: 5, clock: 100 }), 1); // prórroga: ya no queda tiempo reglamentario
+  // Prórroga: periodos extra de 5 min; cuenta el partido con las prórrogas que van, así que aún queda tiempo.
+  near(L.progress('basketball', 'nba', { period: 5, clock: 100 }), (2880 + 200) / 3180);
+  near(L.progress('basketball', 'nba', { period: 5, clock: 300 }), 2880 / 3180);
+  near(L.progress('basketball', 'nba', { period: 6, clock: 150 }), (2880 + 300 + 150) / 3480);
+  assert.equal(L.progress('basketball', 'nba', { period: 5, clock: 0 }), 1);
+  near(L.progress('basketball', 'wnba', { period: 5, clock: 150 }), (2400 + 150) / 2700);
+  // Euroliga y EuroCup: cuartos de 10 min (FIBA), no los 12 de la NBA.
+  near(L.progress('basketball', 'euroliga', { period: 2, clock: 0 }), 0.5);
+  near(L.progress('basketball', 'eurocup', { period: 4, clock: 300 }), 0.875);
+  // Fútbol: el añadido no pasa del final de su tiempo; el 2.º no baja de 0.5; la prórroga de copa ya no es de los 90'.
+  near(L.progress('soccer', 'epl', { period: 1, clock: 2820 }), 0.5);
+  near(L.progress('soccer', 'epl', { period: 1, clock: 1350 }), 0.25);
+  near(L.progress('soccer', 'epl', { period: 2, clock: null }), 0.5);
+  near(L.progress('soccer', 'epl', { period: 2, clock: 4050 }), 0.75);
+  assert.equal(L.progress('soccer', 'epl', { period: 2, clock: 5700 }), 1);
+  assert.equal(L.progress('soccer', 'copadelrey', { period: 3, clock: 6000 }), 1);
 });
 
 test('clockSecs: reloj de ESPN en texto', () => {
@@ -20,7 +35,10 @@ test('clockSecs: reloj de ESPN en texto', () => {
   assert.equal(L.clockSecs('0:07'), 7);
   assert.equal(L.clockSecs('45.2'), 45.2); // último minuto en la NBA
   assert.equal(L.clockSecs("67'"), 4020);
-  assert.equal(L.clockSecs("45'+2'"), 2700);
+  assert.equal(L.clockSecs("45'+2'"), 2820); // el añadido suma
+  assert.equal(L.clockSecs("90'+6'"), 5760);
+  assert.equal(L.clockSecs('HT'), 2700); // descanso
+  assert.equal(L.clockSecs('FT'), 5400);
   assert.equal(L.clockSecs(''), null);
   assert.equal(L.clockSecs(undefined), null);
 });
@@ -47,7 +65,10 @@ test('remaining: mezcla el promedio previo con el ritmo de hoy', () => {
 test('scoringShare: curva de anotación de la NBA por cuarto; lineal donde no hay curva', () => {
   // Solo el 4.º cuarto se aparta de lo lineal.
   for (const [f, w] of [[0, 0], [0.125, 0.125], [0.3, 0.3], [0.5, 0.5], [0.75, 0.753], [0.875, 0.8765], [1, 1]]) near(L.scoringShare('basketball', f), w, 1e-12);
-  assert.equal(L.scoringShare('soccer', 0.6), 0.6);
+  assert.equal(L.scoringShare('tennis', 0.6), 0.6);
+  // Fútbol: más goles al final. 44.5 % al descanso y 92 % al 90:00 (el resto cae en el añadido).
+  for (const [f, w] of [[0, 0], [1 / 6, 0.13], [0.5, 0.445], [5 / 6, 0.763], [1, 0.92]]) near(L.scoringShare('soccer', f), w, 1e-12);
+  assert.ok(L.scoringShare('soccer', 0.7) < 0.7);
 });
 
 test('liveOver: ya superada, sin tiempo y caso normal', () => {
@@ -70,7 +91,8 @@ test('paceZ y strength: niveles y empuje del contexto', () => {
   assert.equal(L.strength(2.4), 3);
   assert.equal(L.strength(1.2, 1), 2);
   assert.equal(L.strength(2.4, 1), 3);
-  assert.equal(L.strength(1.2, -1), 1);
+  assert.equal(L.strength(1.2, -1), 0); // temprana con el contexto en contra: se cae (antes se quedaba en 1)
+  assert.equal(L.strength(1.6, -1), 1);
   assert.deepEqual(L.LEVELS.slice(1), ['temprana', 'moderada', 'fuerte']);
 });
 
@@ -223,4 +245,70 @@ test('normLive: avance, pausa por la última jugada, prob. de ganar y boxscore',
 
 test('PRIOR: pesos del promedio previo exportados para el seguimiento', () => {
   assert.deepEqual(L.PRIOR, { player: 5, total: 8 });
+});
+
+test('prórroga: a un jugador todavía le queda por sumar (antes la P(Más) daba 0 % o 100 %)', () => {
+  const f = L.progress('basketball', 'nba', { period: 5, clock: 300 });
+  const rem = L.remaining({ current: 28, progress: L.playerShare('basketball', f), mean: 27, variance: 60 });
+  assert.ok(rem.mean > 1.5 && rem.mean < 4, String(rem.mean));
+  const p = L.liveOver('normal', 28, rem, 29.5);
+  assert.ok(p > 0.2 && p < 0.9, String(p));
+});
+
+test('foulTrouble: una sola regla de faltas, con el límite de cada liga', () => {
+  assert.equal(L.foulTrouble(4, 3, 'nba'), true);
+  assert.equal(L.foulTrouble(4, 4, 'nba'), false); // 4 en el último cuarto es normal
+  assert.equal(L.foulTrouble(5, 4, 'nba'), true);
+  assert.equal(L.foulTrouble(3, 2, 'nba'), false);
+  assert.equal(L.foulTrouble(4, undefined, 'nba'), true); // sin periodo, como antes
+  assert.equal(L.foulTrouble(3, 2, 'euroliga'), true); // FIBA: fuera con 5
+  assert.equal(L.foulTrouble(4, 4, 'euroliga'), true);
+  assert.equal(L.scriptFor('basketball', 'pts', 'Over', { margin: 2, progress: 0.8, fouls: 4, period: 4, league: 'nba' }), null);
+  assert.equal(L.scriptFor('basketball', 'pts', 'Over', { margin: 2, progress: 0.6, fouls: 4, period: 3, league: 'nba' }).s, -1);
+  assert.match(L.scriptFor('basketball', 'pts', 'Over', { margin: 2, progress: 0.6, fouls: 6, period: 3, league: 'nba' }).text, /fuera/);
+});
+
+test('minutesLeft: fuera por faltas o expulsado no suma más; el resto del contexto está apagado', () => {
+  assert.deepEqual(L.minutesLeft({ fouls: 6, league: 'nba' }), { minutes: 0, inflate: 1 });
+  assert.deepEqual(L.minutesLeft({ fouls: 5, league: 'euroliga' }), { minutes: 0, inflate: 1 });
+  assert.deepEqual(L.minutesLeft({ ejected: true }), { minutes: 0, inflate: 1 });
+  assert.equal(L.CONTEXT.on, false); // sin medir: no cambia probabilidades
+  assert.deepEqual(L.minutesLeft({ fouls: 4, period: 3, league: 'nba', margin: 25, progress: 0.7 }), { minutes: 1, inflate: 1 });
+  const on = L.minutesLeft({ fouls: 4, period: 3, league: 'nba', margin: 25, progress: 0.7 }, { ...L.CONTEXT, on: true });
+  near(on.minutes, 0.85 * 0.9);
+  assert.equal(on.inflate, 1.15);
+  const base = L.remaining({ current: 10, progress: 0.5, mean: 20, variance: 30 });
+  const cut = L.remaining({ current: 10, progress: 0.5, mean: 20, variance: 30, ...on });
+  near(cut.mean, base.mean * on.minutes);
+  near(cut.variance, base.variance * on.minutes * 1.15);
+  // Con 6 faltas la señal proyecta lo que lleva.
+  const live = { progress: 0.5, period: 3, league: 'nba', home: { id: 'h', abbr: 'H', score: 50 }, away: { id: 'v', abbr: 'V', score: 50 }, players: [{ id: 'a', teamId: 'h', stats: { pts: 4, pf: 6 } }] };
+  const [s] = L.propSignals([{ id: 'x', athleteId: 'a', player: 'A', stat: 'pts', line: 19.5, side: 'Over', kind: 'normal', mean: 20, variance: 30 }], live, 'basketball');
+  assert.equal(s.projected, 4);
+  assert.equal(s.pOver, 0);
+});
+
+test('poissonMean y totalSignal de fútbol: la media sale de la P(Más), no de la línea', () => {
+  near(L.poissonMean(2.5, 0.5), 2.674, 1e-3);
+  assert.ok(L.poissonMean(2.5, 0.6) > L.poissonMean(2.5, 0.5));
+  assert.ok(L.poissonMean(2.5, 0.4) < 2.5);
+  const g = { id: 's', league: 'epl', progress: 0.5, home: { score: 3 }, away: { score: 1 } };
+  const a = L.totalSignal(g, 2.5, 'soccer'), b = L.totalSignal(g, { line: 2.5, pOver: 0.62 }, 'soccer');
+  near(a.mean, L.poissonMean(2.5, 0.5));
+  near(b.mean, L.poissonMean(2.5, 0.62));
+  assert.equal(b.line, 2.5);
+  near(b.expected, 0.445 * b.mean); // curva de goles: al descanso va el 44.5 %
+  // En básquet la media sigue siendo la línea.
+  assert.equal(L.totalSignal({ id: 'g', progress: 0.8, home: { score: 70 }, away: { score: 70 } }, { line: 224.5, pOver: 0.55 }, 'basketball').mean, 224.5);
+});
+
+test('totalPrior y winProbs', () => {
+  const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.45, la: 1.1 });
+  const t = L.totalPrior(ms);
+  assert.equal(t.line, 2.5);
+  assert.equal(t.pOver, ms.find((m) => m.key === 'ou' && m.selections[0].line === 2.5).selections[0].p);
+  assert.equal(L.totalPrior([]), null);
+  near(L.winProbs(0.6, 'basketball').away, 0.4);
+  assert.deepEqual(L.winProbs(0.6, 'soccer'), { home: 0.6, away: null }); // 1 − local sería visitante o empate
+  assert.equal(L.winProbs(null, 'soccer'), null);
 });
