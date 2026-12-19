@@ -35,13 +35,13 @@ test('euroleague: los resultados alimentan los ratings y el modelo usa las const
   const m = expected('basketball', ratingsFromResults(rs, { sport: 'basketball', now: NOW }), 'OLY', 'PRS', { league: 'euroliga' });
   assert.equal(m.sigma, SIGMA.euroliga);
   assert.ok(m.mu > 0);
-  assert.equal(expected('basketball', { teams: new Map() }, 'a', 'b', { league: 'nba' }).sigma, SIGMA.basketball);
+  assert.equal(expected('basketball', { teams: new Map() }, 'a', 'b', { league: 'nba' }).sigma, SIGMA.nba);
 });
 
 test('ligas: las de la Euroleague y el tenis son lite; las copas suman la liga de su país', () => {
   assert.deepEqual(LEAGUES.filter((l) => l.src).map((l) => [l.id, l.code]), [['euroliga', 'E'], ['eurocup', 'U']]);
   assert.ok(LEAGUES.filter((l) => l.src || l.sport === 'tennis').every(isLite));
   assert.ok(!isLite(LEAGUES.find((l) => l.id === 'copadelrey')));
-  for (const l of LEAGUES.filter((x) => x.with)) assert.ok(l.with.every((id) => LEAGUES.some((o) => o.id === id && o.sport === l.sport && o.espn)));
+  for (const l of LEAGUES.filter((x) => x.with)) assert.ok(l.with.every((id) => LEAGUES.some((o) => o.id === id && o.sport === l.sport && (o.espn || (o.src && o.src === l.src)))));
   assert.equal(new Set(LEAGUES.map((l) => l.id)).size, LEAGUES.length);
 });

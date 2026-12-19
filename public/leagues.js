@@ -26,8 +26,9 @@ export const LEAGUES = [
   { id: 'ligue1', title: 'Ligue 1', sport: 'soccer', espn: 'fra.1' },
   // De la API pública de la Euroleague (lib/euroleague.mjs): ESPN no las cubre. code = competición en esa API. Sin
   // plantillas ni estadísticas de jugador: solo Partidos y Mejores apuestas (lite).
-  { id: 'euroliga', title: 'Euroliga', sport: 'basketball', espn: null, src: 'euroleague', code: 'E' },
-  { id: 'eurocup', title: 'EuroCup', sport: 'basketball', espn: null, src: 'euroleague', code: 'U' },
+  // with: cada una suma los resultados de la otra a sus ratings, con el nivel entre ambas (LEVEL en lib/ratings.mjs).
+  { id: 'euroliga', title: 'Euroliga', sport: 'basketball', espn: null, src: 'euroleague', code: 'E', with: ['eurocup'] },
+  { id: 'eurocup', title: 'EuroCup', sport: 'basketball', espn: null, src: 'euroleague', code: 'U', with: ['euroliga'] },
 ];
 
 // Ligas sin equipos ni jugadores de ESPN: tenis y las de otra fuente (src). Solo Partidos y Mejores apuestas.
