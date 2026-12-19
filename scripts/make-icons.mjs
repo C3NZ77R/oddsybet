@@ -48,6 +48,11 @@ function png(size, r) {
 
 const dir = new URL('../public/icons/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-writeFileSync(new URL('icon-192.png', dir), png(192, 0.3));
-writeFileSync(new URL('icon-512.png', dir), png(512, 0.3));
+// «any»: el aro grande, tal cual se ve en un escritorio o en la pantalla de arranque. «maskable»: el aro dentro de la
+// zona segura (el sistema recorta el ícono en círculo o en la forma del tema). Atajos del ícono: 96 px.
+writeFileSync(new URL('icon-192.png', dir), png(192, 0.38));
+writeFileSync(new URL('icon-512.png', dir), png(512, 0.38));
+writeFileSync(new URL('icon-maskable-192.png', dir), png(192, 0.3));
+writeFileSync(new URL('icon-maskable-512.png', dir), png(512, 0.3));
+writeFileSync(new URL('shortcut-96.png', dir), png(96, 0.36));
 writeFileSync(new URL('apple-touch-icon.png', dir), png(180, 0.34));

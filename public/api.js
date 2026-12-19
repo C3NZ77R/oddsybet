@@ -28,7 +28,7 @@ export async function get(path, params = {}, { fresh = false } = {}) {
     let res, body;
     try {
       try {
-        res = await fetch(url, { signal: ctrl.signal });
+        res = await fetch(url, { signal: ctrl.signal, ...(fresh && { cache: 'reload' }) }); // reload: el service worker no responde con lo guardado
       } catch {
         throw new Error(ctrl.signal.aborted ? SLOW : 'No se pudo conectar con el servidor. Revisa tu conexión.');
       }

@@ -11,12 +11,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Oddsy" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="application-name" content="Oddsy" />
+  <meta name="format-detection" content="telephone=no" />
+  <!-- pwa.js lo iguala al fondo del tema (claro u oscuro). -->
   <meta name="theme-color" content="#000000" />
   <!-- Tema guardado (theme.js) antes de pintar: sin esto la página parpadea en el tema del sistema. -->
   <script>try { var t = JSON.parse(localStorage.getItem('oddsy.theme')); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <!-- La fuente no frena el primer pintado: se pide como «print» y se aplica al llegar (display=swap pinta antes con la del sistema). -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" /></noscript>
   <!-- Módulos base: el navegador los pide en paralelo en vez de descubrirlos import por import. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="api.js" />
@@ -25,6 +31,18 @@
   <link rel="modulepreload" href="leagues.js" />
   <link rel="modulepreload" href="betmath.js" />
   <link rel="modulepreload" href="stats.js" />
+  <!-- El resto de lo que carga la portada (Mejores apuestas, el start_url) se pide ya y no al terminar app.js; con
+       prioridad baja para no quitarle ancho de banda al CSS, que es lo que frena el primer pintado. -->
+  <link rel="modulepreload" href="shell.js" fetchpriority="low" />
+  <link rel="modulepreload" href="betano.js" fetchpriority="low" />
+  <link rel="modulepreload" href="chat.js" fetchpriority="low" />
+  <link rel="modulepreload" href="overlay.js" fetchpriority="low" />
+  <link rel="modulepreload" href="fabs.js" fetchpriority="low" />
+  <link rel="modulepreload" href="tips.js" fetchpriority="low" />
+  <link rel="modulepreload" href="scrollhint.js" fetchpriority="low" />
+  <link rel="modulepreload" href="pwa.js" fetchpriority="low" />
+  <link rel="modulepreload" href="views/picks.js" fetchpriority="low" />
+  <link rel="modulepreload" href="picktext.js" fetchpriority="low" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="css/ui.css" />
   <link rel="stylesheet" href="css/shell.css" />
@@ -38,6 +56,7 @@
   <link rel="stylesheet" href="css/stadium.css" />
   <link rel="stylesheet" href="css/chat.css" />
   <link rel="stylesheet" href="css/nav.css" />
+  <link rel="stylesheet" href="css/pwa.css" />
 </head>
 <body>
   <a class="skip" href="#view" data-skip>Saltar al contenido</a>
@@ -85,7 +104,9 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="app.js"></script>
-  <!-- Al cargar y no solo al activar avisos: así el celular puede instalar Oddsy y recibir pantallazos compartidos. -->
-  <script>navigator.serviceWorker?.register('/sw.js').catch(() => {});</script>
+  <script type="module" src="pwa.js"></script>
+  <!-- En toda carga y no solo al activar avisos: así el celular puede instalar Oddsy, abrirla sin conexión y recibir
+       pantallazos compartidos. Tras «load»: el precache del service worker no compite con la primera carga. -->
+  <script>addEventListener('load', () => navigator.serviceWorker?.register('/sw.js').catch(() => {}));</script>
 </body>
 </html>

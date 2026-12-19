@@ -99,7 +99,7 @@ test('pantallazo compartido: sw.js lo guarda, redirige a Mis apuestas y takeShar
   vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, File });
 
   const fire = (request) => { let res; listeners.fetch({ request, respondWith: (p) => { res = p; } }); return res; };
-  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/games')), undefined); // el resto va a la red
+  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/track/bets')), undefined); // el seguimiento va siempre a la red
 
   const body = new FormData();
   body.append('ticket', new File(['png'], 'boleto.png', { type: 'image/png' }));

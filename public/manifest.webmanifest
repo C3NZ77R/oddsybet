@@ -4,19 +4,26 @@
   "short_name": "Oddsy",
   "description": "Estadísticas, cuotas propias y mejores apuestas de fútbol, básquet y tenis, con avisos de tus apuestas.",
   "lang": "es-CO",
+  "dir": "ltr",
+  "categories": ["sports", "entertainment"],
   "start_url": "/#/nba/picks",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
   "background_color": "#000000",
   "theme_color": "#000000",
+  "prefer_related_applications": false,
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Mejores apuestas", "url": "/#/nba/picks", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Mis apuestas", "url": "/#/mis-apuestas", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "En vivo", "url": "/#/nba/live", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Mejores apuestas", "short_name": "Picks", "description": "Los pronósticos de hoy", "url": "/#/nba/picks", "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "En vivo", "short_name": "En vivo", "description": "Partidos que se están jugando", "url": "/#/nba/live", "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Mis apuestas", "short_name": "Seguir", "description": "Sigue tus apuestas y recibe avisos", "url": "/#/mis-apuestas", "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }] }
   ],
   "share_target": {
     "action": "/compartir-ticket",
