@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { getMarkets, getPicks, freshness, picksOf, valueOf, MIN_ODDS } from '../lib/markets.mjs';
+import { getMarkets, getPicks, freshness, picksOf, valueOf, inSync, MIN_ODDS } from '../lib/markets.mjs';
 
 const H = 3_600_000;
 const pick = (ms, key) => ms.filter((m) => m.key === key);
@@ -228,8 +228,8 @@ test('valueOf: errores de cuota en cualquier selección y línea, de mayor a men
   const s = (name, p, betano) => ({ name, p, fair: +(1 / p).toFixed(2), ...(betano && { betano }) });
   const ou = (line, over, under) => ({ key: 'ou', label: `Total de goles ${line}`, selections: [{ ...over, line }, { ...under, line }] });
   const markets = [
-    // Favorito a 1.60 (mínima 1.75): no. Empate a 4.50 (mínima 4.20): sí. Visitante a 9.00: +35 %, sospechoso.
-    { key: '1x2', label: 'Resultado', selections: [s('Local', 0.6, 1.6), s('Empate', 0.25, 4.5), s('Visitante', 0.15, 9)] },
+    // Favorito a 1.60 (mínima 1.75): no. Empate a 4.35 (mínima 4.20): sí. Visitante a 9.00: +35 %, sospechoso.
+    { key: '1x2', label: 'Resultado', selections: [s('Local', 0.6, 1.6), s('Empate', 0.25, 4.35), s('Visitante', 0.15, 9)] },
     ou(1.5, s('Más', 0.9, 1.2), s('Menos', 0.1)), // 1.20 supera su mínima (1.17) pero paga menos de 1.25
     ou(2.5, s('Más', 0.45, 2.4), s('Menos', 0.55, 1.6)), // una línea que no es la principal también cuenta
     { key: 'ah', label: 'Hándicap asiático', selections: [s('Local', 0.5, 2.4), s('Visitante', 0.5, 1.6)] }, // mercado que no se publica
@@ -240,6 +240,28 @@ test('valueOf: errores de cuota en cualquier selección y línea, de mayor a men
   assert.deepEqual(found.map((p) => [p.market, p.name, p.line, p.side]), [['1x2', 'Empate', null, 1], ['ou', 'Más', 2.5, 0]]);
   assert.ok(found.every((p) => p.value && p.betano >= p.minOdds && p.betano >= MIN_ODDS));
   assert.deepEqual(valueOf('soccer', markets.map((m) => ({ ...m, selections: m.selections.map(({ betano, ...rest }) => rest) })), mkt), [], 'sin cuotas de Betano no hay nada que comparar');
+  // Anclado a la línea, una ventaja de más del 10 % ya es sospechosa (Empate a 4.50 = +12.5 %); con el modelo solo, desde 25 %.
+  const big = [{ key: '1x2', label: 'Resultado', selections: [s('Local', 0.6, 1.6), s('Empate', 0.25, 4.5), s('Visitante', 0.15, 6)] }];
+  assert.deepEqual(valueOf('soccer', big, mkt), []);
+  assert.equal(picksOf('soccer', [{ key: 'ml', label: 'Ganador', selections: [{ ...s('Local', 0.6, 1.9), oddsy: 1.6 }, s('Visitante', 0.4, 2)] }], mkt)[0].suspect, true); // +14 %
+  assert.equal('suspect' in picksOf('soccer', [{ key: 'ml', label: 'Ganador', selections: [s('Local', 0.6, 1.9), s('Visitante', 0.4, 2)] }])[0], false);
+  // La línea y la lectura de Betano no son de la misma hora (stale): la "ventaja" puede ser la línea que se movió.
+  assert.deepEqual(valueOf('soccer', markets, { ...mkt, stale: true }), []);
+  // La cuota mínima sale de la p por potencias si es más baja (pPow): el empate a 4.35 ya no llega a 1.05/0.23 = 4.57.
+  const pow = markets.map((m) => ({ ...m, selections: m.selections.map((x) => (x.name === 'Empate' ? { ...x, pPow: 0.23 } : x.name === 'Local' ? { ...x, pPow: 0.63 } : x)) }));
+  assert.deepEqual(valueOf('soccer', pow, mkt).map((p) => p.market), ['ou']);
+  const loc = picksOf('soccer', pow.map((m) => ({ ...m, selections: m.selections.map((x) => ({ ...x, oddsy: 1.6 })) })), mkt).find((p) => p.market === '1x2');
+  assert.deepEqual([loc.p, loc.minOdds], [0.6, 1.75], 'la del favorito no baja: se queda con la p publicada');
+});
+
+test('inSync: la línea y la lectura de Betano a menos de 1 h una de otra, y la línea de hace menos de 6 h', () => {
+  const H = 3_600_000, now = 1e12;
+  assert.equal(inSync(now, now - 0.5 * H, now), true);
+  assert.equal(inSync(now, now - 2 * H, now), false, 'línea de ESPN de ahora contra una lectura de hace 2 h');
+  assert.equal(inSync(now - 10 * H, now - 10 * H, now), false, 'línea vieja de Pinnacle, aunque la lectura sea de esa hora');
+  assert.equal(inSync(now - 5 * H, now - 5.5 * H, now), true);
+  assert.equal(inSync(null, now, now), false);
+  assert.equal(inSync(now, undefined, now), false);
 });
 
 test('getPicks: el destacado no es un sospechoso; uno que Betano paga menos de lo justo sí, marcado sin valor', async () => {
