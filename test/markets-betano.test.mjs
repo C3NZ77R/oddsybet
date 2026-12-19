@@ -188,13 +188,13 @@ test('picksOf: con un ajuste aprendido en uso el lado del pick es el más probab
   const ou = [{ key: 'ou_games', label: 'Total de games 22.5', selections: [{ name: 'Más', line: 22.5, p: 0.52, fair: 1.92, oddsy: 1.8 }, { name: 'Menos', line: 22.5, p: 0.48, fair: 2.08, oddsy: 1.95 }] }];
   const model = (v) => ({ sports: { tennis: { status: 'en_uso', v, markets: { ou_games: { a: 0, b: 1, s: -0.6 } } } } });
   assert.deepEqual(picksOf('tennis', ou).map((p) => p.name), ['Más']);
-  const [pick] = picksOf('tennis', ou, { model: model(2), league: 'atp', x: { few: 0, abs: 0 } });
+  const [pick] = picksOf('tennis', ou, { model: model(3), league: 'atp', x: { few: 0, abs: 0 } });
   assert.deepEqual([pick.name, pick.side, pick.raw], ['Menos', 1, 0.48]);
   assert.ok(pick.p > 0.6 && pick.minOdds < 1.8, `${pick.p}`);
-  // Un ajuste de otra versión del modelo base no se aplica (lib/learn.mjs, MODEL_V), ni se aplica nada con la línea de la casa.
+  // (3: MODEL_V.tennis.) Un ajuste de otra versión del modelo base no se aplica (lib/learn.mjs, MODEL_V), ni se aplica nada con la línea de la casa.
   assert.deepEqual(picksOf('tennis', ou, { model: model(1), league: 'atp' }).map((p) => [p.name, p.p]), [['Más', 0.52]]);
   const firm = [{ ...ou[0], selections: ou[0].selections.map((s, i) => ({ ...s, p: [0.56, 0.44][i] })) }];
-  assert.deepEqual(picksOf('tennis', firm, { model: model(2), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.56]]);
+  assert.deepEqual(picksOf('tennis', firm, { model: model(3), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.56]]);
 });
 
 test('picksOf: el acierto histórico sale del registro (model.bins) si el tramo junta 100 picks; si no, del backtest', () => {
@@ -204,6 +204,24 @@ test('picksOf: el acierto histórico sale del registro (model.bins) si el tramo 
   assert.deepEqual(picksOf('basketball', ml, { model: bins(150) })[0].record, { from: 70, n: 150, said: 0.74, hit: 0.61 });
   assert.deepEqual(picksOf('basketball', ml, { model: bins(60) })[0].record, acc);
   assert.deepEqual(picksOf('basketball', ml)[0].record, acc);
+});
+
+test('picksOf: un pick anclado a la línea (x.mkt) no muestra el acierto del backtest del modelo solo; el del registro sí', () => {
+  const ml = [{ key: 'ml', label: 'Ganador', selections: [{ name: 'Local', p: 0.72, fair: 1.39, oddsy: 1.32 }, { name: 'Visitante', p: 0.28, fair: 3.57, oddsy: 3.3 }] }];
+  const bins = { bins: { basketball: { ml: [{ from: 70, n: 150, said: 0.74, hit: 0.61 }] } } };
+  assert.ok(picksOf('basketball', ml)[0].record);
+  assert.equal(picksOf('basketball', ml, { x: { mkt: 1 } })[0].record, null);
+  assert.deepEqual(picksOf('basketball', ml, { model: bins, x: { mkt: 1 } })[0].record, { from: 70, n: 150, said: 0.74, hit: 0.61 });
+});
+
+test('picksOf: la doble oportunidad toma el acierto del backtest de su selección (dc_0, dc_1, dc_2)', () => {
+  const all = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8'))._bins.soccer;
+  assert.equal(all.dc, undefined);
+  const dc = (ps) => [{ key: 'dc', label: 'Doble oportunidad', selections: ['Local o empate', 'Local o visitante', 'Empate o visitante'].map((name, i) => ({ name, p: ps[i], fair: 1.3, oddsy: 1.3 })) }];
+  const want = (side, from) => all[`dc_${side}`].find((b) => b.from === from && b.n >= 20) ?? null;
+  assert.deepEqual(picksOf('soccer', dc([0.75, 0.7, 0.55]))[0].record, want(0, 70));
+  assert.deepEqual(picksOf('soccer', dc([0.55, 0.7, 0.75]))[0].record, want(2, 70));
+  assert.ok(want(0, 70) && want(2, 70));
 });
 
 test('valueOf: errores de cuota en cualquier selección y línea, de mayor a menor ventaja; fuera lo sospechoso, lo que paga menos de 1.25 y lo que no llega a la cuota mínima', () => {
@@ -225,14 +243,14 @@ test('valueOf: errores de cuota en cualquier selección y línea, de mayor a men
   // Anclado a la línea, una ventaja de más del 10 % ya es sospechosa (Empate a 4.50 = +12.5 %); con el modelo solo, desde 25 %.
   const big = [{ key: '1x2', label: 'Resultado', selections: [s('Local', 0.6, 1.6), s('Empate', 0.25, 4.5), s('Visitante', 0.15, 6)] }];
   assert.deepEqual(valueOf('soccer', big, mkt), []);
-  assert.equal(picksOf('soccer', [{ key: 'ml', label: 'Ganador', selections: [s('Local', 0.6, 1.9), s('Visitante', 0.4, 2)] }], mkt)[0].suspect, true); // +14 %
+  assert.equal(picksOf('soccer', [{ key: 'ml', label: 'Ganador', selections: [{ ...s('Local', 0.6, 1.9), oddsy: 1.6 }, s('Visitante', 0.4, 2)] }], mkt)[0].suspect, true); // +14 %
   assert.equal('suspect' in picksOf('soccer', [{ key: 'ml', label: 'Ganador', selections: [s('Local', 0.6, 1.9), s('Visitante', 0.4, 2)] }])[0], false);
   // La línea y la lectura de Betano no son de la misma hora (stale): la "ventaja" puede ser la línea que se movió.
   assert.deepEqual(valueOf('soccer', markets, { ...mkt, stale: true }), []);
   // La cuota mínima sale de la p por potencias si es más baja (pPow): el empate a 4.35 ya no llega a 1.05/0.23 = 4.57.
   const pow = markets.map((m) => ({ ...m, selections: m.selections.map((x) => (x.name === 'Empate' ? { ...x, pPow: 0.23 } : x.name === 'Local' ? { ...x, pPow: 0.63 } : x)) }));
   assert.deepEqual(valueOf('soccer', pow, mkt).map((p) => p.market), ['ou']);
-  const loc = picksOf('soccer', pow, mkt).find((p) => p.market === '1x2');
+  const loc = picksOf('soccer', pow.map((m) => ({ ...m, selections: m.selections.map((x) => ({ ...x, oddsy: 1.6 })) })), mkt).find((p) => p.market === '1x2');
   assert.deepEqual([loc.p, loc.minOdds], [0.6, 1.75], 'la del favorito no baja: se queda con la p publicada');
 });
 
@@ -267,13 +285,25 @@ test('getPicks: el destacado no es un sospechoso; uno que Betano paga menos de l
   });
 });
 
-test('picksOf: con la línea de la casa una moneda al aire (menos de 55 %) solo sale si Betano paga la cuota mínima', () => {
+test('picksOf: con la línea de la casa una moneda al aire (menos de 55 %) no sale, pague lo que pague Betano; el valor va aparte', () => {
   const ou = (p, betano) => [{ key: 'ou', label: 'Total de puntos 221.5', selections: [{ name: 'Más', line: 221.5, p, fair: 1.96, oddsy: 1.86, ...(betano && { betano }) }, { name: 'Menos', line: 221.5, p: 1 - p, fair: 2.04, oddsy: 1.93 }] }];
   const mkt = { x: { mkt: 1 } };
   assert.deepEqual(picksOf('basketball', ou(0.51), mkt), []); // 0.51 × 1.86 pierde plata
   assert.deepEqual(picksOf('basketball', ou(0.51, 1.9), mkt), []); // mínima 2.06
-  assert.equal(picksOf('basketball', ou(0.51, 2.1), mkt).length, 1);
+  assert.deepEqual(picksOf('basketball', ou(0.51, 2.1), mkt), [], 'que Betano pague de más no lo vuelve pick: selección adversa');
+  assert.equal(valueOf('basketball', ou(0.51, 2.1), mkt).length, 1, 'sigue saliendo como error de cuota');
   assert.deepEqual(picksOf('basketball', ou(0.51, 2.6), mkt), [], '+33 %: más probable un mal emparejamiento que un regalo');
   assert.equal(picksOf('basketball', ou(0.55), mkt).length, 1);
   assert.equal(picksOf('basketball', ou(0.51)).length, 1, 'sin línea de la casa la p es del modelo: no cambia');
+});
+
+test('picksOf: con la línea de la casa MIN_ODDS se mide con la cuota propia, no con la de Betano', () => {
+  const ml = (p, oddsy, betano) => [{ key: 'ml', label: 'Ganador', selections: [{ name: 'Local', p, fair: 1 / p, oddsy, betano }, { name: 'Visitante', p: 1 - p, fair: 1 / (1 - p), oddsy: 4 }] }];
+  const mkt = { x: { mkt: 1 } };
+  // Antes: 0.84 (propia 1.13) salía solo si Betano pagaba 1.25 o más, y 0.75 (propia 1.27) se caía si Betano pagaba 1.22.
+  assert.deepEqual(picksOf('basketball', ml(0.84, 1.13, 1.3), mkt), []);
+  assert.equal(picksOf('basketball', ml(0.75, 1.27, 1.22), mkt).length, 1);
+  // Sin línea, como antes: manda la cuota que leyó Betano.
+  assert.equal(picksOf('basketball', ml(0.84, 1.13, 1.3)).length, 1);
+  assert.deepEqual(picksOf('basketball', ml(0.75, 1.27, 1.22)), []);
 });

@@ -122,7 +122,8 @@ test('doble-doble y triple-doble: 0/1 por partido, una sola línea 0.5 con P(Má
   const games = Array.from({ length: 20 }, (_, i) => ({ stats: { pts: 24, reb: i % 5 ? 11 : 6, ast: 4 } })); // 80 % doble-doble
   const dd = playerProps({ athlete: { id: '7', name: 'Pívot' }, games }, 'basketball', ctx).filter((p) => p.stat === 'dd');
   assert.deepEqual(dd.map((p) => [p.side, p.line]), [['Over', 0.5], ['Under', 0.5]]); // antes: Más 1.5, imposible
-  assert.ok(Math.abs(dd[0].p - 0.8) < 0.05, `p ${dd[0].p}`); // antes: 0.40 en la línea 0.5
+  // antes: 0.40 en la línea 0.5. La media mezclada (0.8) encogida hacia la tasa base: (20·m + k·base) / (20 + k) (SHRINK)
+  assert.ok(dd[0].p > 0.6 && dd[0].p < 0.8, `p ${dd[0].p}`);
   assert.equal(dd[0].kind, 'binary');
   const r = propLine(Array(12).fill(1), 'binary');
   assert.equal(r.line, 0.5);

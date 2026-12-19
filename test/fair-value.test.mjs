@@ -162,7 +162,7 @@ test('closing: la p sin margen de Betano (potencias) en la toma y en el cierre; 
 test('tick: al cerrar guarda en x la p sin margen de la toma y del cierre (sin columna nueva); sin lectura posterior, sin CLV', async () => {
   const rows = new Map();
   const db = { rows, upsertPicks: async (rs) => rs.forEach((r) => rows.set(r.id, { ...rows.get(r.id), ...r })), dropMissing: async () => {},
-    pendingPicks: async () => [...rows.values()].filter((r) => r.status === 'pendiente'), getState: async () => ({ league: 99, from: 'x' }), saveState: async () => {} };
+    pendingPicks: async () => [...rows.values()].filter((r) => r.status === 'pendiente'), getState: async () => ({ league: 99, from: 'x' }), saveState: async () => {}, setState: async () => {} };
   const base = { source: 'live', league: 'colombia', sport: 'soccer', espnDate: '20260411', status: 'pendiente', x: { mkt: 1 }, gameStart: new Date(KO).toISOString(), market: '1x2', name: 'Local', side: 0, line: null, p: 0.6, closeOdds: null, clv: null };
   await db.upsertPicks([{ ...base, id: 'a', gameId: 'a', home: 'Local a', away: 'Visita a', betanoOdds: 1.8 }, { ...base, id: 'b', gameId: 'b', home: 'Rojo', away: 'Azul', betanoOdds: 2.2 }]);
   db.betanoCloses = async () => [hist([2.0, 3.4, 3.9], KO - 5 * H), hist([1.8, 3.5, 4.4], KO - 0.2 * H),
