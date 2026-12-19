@@ -1,7 +1,7 @@
 // Shell: boleto, enlace compartido y toast (public/shell.js). Sin DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RG_LINE, importPicks, exclusivePairs, slipModel, slipText, toastMs } from '../public/shell.js';
+import { RG_LINE, importPicks, exclusivePairs, correlatedPairs, slipModel, slipText, toastMs } from '../public/shell.js';
 import { propKey } from '../public/ui.js';
 
 const game = (side, key = 'ml', label = 'Ganador') => ({ id: `oddsy:nba:401:${key}:${label}:${side}`, label: `${side} (${label})`, price: 1.9, book: 'oddsy' });
@@ -58,4 +58,31 @@ test('exclusivePairs: en un mercado de varias líneas (tarjetas) la línea va en
   assert.equal(exclusivePairs([card('Más', 3.5), card('Menos', 5.5)]).length, 0); // 4 o 5 tarjetas ganan las dos
   assert.equal(exclusivePairs([card('Más', 3.5), card('Menos', 3.5)]).length, 1);
   assert.notEqual(card('Más', 3.5).id, card('Más', 4.5).id); // tocar Más 4.5 no quita Más 3.5 del boleto
+});
+
+test('boleto: dos mercados del mismo partido no se multiplican y se avisa', () => {
+  // Local en 1X2 a 1.50 y Local en empate no apuesta a 1.20: antes mostraba 1.80 por algo que paga ~1.50.
+  const leg = (gid, key, label, side, price) => ({ id: `oddsy:col:${gid}:${key}:${label}:${side}`, label: `${side} (${label})`, price, book: 'oddsy' });
+  const a = leg('700', '1x2', 'Resultado', 'Local', 1.5), b = leg('700', 'dnb', 'Empate no apuesta', 'Local', 1.2), c = leg('701', '1x2', 'Resultado', 'Local', 2);
+  assert.deepEqual(correlatedPairs([a, b, c]), [[a, b]]);
+  const m = slipModel([a, b]);
+  assert.equal(m.total, null);
+  assert.equal(m.blocked, true);
+  assert.equal(m.conflicts.length, 0);
+  assert.match(m.warnings[0], /«Local \(Resultado\)» y «Local \(Empate no apuesta\)» son del mismo partido/);
+  // Partidos distintos sí se combinan, sin aviso.
+  const ok = slipModel([a, c]);
+  assert.deepEqual([ok.total, ok.blocked, ok.warnings], [3, false, []]);
+  // Un prop y un mercado del mismo partido, y dos props del mismo partido, también van juntos; de otro partido no.
+  const p401 = prop('Over', 24.5), other = prop('Over', 20.5, 'Murray');
+  assert.equal(correlatedPairs([game('Local'), p401]).length, 1);
+  assert.equal(correlatedPairs([p401, other]).length, 1);
+  assert.equal(correlatedPairs([c, p401]).length, 0);
+  // Los que se excluyen salen como conflicto, no dos veces; la doble oportunidad del mismo partido cuenta como correlación.
+  const x = slipModel([game('Local'), game('Visitante')]);
+  assert.deepEqual([x.conflicts.length, x.correlated.length, x.warnings.length], [1, 0, 1]);
+  assert.equal(correlatedPairs([game('Local o empate', 'dc', 'Doble oportunidad'), game('Local')]).length, 1);
+  // Un compartido no entra en la combinada: tampoco bloquea.
+  assert.equal(slipModel([a, { ...b, shared: true }]).total, 1.5);
+  assert.equal(correlatedPairs([{ id: 'raro', label: 'x', price: 2 }, { id: 'raro2', label: 'y', price: 2 }]).length, 0);
 });
