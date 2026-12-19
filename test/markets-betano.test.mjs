@@ -263,13 +263,25 @@ test('getPicks: el destacado no es un sospechoso; uno que Betano paga menos de l
   });
 });
 
-test('picksOf: con la línea de la casa una moneda al aire (menos de 55 %) solo sale si Betano paga la cuota mínima', () => {
+test('picksOf: con la línea de la casa una moneda al aire (menos de 55 %) no sale, pague lo que pague Betano; el valor va aparte', () => {
   const ou = (p, betano) => [{ key: 'ou', label: 'Total de puntos 221.5', selections: [{ name: 'Más', line: 221.5, p, fair: 1.96, oddsy: 1.86, ...(betano && { betano }) }, { name: 'Menos', line: 221.5, p: 1 - p, fair: 2.04, oddsy: 1.93 }] }];
   const mkt = { x: { mkt: 1 } };
   assert.deepEqual(picksOf('basketball', ou(0.51), mkt), []); // 0.51 × 1.86 pierde plata
   assert.deepEqual(picksOf('basketball', ou(0.51, 1.9), mkt), []); // mínima 2.06
-  assert.equal(picksOf('basketball', ou(0.51, 2.1), mkt).length, 1);
+  assert.deepEqual(picksOf('basketball', ou(0.51, 2.1), mkt), [], 'que Betano pague de más no lo vuelve pick: selección adversa');
+  assert.equal(valueOf('basketball', ou(0.51, 2.1), mkt).length, 1, 'sigue saliendo como error de cuota');
   assert.deepEqual(picksOf('basketball', ou(0.51, 2.6), mkt), [], '+33 %: más probable un mal emparejamiento que un regalo');
   assert.equal(picksOf('basketball', ou(0.55), mkt).length, 1);
   assert.equal(picksOf('basketball', ou(0.51)).length, 1, 'sin línea de la casa la p es del modelo: no cambia');
+});
+
+test('picksOf: con la línea de la casa MIN_ODDS se mide con la cuota propia, no con la de Betano', () => {
+  const ml = (p, oddsy, betano) => [{ key: 'ml', label: 'Ganador', selections: [{ name: 'Local', p, fair: 1 / p, oddsy, betano }, { name: 'Visitante', p: 1 - p, fair: 1 / (1 - p), oddsy: 4 }] }];
+  const mkt = { x: { mkt: 1 } };
+  // Antes: 0.84 (propia 1.13) salía solo si Betano pagaba 1.25 o más, y 0.75 (propia 1.27) se caía si Betano pagaba 1.22.
+  assert.deepEqual(picksOf('basketball', ml(0.84, 1.13, 1.3), mkt), []);
+  assert.equal(picksOf('basketball', ml(0.75, 1.27, 1.22), mkt).length, 1);
+  // Sin línea, como antes: manda la cuota que leyó Betano.
+  assert.equal(picksOf('basketball', ml(0.84, 1.13, 1.3)).length, 1);
+  assert.deepEqual(picksOf('basketball', ml(0.75, 1.27, 1.22)), []);
 });

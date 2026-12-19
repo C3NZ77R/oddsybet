@@ -27,7 +27,8 @@ test('marketRows: p del modelo en la línea de la casa, casa sin margen y sin de
   assert.deepEqual(rows.map((r) => r.market), ['ml', 'spread']); // el total cayó justo en la línea
   const [ml, sp] = rows;
   assert.ok(Math.abs(ml.book - (1 / 1.5) / (1 / 1.5 + 1 / 2.5)) < 1e-12);
-  assert.ok(Math.abs(sp.p - normalOver(6, 12, 4.5)) < 1e-12);
+  // Como la publica normal() (coverAt): sin el margen 0, no el normalOver crudo.
+  assert.ok(Math.abs(sp.p - normalOver(6, 12, 4.5) / (normalOver(6, 12, 0) + normalOver(-6, 12, 0))) < 1e-12);
   assert.equal(ml.won, true);
   assert.equal(sp.won, true); // 5 − 4.5 > 0
   assert.equal(marketRows({ id: '1', margin: 4.5, points: 0, model }, { spread: { line: -4.5, odds: [1.9, 1.9] } }).length, 0);
