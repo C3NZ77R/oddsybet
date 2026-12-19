@@ -138,3 +138,29 @@ Curva de los jugadores (`playerShare` en `public/live.js`, `PLAYER_CURVE`): 26.8
 
 `lib/corners.mjs` + `data/stats-colombia.json` (córners, tarjetas y árbitro por partido; `node scripts/stats-snapshot.mjs`, incremental y en serie). Un mercado solo se publica si pasa la puerta: `node scripts/stats-backtest.mjs --write` ajusta con los partidos anteriores a 2026-01-01 (shrink de equipo, shrink de árbitro, dependencia entre lados), evalúa walk-forward con los posteriores y escribe en `data/stats-gate.json` los mercados cuyo log-loss le gana a la media de liga por más de 2 errores estándar (diferencia pareada). `statMarketsFor` lee ese archivo; sin mercados aprobados no pide nada a ESPN. Corrida 2026-12-19 (418 partidos de evaluación): tarjetas no pasan (total −0.0027 ± 0.0052) y dejaron de publicarse; córners pasan visita (−0.0198 ± 0.0063) y «más córners» (−0.0181 ± 0.0066), no el total ni el local. Los dos lados se unen con una cópula de Frank (`jointGrid`): en córners (θ < 0) mejora el total 3.3 EE y está adoptada; en tarjetas (θ > 0) arregla el empate pero ensancha el total, y queda apagada. Efecto de árbitro (`refPrior`): implementado y apagado (tarjetas +1.8 EE, no llega a 2; además habría que conocer el árbitro antes del partido).
 
+
+## Navegación (`public/router.js`)
+
+Todo el estado de pantalla vive en el hash: `#/{liga}/{vista}[/{id}][?clave=valor…]`. Liga, vista y detalle abierto van en la ruta; pestaña, fecha, filtros y orden van en la query. Recargar o compartir el enlace reproduce la pantalla y atrás/adelante funcionan. Los enlaces de siempre (`#/nba/props/{propKey}`, `#/tennis-player/{id}?tour=wta`, `#/share?p=`…) siguen valiendo.
+
+```js
+import { navigate, getState, onChange, setParam, setParams, back } from './router.js'; // o ctx.router en una vista
+
+getState();                       // { league: 'nba', view: 'games', id: '401…'|null, params: { tab: 'player' }, hash }
+navigate('#/nba/games/401');      // o navigate({ view: 'games', id: '401', params: { tab: 'player' } }, { replace })
+setParam('sort', 'edge');         // filtro/orden/fecha: reemplaza la entrada (no llena el historial). null lo quita
+setParams({ date: '20261220', soon: null });
+setParam('sheet', 'filtros', { push: true }); // hoja o panel: atrás lo cierra y el enlace lo reabre
+const off = ctx.router.onChange((state, prev, info) => { // info: { direction: 'push'|'back'|'forward'|'replace', routeChanged, programmatic }
+  aplicar(state.params);
+  return true;                    // «ya lo apliqué»: atrás/adelante sobre parámetros no vuelve a montar la vista
+});
+back('#/nba/games');              // history.back() si la pantalla anterior es esa; si no, navega a ella
+```
+
+- Una vista lee sus parámetros al montar (`ctx.query` o `getState().params`) y escribe cada cambio con `setParam`; el valor por defecto se escribe como `null` para no ensuciar la URL. `setParam` nunca vuelve a montar la vista. Si un cambio de solo parámetros llega por atrás/adelante o por un enlace y ningún `onChange` devuelve `true`, app.js monta la vista de nuevo desde la URL. Lo suscrito con `ctx.router.onChange` se suelta solo al desmontar.
+- Pestañas (`public/nav.js`): cualquier `role="tablist"` cuyas pestañas tengan id `{grupo}-t-{pestaña}`, o `data-url-param` en el tablist y `data-url-value` en cada pestaña, queda en la URL al pulsarla y se reabre al cargar (`restoreTabs`, lo llama app.js tras `render`). En el detalle de un partido: `?tab=player&panel=lineup`.
+- Capas sin URL (boleto, chat, hojas): `openOverlay`/`closeOverlay` de `public/overlay.js`, como antes; atrás las cierra.
+- Enlaces de volver (`.gm-back`, `.pp-back` o `data-back`): si se llegó desde esa pantalla son un atrás de verdad (la lista conserva fecha, filtros y scroll). Al ir atrás/adelante app.js repone el scroll de la pantalla.
+- Carga (`public/skeleton.js`, `public/progressive.js`): `skeleton(kind, { count })` con `kind` = `games`, `games-view`, `game`, `game-body`, `picks`, `props`, `prop`, `card`, `rows`, `table`, `chips`, `text` devuelve HTML seguro con la forma del contenido. `createSlots(claves, load, onSettle)` reparte una carga en huecos de orden fijo que se pintan al llegar y se reintentan por separado (`slots.retry(clave)`); Partidos lo usa por día y, en «Empiezan en», por liga.
+- Transiciones (`public/transitions.js`, estilos en `css/nav.css`): `transition(update, { kind, hero })` envuelve un cambio de DOM en la View Transitions API; sin soporte o con «reducir movimiento» lo aplica directo. app.js la usa al cambiar de vista: una tarjeta con `data-vt-card` (o `.gm-card`) crece hasta el elemento con `data-vt-hero` (o `.gm-head`) del detalle.

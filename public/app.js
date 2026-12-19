@@ -8,10 +8,14 @@ import { statOf } from './stats.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
 import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
 import { initChat } from './chat.js';
-import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
+import { openOverlay, closeOverlay } from './overlay.js';
 import { initFabs } from './fabs.js';
 import { initTips } from './tips.js';
 import { initScrollHints } from './scrollhint.js';
+import { router } from './router.js';
+import { skeleton, skeletonFor } from './skeleton.js';
+import { transition, kindOf } from './transitions.js';
+import { initNav, restoreTabs, heroFor, saveScroll, savedScroll } from './nav.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
@@ -24,7 +28,6 @@ const viewsOf = (lg) => (isLite(lg) ? ['games', 'picks'] : LEAGUE_VIEWS);
 const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
 const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
-const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // '#/nba/props/abc?x=1' → { name, league, params, query } | null
 function parse(hash) {
@@ -44,18 +47,17 @@ function parse(hash) {
 }
 
 function navigate(hash, { replace = false } = {}) {
-  const target = hash.startsWith('#') ? hash : `#${hash.startsWith('/') ? '' : '/'}${hash}`;
-  if (target === location.hash) return route();
-  if (replace) location.replace(target);
-  else location.hash = target;
+  if (!router.navigate(hash, { replace })) route(); // ya se estaba ahí: se vuelve a montar (reintento)
 }
 
 // ---------- router ----------
-let seq = 0, cleanup = null, lastKey = '', lastRoute = ''; // lastRoute: la vista abierta, para volver a ella
+let seq = 0, cleanup = null, lastKey = '', lastRoute = '', lastDetail = false; // lastRoute: la vista abierta, para volver a ella
+let offs = []; // suscripciones al enrutador de la vista montada
 function runCleanup() {
   const fn = cleanup;
   cleanup = null;
   try { fn?.(); } catch (err) { console.error(err); }
+  for (const off of offs.splice(0)) off();
 }
 
 async function route() {
@@ -66,6 +68,7 @@ async function route() {
   // Aviso, atajo o captura: abre Mis apuestas sobre la vista que estaba (antes mandaba a la NBA y cambiaba la liga guardada).
   if (r.name === 'mis-apuestas') { openSlip('apuestas', r.query); return location.replace(lastRoute || defaultHash()); }
   const my = ++seq;
+  saveScroll(lastRoute); // para volver a esta pantalla donde se dejó
   lastRoute = location.hash;
   runCleanup();
   if (r.league && r.league.id !== store.get('league')) store.set('league', r.league.id);
@@ -75,27 +78,29 @@ async function route() {
   const main = $('#view');
   const el = document.createElement('div');
   el.className = `view view-${r.name} view-enter`;
-  el.innerHTML = ui.loading();
+  el.innerHTML = skeleton(skeletonFor(r.name, r.params.id != null));
   main.setAttribute('aria-busy', 'true');
   const key = `${r.name}/${league.id}/${r.params.id ?? ''}`;
   const fresh = key !== lastKey;
   const swap = () => { if (my !== seq) return; main.replaceChildren(el); if (fresh) window.scrollTo(0, 0); }; // my !== seq: ya entró otra vista
-  // Vista nueva: fundido corto entre la anterior y la que entra (View Transitions); sin soporte, o con movimiento
-  // reducido, el cambio es directo. Se espera al cambio para que la vista se pinte ya dentro del documento.
-  if (fresh && lastKey && document.startViewTransition && !reduced.matches) {
-    const t = document.startViewTransition(swap);
-    t.ready.catch(() => {}); // girar el teléfono a mitad del fundido lo aborta: no es un error
-    const bail = setTimeout(() => t.skipTransition(), 500); // sin cuadros (pestaña de fondo, equipo lento) el fundido no retiene la vista
-    await t.updateCallbackDone.catch(() => {});
-    clearTimeout(bail);
+  // Vista nueva: transición entre la anterior y la que entra (transitions.js: la tarjeta pulsada se expande al detalle,
+  // el detalle se retira al volver, fundido entre secciones); sin soporte, o con movimiento reducido, el cambio es
+  // directo. Se espera al cambio para que la vista se pinte ya dentro del documento.
+  const toDetail = r.params.id != null, past = /^(back|forward)$/.test(router.direction);
+  if (fresh && lastKey) {
+    const hero = toDetail ? heroFor(location.hash) : null;
+    await transition(swap, { hero, kind: kindOf({ direction: router.direction, toDetail, fromDetail: lastDetail, hero: !!hero }) });
     if (my !== seq) return;
   } else swap();
+  lastDetail = toDetail;
   // También al abrir un detalle o cambiar de liga: el enlace pulsado desaparece y el foco caería en <body>.
   if (fresh && lastKey) main.focus({ preventScroll: true });
   lastKey = key;
   setTitle(NAMES[r.name], r.league);
 
-  const ctx = { league: league.id, leagueInfo: league, route: r.name, params: r.params, query: r.query, api, store, ui, navigate };
+  // ctx.router: el enrutador (router.js); lo que la vista suscriba con onChange se suelta solo al desmontarla.
+  const scoped = Object.assign(Object.create(router), { onChange: (fn) => { const off = router.onChange(fn); offs.push(off); return off; } });
+  const ctx = { league: league.id, leagueInfo: league, route: r.name, params: r.params, query: r.query, api, store, ui, navigate, router: scoped };
   try {
     const mod = (await import(`./views/${r.name}.js`).catch((err) => {
       throw new Error(`No se pudo cargar la vista «${NAMES[r.name]}». ${err.message}`);
@@ -104,6 +109,10 @@ async function route() {
     if (!mod?.render) throw new Error(`La vista «${NAMES[r.name]}» no exporta render().`);
     setTitle((typeof mod.title === 'function' ? mod.title(ctx) : mod.title) || NAMES[r.name], r.league);
     const ret = await mod.render(el, ctx);
+    if (my === seq) {
+      restoreTabs(el); // las pestañas que diga la URL
+      if (fresh && past) requestAnimationFrame(() => { if (my === seq) window.scrollTo(0, savedScroll(location.hash)); }); // atrás/adelante: donde se dejó
+    }
     if (typeof ret !== 'function') return;
     if (my === seq) cleanup = ret;
     else try { ret(); } catch (err) { console.error(err); }
@@ -330,7 +339,8 @@ wide.addEventListener('change', syncSlip);
 
 store.on('picks', renderSlip);
 
-window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
+router.onRoute(() => route()); // router.js escucha hashchange (y descarta los que solo cierran una capa: overlay.js)
+initNav($('#view'));
 // Tocar un aviso con Oddsy abierto: el service worker pide abrir Mis apuestas (sin sacar a la persona de su vista).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const hash = e.data?.type === 'open' ? new URL(e.data.url, location.origin).hash : '';

@@ -8,6 +8,9 @@ import { ui as baseUi, dataOf, propKey, ymd } from '../ui.js';
 import { mainTotal } from '../live.js';
 import * as B from '../betano.js';
 import { formDots, formSection } from '../tennis-form.js';
+import { router } from '../router.js';
+import { skeleton } from '../skeleton.js';
+import { createSlots, pickKey, tally } from '../progressive.js';
 
 const DAYS = 15; // hoy + 14
 const TENNIS_DAYS = 3; // ESPN solo publica el cuadro de los próximos días
@@ -130,7 +133,7 @@ function cardHtml(g, league, extra) {
   const event = [extra.title, g.tournament, g.round].filter(Boolean).join(' · '); // title: liga, en «Empiezan en»
   const o = mainParts(g, extra.mk, extra.ctx);
   return `<article class="gm-card" data-id="${esc(g.id)}" data-league="${esc(league)}">
-    <div class="gm-top"><span class="gm-status" data-status>${statusHtml(g)}${extra.title ? ` · ${esc(ui.ago(g.start))}` : ''}</span>${event ? `<span class="gm-event">${esc(event)}</span>` : ''}</div>
+    <div class="gm-top"><span class="gm-status" data-status>${statusHtml(g)}${extra.title || extra.soon ? ` · ${esc(ui.ago(g.start))}` : ''}</span>${event ? `<span class="gm-event">${esc(event)}</span>` : ''}</div>
     <div class="gm-teams"><div class="gm-mkh" data-slot="mkh">${o.mkh}</div>${teamRow(g, first, tennis, o[first])}<div data-slot="draw">${o.draw}</div>${teamRow(g, last, tennis, o[last])}</div>
     <div data-slot="main">${o.main}</div>
     <div class="gm-foot">
@@ -175,7 +178,7 @@ async function renderList(root, ctx, lg, state) {
     <nav class="gm-dates gm-soon" aria-label="Empiezan pronto" data-soonbar></nav>
     <nav class="gm-dates" aria-label="Fechas" data-dates></nav>
     <p class="gm-livebar" data-livebar hidden><button type="button" class="btn sm" data-pause aria-pressed="false">Pausar actualización</button></p>
-    <div class="gm-list" data-list>${ui.loading()}</div>
+    <div class="gm-list" data-list>${skeleton('games')}</div>
     <p class="gm-src" data-note hidden></p>`;
 
   const q = ctx.query;
@@ -183,11 +186,22 @@ async function renderList(root, ctx, lg, state) {
   state.sport = LEAGUES.some((l) => l.sport === q?.get('sport')) ? q.get('sport') : lg.sport;
   const today = new Date();
   const days = Array.from({ length: tennis ? TENNIS_DAYS : DAYS }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i));
-  const res = await Promise.allSettled(days.map((d) => api.games(lg.id, ymd(d)).then(dataOf)));
-  if (state.dead) return;
-  const byDate = new Map();
-  res.forEach((r, i) => {
-    if (r.status === 'fulfilled' && r.value?.length) byDate.set(ymd(days[i]), r.value);
+  const dayKeys = days.map(ymd);
+  const byDate = new Map(); // fecha → partidos, solo los días que ya llegaron con partidos
+  const wanted = ctx.query?.get('date');
+  // Cada día es un hueco: se pinta al llegar su respuesta (antes se esperaban las 15 juntas) y, si falla, se reintenta solo.
+  const slots = createSlots(dayKeys, (k, opts) => api.get('/api/games', { league: lg.id, date: k }, opts).then(dataOf), (s) => {
+    if (state.dead) return;
+    if (s.status === 'ok' && s.value?.length) byDate.set(s.key, s.value);
+    else byDate.delete(s.key);
+    drawDates();
+    if (state.soon) return;
+    if (state.date == null) {
+      const k = pickKey(slots.list(), wanted); // el día de la URL o el primero con partidos; null = aún no se sabe
+      if (k === null) return;
+      state.date = k ?? null;
+      drawList();
+    } else if (s.key === state.date) drawList();
   });
 
   root.querySelector('[data-badges]').innerHTML = ui.sourceBadge(lg.id === 'challenger' ? 'livescore' : 'espn') + ui.sourceBadge('oddsy');
@@ -207,9 +221,6 @@ async function renderList(root, ctx, lg, state) {
     return state.markets.get(key);
   };
 
-  const dates = [...byDate.keys()];
-  const wanted = ctx.query?.get('date');
-  state.date = byDate.has(wanted) ? wanted : dates[0];
   const label = (k) => {
     const d = days.find((x) => ymd(x) === k);
     const i = days.indexOf(d);
@@ -217,19 +228,33 @@ async function renderList(root, ctx, lg, state) {
     const s = d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
     return s[0].toUpperCase() + s.slice(1);
   };
+  // Un sitio por día, en orden: gris mientras llega, botón si trae partidos, «reintentar» si falló; los días sin partidos
+  // se ocultan. Solo se cambia el sitio que cambió: los demás botones no se mueven ni pierden el foco o un clic a medias.
+  const dayHtml = (s) => (s.status === 'pending' ? `<i class="sk-b gm-day-sk" data-day="${s.key}" aria-hidden="true"></i>`
+    : s.status === 'error' ? `<button type="button" class="gm-day-err" data-day="${s.key}" data-retry-day="${s.key}" aria-label="${esc(`No cargó ${label(s.key)}. Reintentar`)}" title="${esc(s.error?.message ?? '')}">↻ ${esc(label(s.key))}</button>`
+    : byDate.has(s.key) ? `<button type="button" data-day="${s.key}" data-date="${s.key}" aria-pressed="${!state.soon && s.key === state.date}">${esc(label(s.key))} <small>${byDate.get(s.key).length}</small></button>`
+    : `<i data-day="${s.key}" hidden></i>`);
+  const drawn = new Map(); // día → HTML ya puesto
   const drawDates = () => {
-    root.querySelector('[data-dates]').innerHTML = dates.map((k) => `<button type="button" data-date="${k}" aria-pressed="${!state.soon && k === state.date}">${esc(label(k))} <small>${byDate.get(k).length}</small></button>`).join('');
+    const bar = root.querySelector('[data-dates]');
+    if (!drawn.size) bar.innerHTML = slots.list().map((s) => (drawn.set(s.key, dayHtml(s)), drawn.get(s.key))).join('');
+    for (const s of slots.list()) {
+      const html = dayHtml(s);
+      if (drawn.get(s.key) === html) continue;
+      drawn.set(s.key, html);
+      const old = bar.querySelector(`[data-day="${s.key}"]`), focused = old === document.activeElement;
+      old.outerHTML = html;
+      if (focused) bar.querySelector(`button[data-day="${s.key}"]`)?.focus();
+    }
+    bar.setAttribute('aria-busy', String(!slots.settled()));
   };
   // Las ventanas siempre; los deportes solo con una ventana elegida.
   const drawSoonBar = () => {
     root.querySelector('[data-soonbar]').innerHTML = `<span>Empiezan en</span>${SOON_H.map((h) => `<button type="button" data-soon="${h}" aria-pressed="${h === state.soon}">${h} h</button>`).join('')}${
       state.soon ? Object.entries(SPORT_ES).map(([id, name]) => `<button type="button" data-sport="${id}" aria-pressed="${id === state.sport}">${name}</button>`).join('') : ''}`;
   };
-  const setQuery = (qs) => {
-    try {
-      history.replaceState(history.state, '', `#/${lg.id}/games?${qs}`); // conserva la marca de capa abierta
-    } catch { /* sin history: no pasa nada */ }
-  };
+  // Fecha o ventana elegida, a la URL (router.js: reemplaza la entrada y conserva la marca de capa abierta).
+  const setQuery = (params) => router.setParams({ date: null, soon: null, sport: null, ...params });
 
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
     for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); loadTrend(en.target); }
@@ -254,10 +279,10 @@ async function renderList(root, ctx, lg, state) {
   const drawList = () => {
     const my = ++state.draw; // otro dibujo (fecha o «Empiezan en») descarta las cuotas que lleguen tarde
     const list = root.querySelector('[data-list]');
-    if (!byDate.size) {
-      const err = res.find((r) => r.status === 'rejected');
-      list.innerHTML = err && res.every((r) => r.status === 'rejected')
-        ? ui.errorBox(err.reason)
+    if (state.date == null || !byDate.has(state.date)) {
+      const all = slots.list();
+      list.innerHTML = !slots.settled() ? skeleton('games')
+        : all.every((s) => s.status === 'error') ? ui.errorBox(all[0].error)
         : ui.empty(`No hay partidos de ${lg.title} programados entre hoy y los próximos ${days.length - 1} días.`);
       return;
     }
@@ -285,41 +310,63 @@ async function renderList(root, ctx, lg, state) {
 
   // «Empiezan en»: partidos de todas las ligas del deporte elegido que arrancan en las próximas state.soon horas.
   // shortcut: pide hoy y mañana en fecha local; si ESPN agrupa por otra zona horaria puede faltar alguno de madrugada al borde de las 24 h.
-  const drawSoon = async () => {
+  // Cada liga tiene su sitio fijo (el orden de LEAGUES) y se llena al llegar su respuesta; la que falla se reintenta sola.
+  let soonSlots = null;
+  const drawSoon = () => {
     const my = ++state.draw;
     const { soon: hours, sport } = state;
     const list = root.querySelector('[data-list]');
-    list.innerHTML = ui.loading();
+    const leagues = LEAGUES.filter((l) => l.sport === sport), byId = new Map(leagues.map((l) => [l.id, l]));
+    const two = days.slice(0, 2).map(ymd);
     root.querySelector('[data-livebar]').hidden = true;
     root.querySelector('[data-note]').hidden = true;
-    const pairs = LEAGUES.filter((l) => l.sport === sport).flatMap((l) => days.slice(0, 2).map((d) => [l, ymd(d)]));
-    const got = await Promise.allSettled(pairs.map(([l, date]) => api.games(l.id, date).then(dataOf)));
-    if (state.dead || my !== state.draw) return;
-    const items = startingSoon(got.flatMap((r, i) => (r.value ?? []).map((g) => ({ g, l: pairs[i][0], date: pairs[i][1] }))), hours);
-    if (!items.length) {
-      list.innerHTML = got.every((r) => r.status === 'rejected')
-        ? ui.errorBox(got[0].reason)
-        : ui.empty(`Ningún partido de ${SPORT_ES[sport].toLowerCase()} empieza en las próximas ${hours} horas.`);
-      return;
-    }
     io?.disconnect();
     pc.picks = [];
-    // Cada tarjeta arma sus picks con su liga; comparten pc.picks para que el clic y syncPicks los encuentren.
-    for (const it of items) it.cx = { ...pc, league: it.l.id, tennis: it.l.sport === 'tennis' };
-    list.innerHTML = items.map(({ g, l, date, cx }) => cardHtml(g, l.id, { mk: null, ctx: cx, date, title: l.title })).join('');
-    watchTrends(list);
-    for (const it of items) {
-      marketsOf(it.date, it.l.id).then((mk) => {
-        if (state.dead || my !== state.draw) return;
-        const card = list.querySelector(`.gm-card[data-id="${CSS.escape(String(it.g.id))}"]`);
-        if (card) fillMain(card, it.g, mk, it.cx);
-      });
-    }
+    const waiting = (l) => `<div class="gm-lg-row"><b>${esc(l.title)}</b><i class="sk-b" style="--w:120px;--h:12px" aria-hidden="true"></i><span class="sk-sr">Cargando…</span></div>`;
+    list.innerHTML = `${leagues.map((l) => `<section class="gm-lg" data-lg="${esc(l.id)}" aria-label="${esc(l.title)}" aria-busy="true">${waiting(l)}</section>`).join('')}<p class="gm-src gm-lg-none" data-none hidden></p>`;
+    const itemsOf = (s) => (s.status === 'ok' ? s.value : []);
+    const slots = soonSlots = createSlots(leagues.map((l) => l.id), async (id, opts) => {
+      const got = await Promise.all(two.map((date) => api.get('/api/games', { league: id, date }, opts).then(dataOf)));
+      return startingSoon(got.flatMap((r, i) => (r ?? []).map((g) => ({ g, l: byId.get(id), date: two[i] }))), hours);
+    }, (s) => {
+      if (state.dead || my !== state.draw) return;
+      const l = byId.get(s.key), box = list.querySelector(`[data-lg="${CSS.escape(s.key)}"]`);
+      if (!box) return;
+      box.hidden = false;
+      box.setAttribute('aria-busy', String(s.status === 'pending'));
+      if (s.status === 'pending') box.innerHTML = waiting(l);
+      else if (s.status === 'error') box.innerHTML = `<div class="gm-lg-row" role="alert"><b>${esc(l.title)}</b><span>No se pudo cargar</span><button type="button" class="btn sm" data-retry-lg="${esc(l.id)}" aria-label="${esc(`Reintentar ${l.title}`)}">Reintentar</button></div>`;
+      else if (!s.value.length) box.innerHTML = `<div class="gm-lg-row gm-lg-empty"><b>${esc(l.title)}</b><span>Nada en las próximas ${hours} h</span></div>`;
+      else {
+        // Cada tarjeta arma sus picks con su liga; comparten pc.picks para que el clic y syncPicks los encuentren.
+        const cx = { ...pc, league: l.id, tennis: l.sport === 'tennis' };
+        box.innerHTML = `<h2 class="gm-lg-h">${esc(l.title)} <small>${s.value.length}</small></h2><div class="gm-lg-cards">${s.value.map(({ g, date }) => cardHtml(g, l.id, { mk: null, ctx: cx, date, soon: true })).join('')}</div>`;
+        watchTrends(box);
+        for (const it of s.value) {
+          marketsOf(it.date, l.id).then((mk) => {
+            if (state.dead || my !== state.draw) return;
+            const card = box.querySelector(`.gm-card[data-id="${CSS.escape(String(it.g.id))}"]`);
+            if (card) fillMain(card, it.g, mk, cx);
+          });
+        }
+      }
+      if (!slots.settled()) return;
+      // Ya respondieron todas: las ligas sin partidos dejan su sitio y quedan resumidas en una línea (un solo reacomodo).
+      const t = tally(slots.list()), none = list.querySelector('[data-none]');
+      for (const id of t.empty) list.querySelector(`[data-lg="${CSS.escape(id)}"]`).hidden = true;
+      if (!t.full.length && !t.failed.length) list.innerHTML = ui.empty(`Ningún partido de ${SPORT_ES[sport].toLowerCase()} empieza en las próximas ${hours} horas.`);
+      else if (none) {
+        none.textContent = t.empty.length ? `Sin partidos en las próximas ${hours} h: ${t.empty.map((id) => byId.get(id).title).join(', ')}.` : '';
+        none.hidden = !t.empty.length;
+      }
+    });
+    slots.start();
   };
 
   drawSoonBar();
   drawDates();
-  state.soon ? drawSoon() : drawList();
+  if (state.soon) drawSoon();
+  slots.start(); // no se espera: cada día pinta al llegar
 
   root.addEventListener('click', (e) => {
     if (onPickClick(e, pc)) return;
@@ -334,17 +381,19 @@ async function renderList(root, ctx, lg, state) {
     if (s) {
       state.soon = Number(s.dataset.soon ?? state.soon);
       state.sport = s.dataset.sport ?? state.sport;
-      setQuery(`soon=${state.soon}&sport=${state.sport}`);
+      setQuery({ soon: state.soon, sport: state.sport });
       drawSoonBar();
       drawDates();
       drawSoon();
       return;
     }
+    const again = e.target.closest('[data-retry-day], [data-retry-lg]');
+    if (again) return void (again.dataset.retryDay ? slots.retry(again.dataset.retryDay) : soonSlots?.retry(again.dataset.retryLg));
     const b = e.target.closest('[data-date]');
     if (!b) return;
     state.soon = 0;
     state.date = b.dataset.date;
-    setQuery(`date=${state.date}`);
+    setQuery({ date: state.date });
     drawSoonBar();
     drawDates();
     drawList();
@@ -432,7 +481,7 @@ export function marketTables(d, mk, ctx, trends = {}) {
 
 // Detalle de un partido de tenis: jugadores (enlace a su ficha), torneo y todos los mercados del modelo.
 async function renderTennisDetail(root, ctx, lg, id, state) {
-  root.innerHTML = `<a class="gm-back" href="#/${esc(lg.id)}/games">← Partidos</a><div data-detail>${ui.loading()}</div>`;
+  root.innerHTML = `<a class="gm-back" href="#/${esc(lg.id)}/games">← Partidos</a><div data-detail>${skeleton('game-body')}</div>`;
   const date = ctx.query?.get('date');
   const mk = await ctx.api.markets(lg.id, id, /^\d{8}$/.test(date ?? '') ? date : null);
   if (state.dead) return;
@@ -558,7 +607,7 @@ function insightsHtml(d) {
 
 async function renderDetail(root, ctx, lg, id, state) {
   const { api } = ctx;
-  root.innerHTML = `<a class="gm-back" href="#/${esc(lg.id)}/games">← Partidos</a><div data-detail>${ui.loading()}</div>`;
+  root.innerHTML = `<a class="gm-back" href="#/${esc(lg.id)}/games">← Partidos</a><div data-detail>${skeleton('game-body')}</div>`;
   const [dRes, mRes] = await Promise.allSettled([api.game(lg.id, id).then(dataOf), api.markets(lg.id, id)]);
   if (state.dead) return;
   const box = root.querySelector('[data-detail]');
@@ -574,7 +623,7 @@ async function renderDetail(root, ctx, lg, id, state) {
   if (state.dead) return;
   const pc = { league: lg.id, store: ctx.store, picks: [] };
   state.cleanups.push(syncPicks(root, pc));
-  const lazy = (kind) => `<div data-props="${kind}">${ui.loading()}</div>`;
+  const lazy = (kind) => `<div data-props="${kind}">${skeleton('table')}</div>`;
 
   box.innerHTML = `<header class="gm-head" data-head>${headerHtml(d)}</header>
     <div class="gm-cols">

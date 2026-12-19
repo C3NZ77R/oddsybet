@@ -6,6 +6,7 @@ import * as S from '../stats.js';
 import { leagueById } from '../leagues.js';
 import * as ui from '../ui.js';
 import * as B from '../betano.js';
+import { skeleton } from '../skeleton.js';
 
 const PAGE = 50;
 const CONCURRENCY = 4;
@@ -160,8 +161,8 @@ function togglePick(ctx, id, label, book, gameId) {
 }
 
 // Guarda contra escribir en el contenedor si la vista ya cambió mientras se esperaba la red.
-function mount(el) {
-  el.innerHTML = `<div class="pp">${str(ui.loading())}</div>`;
+function mount(el, kind = 'props') {
+  el.innerHTML = `<div class="pp">${skeleton(kind)}</div>`;
   return () => el.isConnected;
 }
 
@@ -458,7 +459,7 @@ async function renderDetail(el, ctx) {
   const defs = defsOf(sport);
   const k = parsePropKey(ctx.params.id);
   if (!k) { el.innerHTML = `<div class="pp">${str(ui.empty('El enlace de este prop no es válido.'))}<a class="pp-back" href="#/${esc(league)}/props">← Volver a Props</a></div>`; return undefined; }
-  const stillHere = mount(el);
+  const stillHere = mount(el, 'prop');
 
   // Enlace sin athleteId: se intenta encontrar al jugador en ESPN por nombre.
   let athleteId = k.athleteId;
