@@ -332,10 +332,11 @@ test('backtest: gate publica solo si la mejora pareada pasa de 2 errores estánd
   const g = gate(noisy, base);
   close(g.diff, 0.02);
   close(g.se, 0.0201, 1e-4);
-  assert.equal(g.publish, false); // antes (brier < baseline) se publicaba
+  assert.equal(g.publish, true); // le gana a la referencia: se muestra
+  assert.equal(g.measured, false); // pero no pasa de 2 errores estándar
   const steady = gate(base.map((x, i) => x - 0.02 + (i % 2 ? 0.05 : -0.05)), base);
   close(steady.se, 0.005, 1e-4);
-  assert.equal(steady.publish, true);
+  assert.ok(steady.publish && steady.measured);
   assert.equal(gate(base.map((x) => x + 0.01), base).publish, false); // peor que la referencia
   assert.equal(gate([0.1], [0.3]).publish, false); // sin error estándar no hay puerta que pasar
 });

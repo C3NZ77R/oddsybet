@@ -21,8 +21,7 @@ test('pinnacleLine: sin margen; de las líneas de cuarto solo se usa el total de
   assert.equal(c.ml.length, 3);
   assert.ok(Math.abs(c.ml.reduce((s, x) => s + x, 0) - 1) < 1e-12);
   assert.ok(c.ml[0] > 0.65 && c.ml[0] < 0.7); // City local
-  assert.equal(c.total.line, 3.25); // de cuarto: en fútbol (1X2 de tres salidas) sí sirve para las λ
-  assert.ok(Math.abs(c.total.p - (1 / 2.05) / (1 / 2.05 + 1 / 1.83)) < 1e-12);
+  assert.equal(c.total, undefined); // de cuarto: descartada mientras QUARTER_TOTALS esté apagado
   const q = { ...NBA, bookmakers: [{ key: 'pinnacle', markets: NBA.bookmakers[0].markets.map((m) => (m.key === 'totals' ? { ...m, outcomes: m.outcomes.map((o) => ({ ...o, point: 228.25 })) } : m)) }] };
   assert.equal(pinnacleLine(q).total, undefined); // fuera del fútbol una de cuarto no se ajusta
   const n = pinnacleLine(NBA);

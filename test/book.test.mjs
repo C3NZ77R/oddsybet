@@ -143,11 +143,11 @@ test('anchor de fútbol: con peso intermedio el 1X2 queda entre el modelo y la l
 });
 
 test('total de goles de cuarto: lineOf lo acepta con 1X2 de tres salidas e impliedPoisson recupera las λ', () => {
-  assert.equal(QUARTER_TOTALS, true);
-  assert.ok(totalOk(2.75, [0.4, 0.3, 0.3]) && totalOk(2.25, [0.4, 0.3, 0.3]) && totalOk(3, [0.5, 0.5]));
+  assert.equal(QUARTER_TOTALS, false); // apagado hasta medirlo: la de cuarto se descarta como antes
+  assert.ok(!totalOk(2.75, [0.4, 0.3, 0.3]) && !totalOk(2.25, [0.4, 0.3, 0.3]) && totalOk(3, [0.5, 0.5]));
   assert.ok(!totalOk(2.75, [0.5, 0.5]) && !totalOk(2.75, undefined) && !totalOk(2.6, [0.4, 0.3, 0.3]) && !totalOk(null, [0.4, 0.3, 0.3]));
   const o = { homeTeamOdds: { moneyLine: -150 }, drawOdds: { moneyLine: 280 }, awayTeamOdds: { moneyLine: 400 }, overUnder: 2.75, overOdds: -105, underOdds: -115 };
-  assert.equal(lineOf(o).total.line, 2.75);
+  assert.equal(lineOf(o).total, undefined);
   // Cuota justa de la línea de cuarto: media apuesta en 2.5 y media en 3 (que devuelve con 3 goles).
   for (const [lh0, la0, t] of [[1.7, 0.9, 2.75], [1.2, 1.1, 2.25]]) {
     const g = scoreGrid(lh0, la0);

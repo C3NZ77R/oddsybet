@@ -9,6 +9,7 @@
       "logloss": 0.6882
     },
     "publish": true,
+    "measured": true,
     "calibration": {
       "n": 615,
       "brier": 0.2186,
@@ -96,6 +97,7 @@
       "logloss": 0.6776
     },
     "publish": true,
+    "measured": true,
     "calibration": {
       "n": 177,
       "brier": 0.2308,
@@ -121,7 +123,8 @@
       "brier": 0.6208,
       "logloss": 1.0333
     },
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "calibration": {
       "n": 190,
       "brier": 0.5731,
@@ -143,7 +146,8 @@
       "brier": 0.6671,
       "logloss": 1.1009
     },
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "calibration": {
       "n": 190,
       "brier": 0.5981,
@@ -166,6 +170,7 @@
       "logloss": 1.0113
     },
     "publish": true,
+    "measured": true,
     "calibration": {
       "n": 93,
       "brier": 0.5334,
@@ -187,7 +192,8 @@
       "brier": 0.6074,
       "logloss": 1.0194
     },
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "calibration": {
       "n": 74,
       "brier": 0.6444,
@@ -210,6 +216,7 @@
       "logloss": 0.6649
     },
     "publish": true,
+    "measured": true,
     "note": "La referencia es la forma: victorias de cada jugador en las 52 semanas previas, convertidas en probabilidad con lo ajustado en la temporada anterior.",
     "set1": {
       "season": 2026,
@@ -362,6 +369,7 @@
       "logloss": 1.0595
     },
     "publish": true,
+    "measured": true,
     "calibration": {
       "n": 225,
       "brier": 0.6078,
@@ -6310,6 +6318,7 @@
       "logloss": 0.6824
     },
     "publish": true,
+    "measured": true,
     "note": "Partidos del Challenger desde mayo de 2026. La referencia es la forma: victorias de cada jugador en las 52 semanas previas.",
     "markets": {
       "n": 4907,
@@ -6762,6 +6771,7 @@
     },
     "se": 0.0083,
     "publish": true,
+    "measured": true,
     "at": "2026-12-19",
     "calibration": {
       "n": 201,
@@ -6783,7 +6793,8 @@
       "logloss": 0.6722
     },
     "se": 0.0157,
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "at": "2026-12-19",
     "calibration": {
       "n": 97,
@@ -6806,6 +6817,7 @@
     },
     "se": 0.0216,
     "publish": false,
+    "measured": false,
     "at": "2026-12-19",
     "calibration": {
       "n": 54,
@@ -6827,7 +6839,8 @@
       "logloss": 1.0678
     },
     "se": 0.0307,
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "at": "2026-12-19",
     "calibration": {
       "n": 41,
@@ -6849,7 +6862,8 @@
       "logloss": 1.0157
     },
     "se": 0.0211,
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "at": "2026-12-19",
     "calibration": {
       "n": 92,
@@ -6871,7 +6885,8 @@
       "logloss": 1.0514
     },
     "se": 0.0222,
-    "publish": false,
+    "publish": true,
+    "measured": false,
     "at": "2026-12-19",
     "calibration": {
       "n": 71,
@@ -6894,6 +6909,7 @@
     },
     "se": 0.0198,
     "publish": true,
+    "measured": true,
     "at": "2026-12-19",
     "calibration": {
       "n": 190,
@@ -6916,6 +6932,7 @@
     },
     "se": 0.0216,
     "publish": true,
+    "measured": true,
     "at": "2026-12-19",
     "calibration": {
       "n": 153,
@@ -6938,6 +6955,7 @@
     },
     "se": 0.0192,
     "publish": true,
+    "measured": true,
     "at": "2026-12-19",
     "calibration": {
       "n": 152,

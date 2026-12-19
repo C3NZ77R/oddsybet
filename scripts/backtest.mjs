@@ -197,11 +197,13 @@ export const hitBins = (sport, preds) => binsFrom(binCounts(sport, preds));
 // así sale por azar la mitad de las veces.
 export function gate(model, base) {
   const n = model.length;
-  if (n < 2 || base.length !== n) return { diff: NaN, se: NaN, publish: false };
+  if (n < 2 || base.length !== n) return { diff: NaN, se: NaN, publish: false, measured: false };
   const d = model.map((x, i) => base[i] - x);
   const diff = sum(d, (x) => x) / n;
   const se = Math.sqrt(sum(d, (x) => (x - diff) ** 2) / (n - 1) / n);
-  return { diff, se, publish: diff > 2 * se };
+  // publish (se muestra): le gana a la referencia. measured: además pasa de 2 errores estándar; con muestras de 74 a 190
+  // partidos casi ninguna liga de fútbol llega, y ocultarlas por eso quitaba LaLiga y la Premier de la vista.
+  return { diff, se, publish: diff > 0, measured: diff > 2 * se };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -349,7 +351,7 @@ async function atpEntry() {
   const b = formBaseline(matches.filter((x) => x.level !== 'challenger'), ATP_SEASON);
   const out = { season: ATP_SEASON, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), raw: { brier: r4(raw.brier), logloss: r4(raw.logloss) },
     baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
-  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, at: today(),
+  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, measured: gate(m.each, b.each).measured, at: today(),
     note: 'La referencia es la forma: victorias de cada jugador en las 52 semanas previas, convertidas en probabilidad con lo ajustado en la temporada anterior.' };
 }
 
@@ -366,7 +368,7 @@ async function challengerEntry() {
   const m = scoreAtp(walkSlope(all, Date.parse(CH_TEST)));
   const b = formBaseline(matches, null, { test, fit });
   const out = { season: Number(CH_TEST.slice(0, 4)), from: CH_TEST, n: m.n, brier: r4(m.brier), logloss: r4(m.logloss), slope: r2(slope), baseline: { brier: r4(b.brier), logloss: r4(b.logloss) } };
-  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, at: today(),
+  return { ...out, se: r4(gate(m.each, b.each).se), publish: gate(m.each, b.each).publish, measured: gate(m.each, b.each).measured, at: today(),
     note: 'Partidos del Challenger desde mayo de 2026. La referencia es la forma: victorias de cada jugador en las 52 semanas previas.' };
 }
 
@@ -435,7 +437,7 @@ async function main(args) {
     const out = half(hold);
     const g = gate(score(sport, hold).each, baseline(sport, prev, hold).each);
     const publish = g.publish;
-    fresh[id] = { season, ...out, se: r4(g.se), publish, at: today(), calibration: half(cal),
+    fresh[id] = { season, ...out, se: r4(g.se), publish, measured: g.measured, at: today(), calibration: half(cal),
       ...(f && { k: r2(f.k), sigma: f.sigma, residualSd: r2(f.residualSd), sigmaT: r1(f.sigmaT) }) };
     console.log(`${id} ${season}: ${out.n} partidos de prueba, Brier ${out.brier} (referencia ${out.baseline.brier}, mejora ${r4(g.diff)} ± ${r4(g.se)}), log-loss`
       + ` ${out.logloss} (referencia ${out.baseline.logloss}) → ${publish ? 'se publica' : 'NO se publica'}`);

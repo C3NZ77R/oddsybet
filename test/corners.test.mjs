@@ -167,7 +167,8 @@ test('puerta: sin configuración no se publica ni se pide nada; con ella, solo l
   assert.deepEqual(statConfig('colombia', { colombia: { cards: { publish: [] }, corners: { publish: [] } } }), []);
   assert.equal(await statMarketsFor('colombia', { config: [] }), null);
   assert.equal(fetched.mock.callCount(), 0);
-  const config = statConfig('colombia', { colombia: { cards: { publish: [] }, corners: { prior: 48, shape: { theta: -1.5 }, publish: ['corners_away_ou', 'corners_1x2'] } } });
+  const config = statConfig('colombia', { colombia: { cards: { publish: [] }, corners: { prior: 48, shape: { theta: -1.5 }, publish: ['corners_away_ou', 'corners_1x2'] } } }, new Set());
+  assert.deepEqual(statConfig('colombia', { colombia: { corners: { publish: ['corners_1x2'] } } }), []); // cerrados a mano (HELD)
   assert.deepEqual(config.map((c) => c.stat), ['corners']);
   const history = synth(120, 1);
   const mk = await statMarketsFor('colombia', { config, history });
