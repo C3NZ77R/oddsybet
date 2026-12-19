@@ -21,6 +21,7 @@ import { LEAGUES, leagueById } from '../public/leagues.js';
 import { normResults, seasonOf } from '../lib/euroleague.mjs';
 import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
+import { poolRatings } from '../lib/pool.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
 import { challengerSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
@@ -96,7 +97,9 @@ const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
 
 // Igual que en vivo (getSeasonResults): la temporada evaluada hasta el corte, más la anterior (fútbol siempre; el resto
 // solo mientras la vigente sea corta, thinSeason) y expected() con la sede.
-export function predict(sport, prev, games) {
+// lg y extra: como ratingsFor en vivo (lib/markets.mjs), los resultados de las ligas de lg.with (una lista por liga, con
+// las dos temporadas) entran al pool; asOf deja fuera lo posterior al corte.
+export function predict(sport, prev, games, { lg = { sport }, extra = [] } = {}) {
   const teams = [...new Set(games.flatMap((g) => [g.homeId, g.awayId]))];
   const out = [];
   let cut = null;
@@ -107,7 +110,7 @@ export function predict(sport, prev, games) {
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      [cut, ratings] = [c, ratingsFromResults(sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, { sport, asOf: c })];
+      [cut, ratings] = [c, poolRatings(lg, [sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, ...extra], { asOf: c })];
     }
     out.push({ id: g.id, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore, points: g.homeScore + g.awayScore,
       model: expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral }) });
@@ -393,7 +396,10 @@ async function main(args) {
         continue;
       }
       const [test, prev] = [await getPastSeason(id, 1), await getPastSeason(id, 2)];
-      runs.push({ id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results) });
+      const lg = leagueById(id);
+      const extra = [];
+      for (const w of lg.with ?? []) extra.push([...(await getPastSeason(w, 2)).results, ...(await getPastSeason(w, 1)).results]);
+      runs.push({ id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results, { lg, extra }) });
     } catch (err) {
       console.error(`${id}: ${err.message}`);
       process.exitCode = 1;
