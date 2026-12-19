@@ -188,13 +188,13 @@ test('picksOf: con un ajuste aprendido en uso el lado del pick es el más probab
   const ou = [{ key: 'ou_games', label: 'Total de games 22.5', selections: [{ name: 'Más', line: 22.5, p: 0.52, fair: 1.92, oddsy: 1.8 }, { name: 'Menos', line: 22.5, p: 0.48, fair: 2.08, oddsy: 1.95 }] }];
   const model = (v) => ({ sports: { tennis: { status: 'en_uso', v, markets: { ou_games: { a: 0, b: 1, s: -0.6 } } } } });
   assert.deepEqual(picksOf('tennis', ou).map((p) => p.name), ['Más']);
-  const [pick] = picksOf('tennis', ou, { model: model(2), league: 'atp', x: { few: 0, abs: 0 } });
+  const [pick] = picksOf('tennis', ou, { model: model(3), league: 'atp', x: { few: 0, abs: 0 } });
   assert.deepEqual([pick.name, pick.side, pick.raw], ['Menos', 1, 0.48]);
   assert.ok(pick.p > 0.6 && pick.minOdds < 1.8, `${pick.p}`);
-  // Un ajuste de otra versión del modelo base no se aplica (lib/learn.mjs, MODEL_V), ni se aplica nada con la línea de la casa.
+  // (3: MODEL_V.tennis.) Un ajuste de otra versión del modelo base no se aplica (lib/learn.mjs, MODEL_V), ni se aplica nada con la línea de la casa.
   assert.deepEqual(picksOf('tennis', ou, { model: model(1), league: 'atp' }).map((p) => [p.name, p.p]), [['Más', 0.52]]);
   const firm = [{ ...ou[0], selections: ou[0].selections.map((s, i) => ({ ...s, p: [0.56, 0.44][i] })) }];
-  assert.deepEqual(picksOf('tennis', firm, { model: model(2), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.56]]);
+  assert.deepEqual(picksOf('tennis', firm, { model: model(3), league: 'atp', x: { mkt: 1 } }).map((p) => [p.name, p.p]), [['Más', 0.56]]);
 });
 
 test('picksOf: el acierto histórico sale del registro (model.bins) si el tramo junta 100 picks; si no, del backtest', () => {
