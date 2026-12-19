@@ -6,7 +6,7 @@
 // Lo decidido con esto está en LINE_BY, LINE_BY_LEAGUE y HCP_SLOPE (lib/markets.mjs).
 // Uso: node scripts/tennis-lines-lab.mjs (sin red: data/*.json). Tarda un par de minutos (matchDistFrom por cada p).
 import { readFile } from 'node:fs/promises';
-import { eloSnapshot, uniqueById, matchDistFrom } from '../lib/tennis.mjs';
+import { eloSnapshot, uniqueById, matchDistFrom, resurface } from '../lib/tennis.mjs';
 import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory } from '../lib/challenger.mjs';
 import { marketsFor, picksOf } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
@@ -51,8 +51,8 @@ const fitSlope = (ps) => {
   return SLOPES.reduce((b, k) => (at(k) < at(b) ? k : b));
 };
 
-const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...(await json('atp-history.json')).matches]), challengerSnapshot());
-const wtaMs = uniqueById([...eloSnapshot('wta'), ...(await json('wta-history.json')).matches]);
+const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...resurface((await json('atp-history.json')).matches)]), challengerSnapshot());
+const wtaMs = uniqueById([...eloSnapshot('wta'), ...resurface((await json('wta-history.json')).matches, 'wta')]);
 const ch = uniqueById(challengerSnapshot()), w125 = uniqueById(circuitSnapshot('women').rows);
 const LEAGUES = {
   atp: { ms: atpMs, elo: () => new Map(), fit: (m) => m.level !== 'challenger' && year(m) === 2025, test: (m) => m.level !== 'challenger' && year(m) === 2026 },

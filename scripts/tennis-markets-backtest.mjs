@@ -9,7 +9,7 @@
 // Uso: node scripts/tennis-markets-backtest.mjs (sin red: data/atp-elo.json, data/atp-history.json, data/challenger-elo.json).
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM } from '../lib/tennis.mjs';
+import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM, resurface } from '../lib/tennis.mjs';
 import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { marketsFor, picksOf, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
@@ -81,7 +81,7 @@ export function compare(rows, oldSlope, slope, league) {
 async function main() {
   const old = JSON.parse(await readFile(OUT, 'utf8'));
   // El Elo ATP con el Challenger, como producción (lib/markets.mjs); solo se miden los partidos ATP.
-  const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
+  const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...resurface(JSON.parse(await readFile(ATP, 'utf8')).matches)]), challengerSnapshot());
   const atp = compare(withElo(atpMs, new Map(), (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === ATP_SEASON), 1, old.atp?.slope ?? 1, 'atp');
   const ch = compare(withElo(uniqueById(challengerSnapshot()), circuitElo('men', challengerSnapshot()), (m) => m.level === 'challenger' && m.date >= CH_TEST),
     old.challenger?.slope ?? 1, old.challenger?.slope ?? 1, 'challenger');

@@ -11,7 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { predictAtp, scoreAtp, formBaseline } from './backtest.mjs';
-import { eloSnapshot, finished, uniqueById, normName } from '../lib/tennis.mjs';
+import { eloSnapshot, finished, uniqueById, normName, resurface } from '../lib/tennis.mjs';
 import { circuitSnapshot, mergedHistory } from '../lib/challenger.mjs';
 import { rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
@@ -39,7 +39,7 @@ function in125() {
 }
 
 export async function wtaEntry() {
-  const full = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  const full = resurface(JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches, 'wta');
   const matches = finished(uniqueById([...eloSnapshot('wta'), ...full]));
   const all = predictAtp(matches, (x) => yearOf(x) >= SEASON - 1);
   const slope = rollingSlope(all), preds = walkSlope(all, Date.UTC(SEASON, 0, 1)); // cada semana, la pendiente que había
@@ -52,7 +52,7 @@ export async function wtaEntry() {
 }
 
 export async function wta125Entry() {
-  const full = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  const full = resurface(JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches, 'wta');
   const matches = finished(uniqueById(mergedHistory(finished(uniqueById([...eloSnapshot('wta'), ...full])), circuitSnapshot('women').rows, { level: 'wta125', dedupe: true })));
   const main = (m) => m.level === 'wta125' || m.ls != null; // ls: el partido de ESPN que LiveScore tiene como WTA 125
   const test = (m) => main(m) && m.date >= TEST, fit = (m) => main(m) && m.date >= FIT && m.date < TEST;

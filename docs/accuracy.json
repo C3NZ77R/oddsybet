@@ -203,8 +203,8 @@
   "atp": {
     "season": 2026,
     "n": 3757,
-    "brier": 0.2153,
-    "logloss": 0.6193,
+    "brier": 0.2149,
+    "logloss": 0.6183,
     "baseline": {
       "brier": 0.2364,
       "logloss": 0.6649
@@ -256,8 +256,8 @@
     },
     "slope": 0.96,
     "raw": {
-      "brier": 0.2152,
-      "logloss": 0.619
+      "brier": 0.2149,
+      "logloss": 0.6181
     },
     "markets": {
       "n": 3755,
@@ -265,76 +265,76 @@
       "dayForm": 0.045,
       "before": {
         "ml": {
-          "n": 3227,
-          "said": 0.6253,
-          "hit": 0.6269,
-          "logloss": 0.648,
-          "brier": 0.2282
+          "n": 3250,
+          "said": 0.6248,
+          "hit": 0.6268,
+          "logloss": 0.6469,
+          "brier": 0.2277
         },
         "first_set": {
-          "n": 3638,
-          "said": 0.5995,
-          "hit": 0.6176,
-          "logloss": 0.6559,
-          "brier": 0.2318
+          "n": 3642,
+          "said": 0.5986,
+          "hit": 0.6211,
+          "logloss": 0.6555,
+          "brier": 0.2316
         },
         "games_hcp": {
           "n": 3755,
-          "said": 0.5676,
-          "hit": 0.5867,
-          "logloss": 0.6745,
-          "brier": 0.2408
+          "said": 0.5675,
+          "hit": 0.5955,
+          "logloss": 0.6737,
+          "brier": 0.2404
         },
         "ou_games": {
           "n": 3755,
           "said": 0.5087,
-          "hit": 0.527,
-          "logloss": 0.6921,
-          "brier": 0.2495
+          "hit": 0.5252,
+          "logloss": 0.6923,
+          "brier": 0.2496
         },
         "ou_sets": {
           "n": 3746,
-          "said": 0.5472,
-          "hit": 0.6364,
+          "said": 0.5467,
+          "hit": 0.6369,
           "logloss": 0.6714,
           "brier": 0.2393
         }
       },
       "after": {
         "ou_sets": {
-          "n": 3670,
+          "n": 3679,
           "said": 0.6289,
-          "hit": 0.624,
-          "logloss": 0.6614,
-          "brier": 0.2343
+          "hit": 0.6238,
+          "logloss": 0.6611,
+          "brier": 0.2341
         },
         "ml": {
-          "n": 3276,
-          "said": 0.6231,
-          "hit": 0.6306,
+          "n": 3297,
+          "said": 0.6226,
+          "hit": 0.6309,
           "logloss": 0.6437,
           "brier": 0.2262
         },
         "first_set": {
-          "n": 3493,
-          "said": 0.6034,
-          "hit": 0.6109,
-          "logloss": 0.6604,
-          "brier": 0.2339
+          "n": 3498,
+          "said": 0.6025,
+          "hit": 0.6172,
+          "logloss": 0.6571,
+          "brier": 0.2324
         },
         "ou_games": {
           "n": 3755,
-          "said": 0.518,
-          "hit": 0.502,
-          "logloss": 0.6932,
-          "brier": 0.25
+          "said": 0.5181,
+          "hit": 0.4956,
+          "logloss": 0.6937,
+          "brier": 0.2503
         },
         "games_hcp": {
           "n": 3755,
-          "said": 0.5754,
-          "hit": 0.5688,
-          "logloss": 0.6841,
-          "brier": 0.2455
+          "said": 0.5746,
+          "hit": 0.5734,
+          "logloss": 0.6819,
+          "brier": 0.2444
         }
       }
     },
@@ -882,89 +882,89 @@
       "ou_sets": [
         {
           "from": 50,
-          "n": 441,
-          "said": 0.5609,
-          "hit": 0.5828
+          "n": 437,
+          "said": 0.561,
+          "hit": 0.5767
         },
         {
           "from": 60,
-          "n": 7676,
+          "n": 7691,
           "said": 0.6281,
-          "hit": 0.6307
+          "hit": 0.6311
         },
         {
           "from": 70,
-          "n": 442,
-          "said": 0.7277,
-          "hit": 0.724
+          "n": 436,
+          "said": 0.729,
+          "hit": 0.7179
         }
       ],
       "ou_games": [
         {
           "from": 50,
-          "n": 7637,
-          "said": 0.5484,
-          "hit": 0.5496
+          "n": 7649,
+          "said": 0.5486,
+          "hit": 0.5456
         },
         {
           "from": 60,
-          "n": 1025,
-          "said": 0.614,
-          "hit": 0.6429
+          "n": 1013,
+          "said": 0.6135,
+          "hit": 0.6515
         }
       ],
       "ml": [
         {
           "from": 50,
-          "n": 3941,
-          "said": 0.5517,
-          "hit": 0.5587
+          "n": 3907,
+          "said": 0.5508,
+          "hit": 0.5593
         },
         {
           "from": 60,
-          "n": 2480,
-          "said": 0.6477,
-          "hit": 0.6492
+          "n": 2574,
+          "said": 0.6475,
+          "hit": 0.6476
         },
         {
           "from": 70,
-          "n": 1510,
-          "said": 0.7341,
-          "hit": 0.7411
+          "n": 1469,
+          "said": 0.7364,
+          "hit": 0.7454
         }
       ],
       "first_set": [
         {
           "from": 50,
-          "n": 4886,
+          "n": 4911,
           "said": 0.549,
-          "hit": 0.5577
+          "hit": 0.5596
         },
         {
           "from": 60,
-          "n": 2699,
-          "said": 0.6471,
-          "hit": 0.6439
+          "n": 2666,
+          "said": 0.6468,
+          "hit": 0.6392
         },
         {
           "from": 70,
-          "n": 725,
-          "said": 0.7325,
-          "hit": 0.7186
+          "n": 728,
+          "said": 0.7323,
+          "hit": 0.7431
         }
       ],
       "games_hcp": [
         {
           "from": 50,
-          "n": 6551,
-          "said": 0.5527,
-          "hit": 0.5593
+          "n": 6571,
+          "said": 0.5525,
+          "hit": 0.5638
         },
         {
           "from": 60,
-          "n": 2111,
-          "said": 0.6276,
-          "hit": 0.6234
+          "n": 2091,
+          "said": 0.6277,
+          "hit": 0.616
         }
       ]
     },
@@ -3452,8 +3452,8 @@
     "season": 2026,
     "from": "2026-05-01",
     "n": 4908,
-    "brier": 0.2283,
-    "logloss": 0.6481,
+    "brier": 0.2281,
+    "logloss": 0.6479,
     "slope": 0.66,
     "baseline": {
       "brier": 0.2447,
@@ -3467,76 +3467,76 @@
       "dayForm": 0.045,
       "before": {
         "ml": {
-          "n": 4655,
-          "said": 0.6118,
-          "hit": 0.6155,
-          "logloss": 0.6577,
-          "brier": 0.2326
+          "n": 4653,
+          "said": 0.612,
+          "hit": 0.6162,
+          "logloss": 0.6561,
+          "brier": 0.2319
         },
         "first_set": {
-          "n": 4889,
-          "said": 0.5833,
-          "hit": 0.5944,
-          "logloss": 0.667,
-          "brier": 0.2372
+          "n": 4885,
+          "said": 0.5834,
+          "hit": 0.5924,
+          "logloss": 0.6677,
+          "brier": 0.2376
         },
         "games_hcp": {
           "n": 4907,
           "said": 0.5612,
-          "hit": 0.5912,
-          "logloss": 0.6742,
-          "brier": 0.2406
+          "hit": 0.5849,
+          "logloss": 0.6732,
+          "brier": 0.2401
         },
         "ou_games": {
           "n": 4907,
-          "said": 0.5161,
-          "hit": 0.6087,
-          "logloss": 0.682,
+          "said": 0.5162,
+          "hit": 0.6148,
+          "logloss": 0.6822,
           "brier": 0.2445
         },
         "ou_sets": {
           "n": 4907,
-          "said": 0.5217,
+          "said": 0.5219,
           "hit": 0.6401,
-          "logloss": 0.6793,
-          "brier": 0.2431
+          "logloss": 0.6791,
+          "brier": 0.243
         }
       },
       "after": {
         "ou_sets": {
-          "n": 4889,
-          "said": 0.6304,
-          "hit": 0.6398,
-          "logloss": 0.6508,
-          "brier": 0.2292
+          "n": 4885,
+          "said": 0.6305,
+          "hit": 0.6395,
+          "logloss": 0.651,
+          "brier": 0.2293
         },
         "ou_games": {
           "n": 4907,
-          "said": 0.5854,
-          "hit": 0.6055,
-          "logloss": 0.6702,
-          "brier": 0.2386
+          "said": 0.5853,
+          "hit": 0.6057,
+          "logloss": 0.6699,
+          "brier": 0.2385
         },
         "ml": {
-          "n": 4655,
-          "said": 0.6118,
-          "hit": 0.6155,
-          "logloss": 0.6577,
-          "brier": 0.2326
+          "n": 4653,
+          "said": 0.612,
+          "hit": 0.6162,
+          "logloss": 0.6561,
+          "brier": 0.2319
         },
         "first_set": {
-          "n": 4817,
-          "said": 0.5922,
-          "hit": 0.5917,
-          "logloss": 0.6688,
-          "brier": 0.2381
+          "n": 4807,
+          "said": 0.592,
+          "hit": 0.5896,
+          "logloss": 0.6697,
+          "brier": 0.2385
         },
         "games_hcp": {
           "n": 4907,
-          "said": 0.5676,
-          "hit": 0.5796,
-          "logloss": 0.6765,
-          "brier": 0.2418
+          "said": 0.5677,
+          "hit": 0.5788,
+          "logloss": 0.6764,
+          "brier": 0.2417
         }
       }
     },
@@ -3545,10 +3545,10 @@
   },
   "wta": {
     "season": 2026,
-    "slope": 1.08,
+    "slope": 1,
     "n": 6291,
-    "brier": 0.214,
-    "logloss": 0.6157,
+    "brier": 0.2134,
+    "logloss": 0.6144,
     "baseline": {
       "brier": 0.2411,
       "logloss": 0.6752
@@ -3556,18 +3556,18 @@
     "publish": true,
     "tour": {
       "n": 4982,
-      "brier": 0.2124,
-      "logloss": 0.6116
+      "brier": 0.2119,
+      "logloss": 0.6106
     },
     "note": "Partidos de 2026 del feed de WTA de ESPN (incluye WTA 125). La referencia es la forma: victorias de cada jugadora en las 52 semanas previas."
   },
   "wta125": {
     "season": 2026,
     "from": "2026-05-01",
-    "slope": 1.18,
+    "slope": 1.22,
     "n": 1020,
-    "brier": 0.2152,
-    "logloss": 0.6197,
+    "brier": 0.2146,
+    "logloss": 0.6183,
     "baseline": {
       "brier": 0.2448,
       "logloss": 0.6827

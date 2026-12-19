@@ -7,7 +7,7 @@
 //      node scripts/tennis-lab.mjs --pendiente   (pendiente móvil contra la cruda y la fija, en las cuatro ligas)
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloStep, matchProb, eloSnapshot, idsByName } from '../lib/tennis.mjs';
+import { finished, uniqueById, eloStep, matchProb, eloSnapshot, idsByName, SURFACE } from '../lib/tennis.mjs';
 import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory, rankSeed, SEED } from '../lib/challenger.mjs';
 import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
@@ -106,8 +106,9 @@ export function passes(results) {
 
 // ---------- datos ----------
 async function circuits() {
-  const atpFull = JSON.parse(await readFile(new URL('../data/atp-history.json', import.meta.url), 'utf8')).matches;
-  const wtaFull = JSON.parse(await readFile(new URL('../data/wta-history.json', import.meta.url), 'utf8')).matches;
+  // La superficie se recalcula como en producción (loadSnapshot): la guardada puede venir de antes de lib/surfaces.mjs.
+  const read = async (t) => JSON.parse(await readFile(new URL(`../data/${t}-history.json`, import.meta.url), 'utf8')).matches.map((m) => ({ ...m, surface: SURFACE(m.tournament, t, m.date) }));
+  const atpFull = await read('atp'), wtaFull = await read('wta');
   return {
     // El ATP de producción: con el Challenger (Task 4, ya en el modelo).
     atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },

@@ -22,7 +22,7 @@ import { normResults, seasonOf } from '../lib/euroleague.mjs';
 import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
-import { finished, matchProb, eloStep, eloSnapshot } from '../lib/tennis.mjs';
+import { finished, matchProb, eloStep, eloSnapshot, resurface } from '../lib/tennis.mjs';
 import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
@@ -327,7 +327,7 @@ export function formBaseline(matches, season, { test = yearIs(season), fit = yea
 }
 
 // Con el Challenger, como en producción (lib/markets.mjs): predictAtp solo mide los partidos ATP (level ≠ challenger).
-const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...JSON.parse(await readFile(ATP, 'utf8')).matches]), challengerSnapshot());
+const atpMatches = async () => mergedHistory(uniqueById([...eloSnapshot(), ...resurface(JSON.parse(await readFile(ATP, 'utf8')).matches)]), challengerSnapshot());
 
 // Pendiente que aplana la P del Elo (calibrate de lib/challenger.mjs; la usa tennisMarkets): la de menor log-loss, en la
 // rejilla común de lib/tennis-slope.mjs (0.4 a 1.4).
