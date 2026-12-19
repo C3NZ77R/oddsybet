@@ -92,8 +92,8 @@ const totalTile = (label, w) => (w && w.won + w.lost ? h`<li class="pk-stat tone
 function learnText(m) {
   if (!m) return '';
   const at = when(m.at);
-  if (m.status === 'en_uso') return h`<p>Ajuste en uso desde ${at}: en las últimas 2 semanas, que guardó aparte para probarse, acertó mejor que el modelo solo (error ${m.llModel} contra ${m.llBase}; más bajo es mejor). Aprendió de ${m.n} picks cerrados.</p>`;
-  if (m.status === 'sin_mejora') return h`<p>Último aprendizaje ${at}: lo aprendido no acertó mejor que el modelo solo en las últimas 2 semanas, así que Oddsy sigue con el modelo sin ajustes.</p>`;
+  if (m.status === 'en_uso') return h`<p>Ajuste en uso desde ${at}: en las últimas 4 semanas, que guardó aparte para probarse, acertó mejor que el modelo solo (error ${m.llModel} contra ${m.llBase}; más bajo es mejor). Aprendió de ${m.n} picks cerrados.</p>`;
+  if (m.status === 'sin_mejora') return h`<p>Último aprendizaje ${at}: lo aprendido no acertó mejor que el modelo solo en las últimas 4 semanas, así que Oddsy sigue con el modelo sin ajustes.</p>`;
   return h`<p>Todavía junta picks cerrados para aprender (lleva ${m.n ?? 0}).</p>`;
 }
 
