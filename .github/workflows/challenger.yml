@@ -1,5 +1,6 @@
 # Cada lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana (LiveScore guarda ~1 año; lo más
-# viejo solo vive en el repo), recalcula la precisión publicada (docs/accuracy.json → challenger) y, si los tests pasan,
+# viejo solo vive en el repo), recalcula la precisión publicada y la pendiente móvil de las cuatro ligas de tenis
+# (docs/accuracy.json → atp, challenger, wta, wta125 con su slope; sin red, solo lee data/) y, si los tests pasan,
 # lo sube a main: Vercel lo despliega. Si deja de correr, la app pide en vivo hasta 60 días (MAX_LIVE_DAYS).
 name: Historial del Challenger
 on:
@@ -19,7 +20,8 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/challenger-snapshot.mjs
-      - run: node scripts/backtest.mjs challenger
+      - run: node scripts/backtest.mjs atp challenger
+      - run: node scripts/tennis-backtest.mjs
       - run: node --test
       - name: Subir a main
         run: |

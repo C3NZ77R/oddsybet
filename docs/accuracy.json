@@ -203,7 +203,7 @@
   "atp": {
     "season": 2026,
     "n": 3757,
-    "brier": 0.2162,
+    "brier": 0.2159,
     "logloss": 0.6212,
     "baseline": {
       "brier": 0.2364,
@@ -254,7 +254,7 @@
       },
       "publish": true
     },
-    "slope": 0.82,
+    "slope": 0.96,
     "raw": {
       "brier": 0.2157,
       "logloss": 0.6201
@@ -3190,9 +3190,9 @@
     "season": 2026,
     "from": "2026-05-01",
     "n": 4908,
-    "brier": 0.233,
+    "brier": 0.2334,
     "logloss": 0.6581,
-    "slope": 0.7,
+    "slope": 0.72,
     "baseline": {
       "brier": 0.2447,
       "logloss": 0.6824
@@ -3283,10 +3283,10 @@
   },
   "wta": {
     "season": 2026,
-    "slope": 0.94,
+    "slope": 1.08,
     "n": 6291,
-    "brier": 0.2142,
-    "logloss": 0.6161,
+    "brier": 0.214,
+    "logloss": 0.6157,
     "baseline": {
       "brier": 0.2411,
       "logloss": 0.6752
@@ -3294,18 +3294,18 @@
     "publish": true,
     "tour": {
       "n": 4982,
-      "brier": 0.2125,
-      "logloss": 0.6121
+      "brier": 0.2124,
+      "logloss": 0.6116
     },
     "note": "Partidos de 2026 del feed de WTA de ESPN (incluye WTA 125). La referencia es la forma: victorias de cada jugadora en las 52 semanas previas."
   },
   "wta125": {
     "season": 2026,
     "from": "2026-05-01",
-    "slope": 0.58,
+    "slope": 1,
     "n": 1020,
-    "brier": 0.2283,
-    "logloss": 0.6483,
+    "brier": 0.2259,
+    "logloss": 0.6426,
     "baseline": {
       "brier": 0.2473,
       "logloss": 0.6877

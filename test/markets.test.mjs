@@ -298,7 +298,7 @@ test('mercados: un partido de tenis terminado se cotiza con el Elo de antes de j
     const p = (elo) => matchProb(elo, m.a.id, m.b.id, m.surface);
     const ml = sel(pick(data.markets, 'ml'), 'A. Zverev').p; // la de matchDistFrom: reproduce p a 1e-4
     const { slope } = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8')).atp; // la pendiente de la ATP (scripts/backtest.mjs)
-    assert.ok(slope > 0.6 && slope < 1, `pendiente de la ATP: ${slope}`);
+    assert.ok(slope >= 0.4 && slope <= 1.4, `pendiente de la ATP: ${slope}`); // móvil (lib/tennis-slope.mjs): puede quedar en 1
     close(ml, calibrate(p(eloFrom(history, { asOf: Date.parse(m.date) })), slope), 1e-4);
     assert.ok(p(eloFrom(history)) - ml > 0.01); // con la final ganada, Zverev subía
     assert.deepEqual(data.x, { few: 0, abs: 0 }); // los dos con más de 20 partidos en la historia Elo
