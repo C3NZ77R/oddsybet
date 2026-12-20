@@ -300,9 +300,11 @@ test('server: readBody acepta JSON hasta 3 MB y usa el cuerpo que ya parseó Ver
   assert.equal(await readBody({ method: 'GET' }), null);
 });
 
-test('Vercel: cada carpeta anidada de api/ reexporta el handler (el catch-all de la raíz no las atrapa)', async () => {
-  for (const dir of ['tennis', 'track', 'picklog', 'betano']) {
+test('Vercel: la raíz y cada carpeta anidada de api/ reexportan app, el handler con candado (el catch-all de la raíz no las atrapa)', async () => {
+  const { app } = await import('../server.mjs');
+  assert.equal((await import('../api/[...path].mjs')).default, app);
+  for (const dir of ['tennis', 'track', 'picklog', 'betano', 'auth']) {
     const mod = await import(`../api/${dir}/[...path].mjs`);
-    assert.equal(mod.default, handler, dir);
+    assert.equal(mod.default, app, dir);
   }
 });

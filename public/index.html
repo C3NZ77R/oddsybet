@@ -18,6 +18,7 @@
   <!-- Módulos base: el navegador los pide en paralelo en vez de descubrirlos import por import. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="api.js" />
+  <link rel="modulepreload" href="session.js" />
   <link rel="modulepreload" href="store.js" />
   <link rel="modulepreload" href="ui.js" />
   <link rel="modulepreload" href="leagues.js" />
@@ -34,12 +35,14 @@
   <link rel="stylesheet" href="css/seguir.css" />
   <link rel="stylesheet" href="css/stadium.css" />
   <link rel="stylesheet" href="css/chat.css" />
+  <link rel="stylesheet" href="css/auth.css" />
 </head>
-<body>
+<body data-auth="out">
   <a class="skip" href="#view" data-skip>Saltar al contenido</a>
 
   <header class="top">
     <a class="brand" href="#/nba/picks" aria-label="Oddsy Bet, inicio"><span class="logo" aria-hidden="true"></span> oddsy<b>bet</b></a>
+    <a class="acct-link" href="#/cuenta" aria-label="Mi cuenta"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Mi cuenta</span></a>
   </header>
 
   <div class="shell">
@@ -55,7 +58,9 @@
     <div class="content">
       <nav class="chips league-chips" id="leagues" aria-label="Ligas" hidden></nav>
       <main id="view" tabindex="-1"></main>
-      <footer>+18. Ninguna apuesta es segura: juega con responsabilidad. Datos de ESPN; cuotas calculadas por Oddsy.</footer>
+      <footer>+18. Ninguna apuesta es segura: juega con responsabilidad. Datos de ESPN; cuotas calculadas por Oddsy.
+        <nav class="legal-links" aria-label="Información legal"><a href="/legal/terminos.html">Términos</a> · <a href="/legal/privacidad.html">Privacidad</a> · <a href="/legal/juego-responsable.html">Juego responsable</a> · <a href="/legal/cookies.html">Cookies</a></nav>
+      </footer>
     </div>
 
     <aside class="slip" id="slip" aria-labelledby="slipTitle">
@@ -80,7 +85,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="app.js"></script>
-  <!-- Al cargar y no solo al activar avisos: así el celular puede instalar Oddsy y recibir pantallazos compartidos. -->
-  <script>navigator.serviceWorker?.register('/sw.js').catch(() => {});</script>
+  <!-- Al cargar y no solo al activar avisos: así el celular puede instalar Oddsy y recibir pantallazos compartidos.
+       En un archivo y no en línea: la CSP (lib/gate.mjs) solo deja correr scripts del propio sitio. -->
+  <script src="sw-register.js"></script>
 </body>
 </html>

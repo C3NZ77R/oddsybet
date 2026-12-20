@@ -21,6 +21,8 @@ import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
+import { authFromEnv } from './lib/auth.mjs';
+import { createGate, SECURITY_HEADERS } from './lib/gate.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -239,9 +241,26 @@ async function betanoRoute(req, res, url) {
   json(res, 200, await betanoIngest(db, (await readBody(req))?.events));
 }
 
+// Cuentas (lib/auth.mjs): siempre no-store; las cookies de sesión van en set-cookie.
+const clientIp = (req) => String(req.headers?.['x-real-ip'] ?? req.headers?.['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim();
+async function authRoute(req, res, url) {
+  const auth = authFromEnv();
+  if (!auth) throw espn.httpError(503, 'El inicio de sesión no está configurado');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
+  const r = await auth.handle({ method: req.method, path: url.pathname.slice('/api/auth/'.length), query: url.searchParams, headers: req.headers ?? {}, body: await readBody(req), ip: clientIp(req) });
+  const head = { 'cache-control': 'no-store', ...(r.cookies?.length && { 'set-cookie': r.cookies }) };
+  if (r.location) return res.writeHead(r.status, { ...head, location: r.location }).end();
+  res.writeHead(r.status, {
+    ...head,
+    'content-type': 'application/json; charset=utf-8',
+    ...(r.download && { 'content-disposition': `attachment; filename="${r.download}"` }),
+  }).end(JSON.stringify(r.body));
+}
+
 export async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname.startsWith('/api/auth/')) return await authRoute(req, res, url);
     if (url.pathname.startsWith('/api/track/')) return await trackRoute(req, res, url);
     if (url.pathname.startsWith('/api/picklog/')) return await picklogRoute(req, res, url);
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);
@@ -285,7 +304,22 @@ export async function handler(req, res) {
   }
 }
 
-// En Vercel solo se importa el handler (api/[...path].mjs); en local se levanta el servidor.
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) http.createServer(handler).listen(PORT, '127.0.0.1', () => {
+// Lo que sirve Vercel (api/**) y el servidor local: el candado de sesión (lib/gate.mjs) delante de handler y las
+// cabeceras de seguridad en toda respuesta. En Vercel el mismo candado corre antes en middleware.js; aquí es la segunda
+// barrera. Los tests llaman a handler directo.
+let gate;
+const toHeaders = (h = {}) => new Headers(Object.entries(h).filter(([, v]) => v != null).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : String(v)]));
+export async function app(req, res) {
+  const writeHead = res.writeHead.bind(res);
+  res.writeHead = (status, headers = {}) => writeHead(status, { ...SECURITY_HEADERS, ...headers });
+  gate ??= createGate();
+  const url = new URL(req.url, 'http://localhost');
+  const denied = await gate({ method: req.method, pathname: url.pathname, headers: toHeaders(req.headers) });
+  if (denied) return res.writeHead(denied.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(denied.body));
+  return handler(req, res);
+}
+
+// En Vercel solo se importa app (api/[...path].mjs); en local se levanta el servidor.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) http.createServer(app).listen(PORT, '127.0.0.1', () => {
   console.log(`Oddsy Bet en http://localhost:${PORT} — partidos y estadísticas: ESPN · cuotas y props: modelo propio`);
 });

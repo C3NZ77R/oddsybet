@@ -286,7 +286,10 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   assert.ok(sw.includes(`SHARE_PATH = '${m.share_target.action}'`), 'share_target apunta a la ruta que atiende sw.js');
   assert.equal(m.share_target.params.files[0].name, 'ticket');
   for (const s of m.shortcuts) assert.match(s.url, /^\/#\/(nba\/(picks|live)|mis-apuestas)$/);
-  assert.match(html, /serviceWorker\?\.register\('\/sw\.js'\)/); // al cargar: instalable y listo para recibir pantallazos
+  // Al cargar: instalable y listo para recibir pantallazos. En un archivo: la CSP no deja scripts en línea.
+  assert.match(html, /<script src="sw-register\.js"><\/script>/);
+  assert.match(readFileSync(new URL('../public/sw-register.js', import.meta.url), 'utf8'), /serviceWorker\?\.register\('\/sw\.js'\)/);
+  assert.doesNotMatch(html.replace(/<script[^>]*src=[^>]*><\/script>/g, ''), /<script/); // ningún script en línea
   assert.match(sw, /clients\.claim\(\)/); // navigate() del clic necesita controlar la página abierta
 });
 

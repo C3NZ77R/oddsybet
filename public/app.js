@@ -12,11 +12,13 @@ import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initFabs } from './fabs.js';
 import { initTips } from './tips.js';
 import { initScrollHints } from './scrollhint.js';
+import session from './session.js';
+import { rememberTarget } from './views/cuenta.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
 const DETAIL_VIEWS = ['props', 'games', 'live'];
-const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
+const NAMES = { cuenta: 'Mi cuenta', props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
 // El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares).
 const viewsOf = (lg) => (isLite(lg) ? ['games', 'picks'] : LEAGUE_VIEWS);
@@ -25,6 +27,7 @@ const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
 const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+const OPEN_ACCOUNT = ['entrar', 'registro', 'recuperar']; // las únicas pantallas sin sesión
 
 // '#/nba/props/abc?x=1' → { name, league, params, query } | null
 function parse(hash) {
@@ -32,6 +35,9 @@ function parse(hash) {
   const seg = path.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const query = new URLSearchParams(qs);
   const r = (name, league = null, id) => ({ name, league, params: id != null ? { id } : {}, query });
+  // Cuentas (views/cuenta.js): params.id es la pantalla.
+  if (OPEN_ACCOUNT.includes(seg[0]) && seg.length === 1) return r('cuenta', null, seg[0]);
+  if (seg[0] === 'cuenta' && (seg.length === 1 || (seg.length === 2 && ['perfil', 'nueva-clave'].includes(seg[1])))) return r('cuenta', null, seg[1] ?? '');
   if (seg[0] === 'share' && seg.length === 1) return r('share');
   if (seg[0] === 'betano' && seg.length === 1) return r('betano');
   // '#/nba/seguir' era el arranque de las instalaciones viejas: no abre el panel, cae en parse → null y va a los pronósticos.
@@ -58,8 +64,39 @@ function runCleanup() {
   try { fn?.(); } catch (err) { console.error(err); }
 }
 
+// Candado de la interfaz: sin sesión solo se ven entrar, registro y recuperar; con sesión y sin perfil (+18 y Términos),
+// solo completarlo. El que de verdad protege los datos es el del servidor (lib/gate.mjs): esto solo ordena las pantallas.
+async function guard(r) {
+  let s;
+  try {
+    s = await session.load();
+  } catch (err) {
+    const main = $('#view');
+    main.innerHTML = String(ui.errorBox(err.code === 'sin-auth' ? new Error('El inicio de sesión todavía no está configurado en este servidor.') : err));
+    return false;
+  }
+  const sub = r?.name === 'cuenta' ? r.params.id : null;
+  const open = OPEN_ACCOUNT.includes(sub);
+  document.body.dataset.auth = session.ready() ? 'in' : 'out';
+  if (!s) {
+    if (open) return true;
+    if (r && location.hash) rememberTarget(location.hash);
+    location.replace('#/entrar');
+    return false;
+  }
+  if (s.needsProfile) {
+    if (sub === 'perfil' || sub === 'nueva-clave') return true;
+    if (r && !open) rememberTarget(location.hash);
+    location.replace('#/cuenta/perfil');
+    return false;
+  }
+  if (open || sub === 'perfil') { location.replace(defaultHash()); return false; }
+  return true;
+}
+
 async function route() {
   const r = parse(location.hash);
+  if (!(await guard(r))) return;
   if (!r) return location.replace(defaultHash());
   if (r.name === 'share') return importShare(r.query);
   if (r.name === 'betano') return importBetano(r.query);
@@ -331,6 +368,14 @@ wide.addEventListener('change', syncSlip);
 store.on('picks', renderSlip);
 
 window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
+// Una llamada al API supo que la sesión terminó (o falta el perfil): a la pantalla que toca, sin perder la vista.
+window.addEventListener('oddsy:auth', (e) => {
+  if (parse(location.hash)?.name === 'cuenta') return;
+  rememberTarget(location.hash);
+  if (e.detail === 'perfil') return location.replace('#/cuenta/perfil');
+  location.replace('#/entrar?aviso=sesion');
+});
+session.onChange(() => { document.body.dataset.auth = session.ready() ? 'in' : 'out'; });
 // Tocar un aviso con Oddsy abierto: el service worker pide abrir Mis apuestas (sin sacar a la persona de su vista).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const hash = e.data?.type === 'open' ? new URL(e.data.url, location.origin).hash : '';

@@ -1,6 +1,7 @@
 // Cliente del API de server.mjs. Cada función devuelve el cuerpo completo { source, data, remaining? }.
 // Caché en memoria de 60 s por URL y deduplicación de peticiones simultáneas.
 import { unpack, unpackLog } from './stats.js';
+import { authFetch } from './session.js';
 
 const TTL = 60_000;
 const TIMEOUT = 15_000; // sin límite, una petición colgada dejaba «Cargando…» para siempre
@@ -28,7 +29,7 @@ export async function get(path, params = {}, { fresh = false } = {}) {
     let res, body;
     try {
       try {
-        res = await fetch(url, { signal: ctrl.signal });
+        res = await authFetch(url, { signal: ctrl.signal });
       } catch {
         throw new Error(ctrl.signal.aborted ? SLOW : 'No se pudo conectar con el servidor. Revisa tu conexión.');
       }

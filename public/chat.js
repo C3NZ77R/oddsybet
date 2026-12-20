@@ -1,6 +1,7 @@
 // Burbuja del asistente (Gemini): vive fuera de #view, así sigue abierta y con su historial al cambiar de vista.
 import { openOverlay, closeOverlay } from './overlay.js';
 import { leagueById } from './leagues.js';
+import { authFetch } from './session.js';
 
 const KEY = 'oddsy.chat';
 const HELLO = 'Hola, soy el asistente de Oddsy. Pregúntame lo que quieras: cómo usar la app, qué partidos y picks hay hoy, lesiones, tenis o cómo le ha ido al modelo.';
@@ -146,7 +147,7 @@ export function initChat() {
   const warm = () => {
     if (asked) return;
     asked = true;
-    fetch('/api/chat').then((r) => (r.ok ? r.json() : null)).then((b) => { served = b?.data?.suggest ?? []; if (!msgs.length && !panel.hidden) draw(); }).catch(() => {});
+    authFetch('/api/chat').then((r) => (r.ok ? r.json() : null)).then((b) => { served = b?.data?.suggest ?? []; if (!msgs.length && !panel.hidden) draw(); }).catch(() => {});
   };
   const phone = window.matchMedia('(max-width: 767px)'); // ahí el chat tapa la vista y atrás lo cierra
   const vv = window.visualViewport; let kb = 0;
@@ -192,7 +193,7 @@ export function initChat() {
     const slow = setTimeout(() => { wait.append(el('small', 'chat-used', 'Sigo consultando los datos…')); log.scrollTop = log.scrollHeight; }, 8000);
     let reply = null, fail = '';
     try {
-      const res = await fetch('/api/chat', {
+      const res = await authFetch('/api/chat', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctrl.signal,
         body: JSON.stringify({ messages: outgoing(msgs), page: `${document.title} (${location.hash})` }),
       });

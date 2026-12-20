@@ -1,0 +1,53 @@
+/* Cuentas (views/cuenta.js) y lo que cambia del shell sin sesión (body[data-auth="out"], lo pone app.js). */
+body[data-auth="out"] :is(.side, .slip, .slip-fab, .chat-fab, .chat, .league-chips, .acct-link) { display: none !important; }
+body[data-auth="out"] .shell { display: block; }
+body[data-auth="out"] footer .legal-links { display: none; } /* la tarjeta de entrar ya los trae */
+body[data-auth="out"] .content { max-width: 480px; margin: 0 auto; }
+
+.acct-link { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; min-height: 40px; }
+.acct-link:hover { border-color: #2a5a52; }
+.acct-link svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 520px) { .acct-link span { display: none; } .acct-link { padding: 8px; } }
+
+.legal-links { margin-top: 8px; }
+.legal-links a { color: var(--muted); }
+
+.view-cuenta { padding: 24px 0 8px; }
+.au-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 20px; max-width: 460px; margin: 0 auto; }
+.au-brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; letter-spacing: -.02em; margin-bottom: 8px; }
+.au-brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.au-card h1 { outline: none; }
+.au-form { display: grid; gap: 14px; margin-top: 8px; }
+.au-field { display: grid; gap: 6px; }
+.au-field label { color: var(--text); font-size: 14px; }
+.au-field input { width: 100%; min-height: 44px; font-size: 16px; padding: 10px 12px; }
+.au-field input:focus { border-color: var(--teal); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 25%, transparent); }
+.au-help { color: var(--muted); font-size: 12px; }
+.au-pw { position: relative; }
+.au-pw input { padding-right: 76px; }
+.au-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--teal); font-size: 13px; font-weight: 600; padding: 8px; min-height: 36px; }
+.au-check { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font-size: 13px; line-height: 1.45; font-weight: 400; }
+.au-check input { margin-top: 2px; flex: none; width: 18px; height: 18px; }
+.au-submit { min-height: 46px; font-size: 15px; }
+.au-submit:disabled { opacity: .6; cursor: progress; }
+.au-google { width: 100%; min-height: 46px; gap: 10px; background: #fff; color: #1f1f1f; border-color: #fff; }
+.au-google:hover { filter: brightness(.95); border-color: #fff; }
+.au-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 16px 0 4px; }
+.au-or::before, .au-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.au-alt { text-align: center; margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.au-link { background: none; border: 0; color: var(--teal); padding: 4px; text-decoration: underline; font-size: 14px; }
+.au-msg { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 10px 0; border: 1px solid var(--line); }
+.au-msg.err { border-color: color-mix(in srgb, var(--err) 55%, var(--line)); background: color-mix(in srgb, var(--err) 10%, transparent); }
+.au-msg.ok { border-color: color-mix(in srgb, var(--pos) 55%, var(--line)); background: color-mix(in srgb, var(--pos) 10%, transparent); }
+.au-msg.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.au-legal { text-align: center; color: var(--muted); font-size: 12px; margin: 16px 0 0; }
+.au-legal a { color: var(--muted); }
+.au-data { display: grid; gap: 10px; margin: 8px 0 16px; }
+.au-data div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.au-data dt { color: var(--muted); font-size: 13px; }
+.au-data dd { margin: 0; font-weight: 600; font-size: 14px; text-align: right; overflow-wrap: anywhere; }
+.au-sec { border-top: 1px solid var(--line); padding: 12px 0; margin-top: 12px; }
+.au-sec summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.au-actions { margin-top: 16px; display: flex; gap: 8px; }
+.au-danger summary { color: var(--err); }
+.au-del { border-color: color-mix(in srgb, var(--err) 60%, var(--line)); color: var(--err); }
