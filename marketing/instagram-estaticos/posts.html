@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Oddsy · 30 estáticos para Instagram</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("../video-oferta-15s/assets/fonts/anton.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("../video-oferta-15s/assets/fonts/inter-500.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 700; src: url("../video-oferta-15s/assets/fonts/inter-700.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 900; src: url("../video-oferta-15s/assets/fonts/inter-900.woff2") format("woff2"); }
+  :root { --teal: #2fe2c4; --pos: #3ee08f; --err: #ff6b6b; --orange: #ff9a3d; --gold: #ffd23f; --text: #f2f5f7; --muted: #9aa4ae; --line: rgba(255,255,255,.10); --card: rgba(255,255,255,.045); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #222; font-family: Inter, sans-serif; color: var(--text); display: flex; flex-wrap: wrap; gap: 40px; padding: 40px; }
+  .post { position: relative; width: 1080px; height: 1350px; overflow: hidden; background: #06080b; flex: none; }
+  .post::before { content: ""; position: absolute; inset: 0; background:
+      radial-gradient(900px 700px at 50% 38%, rgba(47,226,196,.13), transparent 70%),
+      radial-gradient(700px 500px at 85% 100%, rgba(62,224,143,.07), transparent 70%); }
+  .post.warm::before { background: radial-gradient(900px 700px at 50% 38%, rgba(255,154,61,.14), transparent 70%), radial-gradient(700px 500px at 10% 100%, rgba(255,210,63,.06), transparent 70%); }
+  .post.red::before { background: radial-gradient(900px 700px at 50% 35%, rgba(255,107,107,.11), transparent 70%), radial-gradient(700px 500px at 90% 100%, rgba(47,226,196,.06), transparent 70%); }
+  .grain { position: absolute; inset: 0; background: url("../video-oferta-15s/assets/grain.png"); opacity: .07; mix-blend-mode: overlay; pointer-events: none; }
+  .in { position: absolute; inset: 0; padding: 78px 90px 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+
+  /* top + bottom chrome */
+  .top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 900; font-size: 34px; letter-spacing: -1px; }
+  .brand b { color: var(--pos); }
+  .ring { width: 40px; height: 40px; border-radius: 50%; background: conic-gradient(from 200deg, #ff9a3d, #ffd23f, #3ee08f, #2fe2c4, #ff9a3d);
+    -webkit-mask: radial-gradient(circle, transparent 12px, #000 13.5px); mask: radial-gradient(circle, transparent 12px, #000 13.5px); }
+  .tag { font-weight: 900; font-size: 22px; letter-spacing: 3px; padding: 12px 22px; border-radius: 999px; border: 2px solid var(--teal); color: var(--teal); }
+  .tag.o { border-color: var(--orange); color: var(--orange); }
+  .tag.r { border-color: var(--err); color: var(--err); }
+  .tag.g { border-color: var(--pos); color: var(--pos); }
+  .foot { position: absolute; left: 90px; right: 90px; bottom: 56px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 21px; color: var(--muted); font-weight: 500; text-align: left; }
+  .foot .offer { color: var(--text); font-weight: 700; }
+  .foot .offer i { font-style: normal; color: var(--pos); }
+  .foot .legal { text-align: right; line-height: 1.35; }
+  .note { position: absolute; left: 90px; right: 90px; bottom: 120px; font-size: 21px; color: var(--muted); line-height: 1.4; }
+
+  /* type */
+  .kicker { font-weight: 700; font-size: 30px; color: var(--muted); letter-spacing: .5px; }
+  .h { font-weight: 900; font-size: 66px; line-height: 1.04; letter-spacing: -2px; }
+  .h em { font-style: normal; color: var(--pos); }
+  .h .t { color: var(--teal); } .h .o { color: var(--orange); } .h .r { color: var(--err); }
+  .big { font-family: Anton, sans-serif; line-height: .9; letter-spacing: -2px; }
+  .sub { font-size: 32px; color: #c9d1d8; font-weight: 500; line-height: 1.32; }
+  .sub b { color: var(--text); }
+  .cta { display: inline-flex; align-items: center; gap: 14px; padding: 24px 44px; border-radius: 999px; background: var(--pos); color: #04130c; font-weight: 900; font-size: 34px; box-shadow: 0 0 50px rgba(62,224,143,.35); }
+  .cta.ghost { background: transparent; color: var(--text); border: 2px solid rgba(255,255,255,.35); box-shadow: none; }
+  .sp { flex: 1; }
+
+  /* chart */
+  .chart { position: relative; width: 900px; height: 340px; margin-top: 10px; }
+  .bars { position: absolute; inset: 0 0 46px 0; display: flex; align-items: flex-end; gap: 16px; }
+  .bar { flex: 1; position: relative; border-radius: 10px 10px 4px 4px; }
+  .bar.y { background: linear-gradient(#5af0a5, #1f9c5e); }
+  .bar.n { background: linear-gradient(#ff8a8a, #b33e3e); opacity: .9; }
+  .bar span { position: absolute; top: -40px; left: 0; right: 0; font-weight: 900; font-size: 28px; }
+  .bar.n span { color: var(--err); }
+  .lineL { position: absolute; left: -10px; right: -10px; border-top: 4px dashed rgba(255,255,255,.75); }
+  .lineL b { position: absolute; right: 0; top: -44px; font-size: 24px; background: #06080b; padding: 2px 10px; border-radius: 8px; border: 2px solid rgba(255,255,255,.4); }
+  .axis { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; font-size: 21px; color: var(--muted); font-weight: 700; }
+  .pill { display: inline-flex; gap: 12px; align-items: center; font-size: 27px; font-weight: 700; padding: 14px 26px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+  .pill b { color: var(--teal); }
+  .row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+
+  /* cards / lists */
+  .card { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 28px; padding: 30px 36px; text-align: left; }
+  .list { width: 100%; display: flex; flex-direction: column; gap: 16px; }
+  .li { display: flex; align-items: center; gap: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px 30px; text-align: left; }
+  .li .n { font-family: Anton; font-size: 54px; color: var(--teal); width: 64px; text-align: center; flex: none; }
+  .li .tx { font-size: 30px; font-weight: 700; line-height: 1.25; }
+  .li .tx small { display: block; font-size: 24px; color: var(--muted); font-weight: 500; margin-top: 4px; }
+  .li .r { margin-left: auto; font-family: Anton; font-size: 46px; color: var(--pos); flex: none; }
+  .ok { color: var(--pos); } .ko { color: var(--err); }
+  .dots { display: grid; grid-template-columns: repeat(5, 120px); gap: 26px; }
+  .dot { width: 120px; height: 120px; border-radius: 50%; border: 5px solid var(--pos); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 34px; color: var(--pos); background: rgba(62,224,143,.08); }
+  .ycard { width: 34px; height: 46px; border-radius: 5px; background: #ffd23f; position: relative; }
+  .ycard::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: 5px; background: var(--err); transform: rotate(-45deg); border-radius: 3px; }
+
+  /* phone */
+  .phone { position: relative; width: 470px; height: 860px; border-radius: 64px; background: #0b0d10; border: 3px solid #2c3238; box-shadow: 0 40px 120px rgba(0,0,0,.7), 0 0 0 10px #15181c, 0 0 90px rgba(47,226,196,.18); overflow: hidden; }
+  .phone img.scr { position: absolute; left: 0; top: 0; width: 100%; }
+  .phone img.nav { position: absolute; left: 0; bottom: 0; width: 100%; }
+  .phone::after { content: ""; position: absolute; left: 50%; top: 14px; width: 130px; height: 34px; margin-left: -65px; background: #000; border-radius: 20px; }
+  .split { width: 100%; display: flex; gap: 56px; align-items: center; text-align: left; }
+  .split .txt { flex: 1; display: flex; flex-direction: column; gap: 30px; }
+  .chk { display: flex; flex-direction: column; gap: 22px; }
+  .chk div { font-size: 30px; font-weight: 700; line-height: 1.25; padding-left: 52px; position: relative; }
+  .chk div::before { content: "✓"; position: absolute; left: 0; top: -2px; width: 36px; height: 36px; border-radius: 50%; background: rgba(62,224,143,.15); color: var(--pos); font-size: 24px; display: flex; align-items: center; justify-content: center; }
+  .chk small { display: block; font-size: 24px; color: var(--muted); font-weight: 500; }
+  table.t { width: 100%; border-collapse: collapse; font-size: 32px; }
+  table.t td, table.t th { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  table.t th { font-size: 22px; letter-spacing: 2px; color: var(--muted); font-weight: 700; text-align: left; }
+  table.t td:last-child, table.t th:last-child { text-align: right; }
+  .meter { height: 26px; border-radius: 13px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 13px; }
+  .strike { position: relative; display: inline-block; color: var(--muted); }
+  .strike::after { content: ""; position: absolute; left: -6px; right: -6px; top: 52%; height: 7px; background: var(--err); transform: rotate(-6deg); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const NOTE_DATA = d => `Últimos 10 partidos jugados, al ${d}. Son datos pasados: no garantizan el próximo resultado.`;
+const FOOT = (o = {}) => `<div class="foot"><div class="offer">${o.offer === false ? '' : '1 mes gratis · <i>sin tarjeta</i>'}</div><div class="legal">+18 · Oddsy no es una casa de apuestas${o.resp ? '<br>Juega con responsabilidad' : ''}</div></div>`;
+const TOP = (tag, cls = '') => `<div class="top"><div class="brand"><div class="ring"></div>oddsy <b>bet</b></div><div class="tag ${cls}">${tag}</div></div>`;
+
+function chart(vals, line, side) {
+  const max = Math.max(...vals, line * 1.35) * 1.12;
+  const over = side === 'Over';
+  const bars = vals.map(v => { const hit = over ? v > line : v < line; return `<div class="bar ${hit ? 'y' : 'n'}" style="height:${Math.max(3, v / max * 100)}%"><span>${v}</span></div>`; }).join('');
+  return `<div class="chart"><div class="bars">${bars}<div class="lineL" style="bottom:${line / max * 100}%"></div></div><div class="axis"><span>← hace 10 partidos</span><span style="color:var(--text)">- - - línea ${line}</span><span>último →</span></div></div>`;
+}
+
+// ---------- templates ----------
+const T = {
+  streak: p => `${TOP(p.tag)}
+    <div style="height:46px"></div>
+    <div class="big" style="font-size:250px;color:var(--pos)">${p.hits}<span style="color:#54606b">/10</span></div>
+    <div class="h" style="margin-top:26px;font-size:60px">${p.title}</div>
+    <div class="kicker" style="margin-top:18px">${p.ctx}</div>
+    <div style="height:70px"></div>
+    ${chart(p.vals, p.line, p.side)}
+    <div class="row" style="margin-top:34px"><div class="pill">Modelo Oddsy para hoy: <b>${p.model}%</b></div><div class="pill">Míralo en la app →</div></div>
+    <div class="note">${NOTE_DATA(p.date)}</div>${FOOT()}`,
+
+  trend: p => `${TOP('APRENDE · PREMIER', 'g')}
+    <div style="height:56px"></div>
+    <div class="kicker">${p.kicker}</div>
+    <div class="h" style="margin-top:18px">${p.title}</div>
+    <div style="height:90px"></div>
+    ${chart(p.vals, p.line, 'Over')}
+    <div style="display:flex;width:900px;margin-top:18px;gap:16px"><div style="flex:6;border-top:5px solid var(--pos);padding-top:14px;font-size:26px;font-weight:700;color:var(--pos)">Primeros 6: 6 de 6</div><div style="flex:4;border-top:5px solid var(--err);padding-top:14px;font-size:26px;font-weight:700;color:var(--err)">Últimos 4: 1 de 4</div></div>
+    <div class="sub" style="margin-top:40px">${p.sub}</div>
+    <div class="note">Thierno Barry (Everton), remates al arco, últimos 10 partidos al 19 dic 2026. Guárdalo para tu próxima revisión.</div>${FOOT()}`,
+
+  dots: p => `${TOP(p.tag, 'g')}
+    <div style="height:60px"></div>
+    <div class="kicker">${p.kicker}</div>
+    <div class="h" style="margin-top:18px">${p.title}</div>
+    <div style="height:80px"></div>
+    <div class="dots">${Array.from({ length: 10 }, (_, i) => `<div class="dot">${i + 1}</div>`).join('')}</div>
+    <div style="display:flex;gap:22px;align-items:center;margin-top:60px" class="sub"><div class="ycard"></div><span>0 amarillas en sus últimos <b>10 partidos</b></span></div>
+    <div class="row" style="margin-top:44px"><div class="pill">Modelo Oddsy: <b>${p.model}%</b> sin tarjeta hoy</div></div>
+    <div class="note">${NOTE_DATA(p.date)}</div>${FOOT()}`,
+
+  multi: p => `${TOP(p.tag)}
+    <div style="height:60px"></div>
+    <div class="kicker">${p.kicker}</div>
+    <div class="h" style="margin-top:18px">${p.title}</div>
+    <div style="height:60px"></div>
+    <div class="list">${p.items.map(i => `<div class="li"><div class="n" style="font-size:40px;width:auto;min-width:64px">${i.n}</div><div class="tx">${i.t}<small>${i.s}</small></div><div class="r">${i.r}</div></div>`).join('')}</div>
+    <div class="row" style="margin-top:46px"><div class="cta ghost">${p.cta}</div></div>
+    <div class="note">${p.note}</div>${FOOT()}`,
+
+  edu: p => `${TOP('APRENDE', 'g')}
+    <div style="height:56px"></div>
+    <div class="kicker">${p.kicker}</div>
+    <div class="h" style="margin-top:18px;${p.hs || ''}">${p.title}</div>
+    <div style="height:${p.gap ?? 60}px"></div>
+    ${p.body}
+    <div class="sp"></div>
+    <div style="margin-bottom:${p.mb ?? 190}px" class="pill">🔖 Guárdalo para después</div>
+    ${p.notetx ? `<div class="note" style="bottom:122px">${p.notetx}</div>` : ''}${FOOT({ resp: p.resp })}`,
+
+  app: p => `${TOP('LA APP POR DENTRO')}
+    <div style="height:58px"></div>
+    <div class="h" style="font-size:62px">${p.title}</div>
+    <div style="height:56px"></div>
+    <div class="split"><div class="phone" style="transform:rotate(${p.rot || 0}deg)"><img class="scr" src="../video-oferta-15s/assets/app/tall-${p.scr}.png" style="top:${p.top || 0}px"><img class="nav" src="../video-oferta-15s/assets/app/nav-${p.scr}.png"></div>
+      <div class="txt"><div class="chk">${p.points.map(x => `<div>${x[0]}<small>${x[1]}</small></div>`).join('')}</div></div></div>
+    <div class="sp"></div><div class="row" style="margin-bottom:140px"><div class="pill">${p.cta || 'Pruébalo gratis 30 días · link en la bio'}</div></div>${FOOT()}`,
+
+  trans: p => `${TOP('TRANSPARENCIA', 'r')}
+    <div style="height:56px"></div>
+    <div class="kicker">${p.kicker}</div>
+    <div class="h" style="margin-top:18px">${p.title}</div>
+    <div style="height:${p.gap ?? 56}px"></div>
+    ${p.body}
+    <div class="sp"></div>
+    <div class="sub" style="font-size:28px;margin-bottom:190px">${p.sub}</div>
+    <div class="note" style="bottom:122px">${p.notetx}</div>${FOOT()}`,
+
+  offer: p => `${TOP('OFERTA', 'o')}${p.body}${FOOT({ offer: false, resp: true })}`,
+};
+
+// ---------- posts (orden sugerido de publicación) ----------
+const posts = [
+  // 01 fijado
+  { t: 'app', id: 'que-es-oddsy', title: 'Estadísticas de apuestas,<br><em>en español</em>', scr: 'props', points: [
+    ['Probabilidad de cada jugada', 'Un modelo propio, no corazonadas'],
+    ['Rachas de los últimos 10', 'NBA, fútbol europeo, Liga BetPlay, tenis'],
+    ['Lo que acertamos y lo que no', 'Publicamos el registro completo'],
+    ['1 mes gratis, sin tarjeta', 'Luego $15.000 COP al mes']], cta: 'Empieza tu mes gratis · link en la bio' },
+  // 02 fijado
+  { t: 'offer', id: 'oferta-mes-gratis', cls: 'warm', body: `
+    <div style="height:120px"></div>
+    <div class="kicker" style="font-size:34px">Prueba Oddsy completo</div>
+    <div class="big" style="font-size:300px;margin-top:20px">1 MES</div>
+    <div class="big" style="font-size:250px;color:var(--pos);margin-top:6px">GRATIS</div>
+    <div style="display:flex;align-items:center;gap:24px;margin-top:54px">
+      <svg width="96" height="68" viewBox="0 0 96 68"><rect x="3" y="3" width="90" height="62" rx="10" fill="none" stroke="#9aa4ae" stroke-width="5"/><rect x="3" y="16" width="90" height="12" fill="#9aa4ae"/><line x1="8" y1="62" x2="88" y2="6" stroke="#ff6b6b" stroke-width="8" stroke-linecap="round"/></svg>
+      <div class="h" style="font-size:72px">SIN TARJETA</div></div>
+    <div class="sub" style="margin-top:44px">Después, <b>$15.000 COP al mes</b>. Si no te sirve, no pagas nada.</div>
+    <div class="sp"></div><div class="cta" style="margin-bottom:150px">Empieza tu mes gratis →</div>` },
+  // 03
+  { t: 'streak', id: 'dato-hachimura-puntos', tag: 'DATO · NBA', hits: 8, title: 'Rui Hachimura superó <em>13.5 puntos</em> en 8 de sus últimos 10', ctx: 'Nuggets vs Lakers', vals: [19, 19, 14, 14, 19, 17, 7, 16, 14, 6], line: 13.5, side: 'Over', model: 49, date: '19 dic 2026' },
+  // 04
+  { t: 'edu', id: 'edu-8-de-10-no-es-80', kicker: 'El error más común', title: '8 de 10 <span class="r">no es</span><br>80 % de probabilidad', body: `
+    <div class="card" style="display:flex;gap:30px;align-items:center"><div class="big" style="font-size:130px;color:var(--pos)">8/10</div><div class="sub" style="font-size:30px">Hachimura pasó 13.5 puntos en 8 de sus últimos 10 partidos.</div></div>
+    <div style="font-size:60px;color:var(--muted);margin:14px 0">↓</div>
+    <div class="card" style="display:flex;gap:30px;align-items:center;border-color:rgba(47,226,196,.5)"><div class="big" style="font-size:130px;color:var(--teal)">49%</div><div class="sub" style="font-size:30px">Es lo que le da el modelo para hoy: tiene en cuenta el rival, los minutos y lo variable que es su puntaje.</div></div>
+    <div class="sub" style="margin-top:40px">10 partidos es una muestra pequeña. La racha es <b>un dato</b>, no una predicción.</div>` },
+  // 05
+  { t: 'trans', id: 'transparencia-ayer-3-de-8', kicker: 'NBA · picks del 18 de diciembre', title: 'Ayer fallamos <span class="r">5 de 8.</span><br>También lo contamos.', gap: 30, body: `
+    <div class="list" style="gap:8px">${[
+      ['OKC @ CHA', 'Gana OKC', '109-121', 0], ['NYK @ WSH', 'Gana NYK', '105-108', 0], ['GSW @ TOR', 'Gana GSW', '112-115', 0], ['ORL @ BKN', 'Gana ORL', '101-97', 1],
+      ['HOU @ MEM', 'Gana HOU', '131-104', 1], ['PHX @ MIL', 'Gana PHX', '119-113', 1], ['LAL @ MIN', 'Gana MIN', '116-131', 0], ['SAC @ NOP', 'Gana NOP', '112-123', 0]]
+      .map(r => `<div class="li" style="padding:5px 28px"><div class="tx" style="font-size:27px;width:250px">${r[0]}</div><div class="tx" style="font-size:28px;color:var(--muted);font-weight:500">${r[1]}</div><div class="tx" style="margin-left:auto;font-size:28px">${r[2]}</div><div class="r ${r[3] ? 'ok' : 'ko'}" style="font-size:40px;width:50px;text-align:right">${r[3] ? '✓' : '✗'}</div></div>`).join('')}</div>`,
+    sub: 'Dos se perdieron por 3 puntos. En la app ves cada resultado al día siguiente.', notetx: 'Registro público de Oddsy, picks de ganador NBA del 18 dic 2026. Marcador: visitante-local.' },
+  // 06
+  { t: 'app', id: 'app-props', title: '<em>490 líneas</em> de jugadores<br>en un solo partido', scr: 'props', top: -110, points: [
+    ['Probabilidad del modelo', 'Para cada línea, más y menos'],
+    ['Cuota justa', 'Compárala con la de tu casa'],
+    ['Filtros por mercado', 'Puntos, rebotes, triples, tapones…']], rot: -2 },
+  // 07
+  { t: 'streak', id: 'dato-pedro-diaz-remates', tag: 'DATO · LALIGA', hits: 8, title: 'Pedro Díaz hizo <em>2 o más remates</em> en 8 de sus últimos 10', ctx: 'Rayo Vallecano', vals: [2, 5, 3, 3, 2, 3, 1, 3, 0, 3], line: 1.5, side: 'Over', model: 62, date: '19 dic 2026' },
+  // 08
+  { t: 'edu', id: 'edu-que-es-ev', kicker: 'Concepto clave', title: '¿Qué es <span class="t">EV+</span>?', body: `
+    <div class="sub" style="font-size:36px">Valor esperado: cuánto devuelve una jugada <b>en promedio</b>, si la repites muchas veces.</div>
+    <div class="card" style="margin-top:50px;text-align:center;padding:40px">
+      <div style="font-size:30px;color:var(--muted);font-weight:700">EV = probabilidad × cuota − 1</div>
+      <div class="big" style="font-size:96px;margin-top:26px">0,55 × 2,00 − 1 = <span style="color:var(--pos)">+10%</span></div>
+      <div class="sub" style="margin-top:26px;font-size:28px">Si crees que algo pasa el 55% de las veces y la cuota paga 2,00, el precio está a tu favor.</div></div>
+    <div class="sub" style="margin-top:40px;font-size:30px">EV+ no significa que esa jugada se gane. Significa que el precio es bueno.</div>` },
+  // 09
+  { t: 'dots', id: 'dato-koke-sin-amarilla', tag: 'DATO · LALIGA', kicker: 'Atlético de Madrid', title: 'Koke: <em>10 de 10</em><br>sin tarjeta amarilla', model: 92, date: '19 dic 2026' },
+  // 10
+  { t: 'streak', id: 'dato-murray-reb-ast', tag: 'DATO · NBA', hits: 8, title: 'Jamal Murray: <em>menos de 9.5</em> reb + ast en 8 de sus últimos 10', ctx: 'Nuggets vs Lakers', vals: [12, 5, 6, 7, 6, 9, 9, 9, 4, 15], line: 9.5, side: 'Under', model: 56, date: '19 dic 2026' },
+  // 11
+  { t: 'offer', id: 'precio-comparativa', body: `
+    <div style="height:110px"></div>
+    <div class="kicker" style="font-size:34px">Estadísticas como las de EE. UU.,<br>a precio colombiano</div>
+    <div style="height:80px"></div>
+    <div class="card" style="text-align:center;padding:44px"><div style="font-size:28px;font-weight:700;color:var(--muted);letter-spacing:2px">APPS SIMILARES</div>
+      <div class="big strike" style="font-size:150px;margin-top:18px">US$20+</div><div class="sub" style="margin-top:14px">≈ $80.000 COP al mes</div></div>
+    <div class="card" style="text-align:center;padding:44px;margin-top:30px;border-color:rgba(62,224,143,.6);background:rgba(62,224,143,.06)"><div style="font-size:28px;font-weight:700;color:var(--pos);letter-spacing:2px">ODDSY</div>
+      <div class="big" style="font-size:190px;margin-top:18px">$15.000</div><div class="sub" style="margin-top:14px"><b>COP al mes</b>, después de tu mes gratis</div></div>
+    <div class="sp"></div><div class="cta" style="margin-bottom:150px">Prueba 30 días sin tarjeta</div>` },
+  // 12
+  { t: 'trans', id: 'transparencia-7-dias', kicker: 'NBA · últimos 7 días, al 19 dic', title: '<em>24</em> acertadas,<br><span class="r">12</span> falladas', gap: 80, body: `
+    <div class="big" style="font-size:230px;color:var(--pos)">67%</div>
+    <div style="width:900px;margin-top:40px"><div class="meter" style="height:40px;border-radius:20px"><i style="width:66.7%;background:linear-gradient(90deg,#1f9c5e,#5af0a5)"></i></div>
+    <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:26px;font-weight:700"><span class="ok">24 ✓</span><span class="ko">12 ✗</span></div></div>`,
+    sub: 'Una semana buena no es la regla. Mira el próximo post: el mes completo.', notetx: 'Registro público de picks NBA de Oddsy, 36 picks en 7 días. Rendimientos pasados no garantizan resultados futuros.' },
+  // 13
+  { t: 'edu', id: 'edu-cuota-a-probabilidad', kicker: 'Truco de 5 segundos', title: 'Convierte la cuota<br>en <span class="t">probabilidad</span>', gap: 40, mb: 175, body: `
+    <div class="card" style="text-align:center;padding:36px"><div class="big" style="font-size:110px">1 ÷ cuota</div><div class="sub" style="margin-top:10px;font-size:28px">= la probabilidad que te está cobrando la casa</div></div>
+    <table class="t" style="margin-top:36px"><tr><th>CUOTA</th><th>PROBABILIDAD</th></tr>
+      <tr><td>1,50</td><td class="ok"><b>67%</b></td></tr><tr><td>2,00</td><td class="ok"><b>50%</b></td></tr><tr><td>3,00</td><td class="ok"><b>33%</b></td></tr><tr><td>5,00</td><td class="ok"><b>20%</b></td></tr></table>
+    <div class="sub" style="margin-top:34px;font-size:28px">Si tu estimación es más alta que ese número, hay valor.</div>` },
+  // 14
+  { t: 'app', id: 'app-picks', title: 'Los picks del día,<br><em>con su historial</em>', scr: 'picks', top: -120, points: [
+    ['Pick del partido', 'Con la probabilidad del modelo'],
+    ['Cuota mínima', 'Debajo de esa cuota, no vale la pena'],
+    ['Acierto histórico', 'Cuántas veces se cumplió antes'],
+    ['Compártelo por WhatsApp', 'Con tu parche, en un toque']], rot: 2 },
+  // 15
+  { t: 'multi', id: 'dato-3-rachas', tag: '3 RACHAS', kicker: 'Del 19 de diciembre', title: 'Tres rachas,<br><em>tres ligas</em>', cta: 'Todas las rachas, en la app →', items: [
+    { n: 'NBA', t: 'Rui Hachimura', s: 'Más de 13.5 puntos', r: '8/10' },
+    { n: '⚽', t: 'Giuliano Simeone · Atlético', s: 'Al menos 1 remate', r: '8/10' },
+    { n: '⚽', t: 'Pedro Díaz · Rayo', s: 'Más de 1.5 remates', r: '8/10' },
+    { n: '⚽', t: 'Koke · Atlético', s: 'Sin tarjeta amarilla', r: '10/10' }],
+    note: 'Últimos 10 partidos jugados de cada uno, al 19 dic 2026. Datos pasados, no garantías.' },
+  // 16
+  { t: 'trans', id: 'transparencia-30-dias', kicker: 'NBA · últimos 30 días, al 19 dic', title: 'Esperábamos <span class="t">63%</span>.<br>Logramos <span class="o">54%</span>.', gap: 70, body: `
+    <div style="width:900px;text-align:left">
+      <div style="font-size:28px;font-weight:700;color:var(--muted);margin-bottom:14px">Lo que prometía el modelo</div><div class="meter"><i style="width:63.1%;background:var(--teal)"></i></div><div style="text-align:right;font-weight:900;font-size:34px;margin-top:8px;color:var(--teal)">63,1%</div>
+      <div style="font-size:28px;font-weight:700;color:var(--muted);margin:26px 0 14px">Lo que pasó de verdad · 90 ✓ 77 ✗</div><div class="meter"><i style="width:53.9%;background:var(--orange)"></i></div><div style="text-align:right;font-weight:900;font-size:34px;margin-top:8px;color:var(--orange)">53,9%</div></div>`,
+    sub: 'El modelo fue <b>demasiado optimista</b> este mes. Lo publicamos igual, porque así sabes cuánto confiar en él.', notetx: 'Registro público de Oddsy: 167 picks NBA entre el 20 nov y el 19 dic 2026.' },
+  // 17
+  { t: 'streak', id: 'dato-cam-johnson-rebotes', tag: 'DATO · NBA', hits: 8, title: 'Cameron Johnson: <em>3+ rebotes</em> en 8 de sus últimos 10', ctx: 'Nuggets vs Lakers', vals: [5, 2, 3, 3, 3, 3, 1, 5, 3, 3], line: 2.5, side: 'Over', model: 60, date: '19 dic 2026' },
+  // 18
+  { t: 'trend', id: 'edu-mira-la-tendencia', kicker: 'Mira la tendencia, no solo el total', title: '7 de 10 se ve bien…<br><span class="r">hasta que miras el final</span>', vals: [3, 3, 1, 1, 2, 1, 0, 0, 1, 0], line: 0.5,
+    sub: 'Un 7/10 armado al principio no es igual a uno reciente. En Oddsy ves <b>partido por partido</b>, no solo el promedio.' },
+  // 19
+  { t: 'offer', id: 'precio-por-dia', cls: 'warm', body: `
+    <div style="height:150px"></div>
+    <div class="kicker" style="font-size:36px">Oddsy cuesta</div>
+    <div class="big" style="font-size:330px;color:var(--pos);margin-top:20px">$500</div>
+    <div class="h" style="font-size:80px;margin-top:10px">al día</div>
+    <div class="sub" style="margin-top:50px;font-size:36px">Menos que un tinto.<br><b>$15.000 COP al mes</b>, y el primer mes es gratis.</div>
+    <div class="sp"></div><div class="cta" style="margin-bottom:150px">Empieza gratis, sin tarjeta</div>` },
+  // 20
+  { t: 'edu', id: 'edu-por-que-punto-5', kicker: 'Pregunta frecuente', title: '¿Por qué la línea es<br><span class="t">13.5</span> y no 14?', body: `
+    <div class="row" style="gap:30px;width:100%">
+      <div class="card" style="flex:1;text-align:center"><div style="font-size:26px;color:var(--muted);font-weight:700">LÍNEA 14</div><div class="big" style="font-size:120px;margin:16px 0;color:var(--gold)">14 pts</div><div class="sub" style="font-size:28px">Empate: te devuelven la plata</div></div>
+      <div class="card" style="flex:1;text-align:center;border-color:rgba(47,226,196,.5)"><div style="font-size:26px;color:var(--muted);font-weight:700">LÍNEA 13.5</div><div class="big" style="font-size:120px;margin:16px 0;color:var(--pos)">14 pts</div><div class="sub" style="font-size:28px">Ganó el "más". Sin empates</div></div></div>
+    <div class="sub" style="margin-top:46px">El <b>.5</b> existe para que siempre haya un resultado: o pasa la línea o no.</div>` },
+  // 21
+  { t: 'app', id: 'app-tendencias', title: '<em>592 tendencias</em>,<br>filtradas como quieras', scr: 'insights', top: -40, points: [
+    ['Por jugador o equipo', 'Local o visita, más o menos'],
+    ['Acierto mínimo', 'Muestra solo las rachas fuertes'],
+    ['Explicadas en español', '"Superó 0.5 robos en 12 seguidos"']], rot: -2 },
+  // 22
+  { t: 'multi', id: 'dato-forest-everton-amarillas', tag: 'DATO · PREMIER', kicker: 'Nottingham Forest vs Everton', title: 'Cuatro jugadores <em>sin amarilla</em><br>en sus últimos 10', cta: 'Mira tarjetas y remates en la app →', items: [
+    { n: '🟨', t: 'Morgan Gibbs-White', s: 'Nottingham Forest', r: '10/10' },
+    { n: '🟨', t: 'Ryan Yates', s: 'Nottingham Forest', r: '10/10' },
+    { n: '🟨', t: 'Michael Keane', s: 'Everton', r: '10/10' },
+    { n: '🟨', t: "Jake O'Brien", s: 'Everton', r: '10/10' }],
+    note: 'Partidos jugados más recientes de cada uno, al 19 dic 2026. Datos pasados, no garantías.' },
+  // 23
+  { t: 'trans', id: 'transparencia-por-mercado', kicker: 'NBA · por tipo de pick, último mes', title: 'Dónde somos buenos<br><span class="r">y dónde no</span>', gap: 60, body: `
+    <div style="width:900px;display:flex;flex-direction:column;gap:34px;text-align:left">${[
+      ['Ganador del partido', 55.6, 144, 'var(--pos)'], ['Hándicap', 45.5, 110, 'var(--orange)'], ['Total de puntos (más/menos)', 38.2, 110, 'var(--err)']]
+      .map(m => `<div><div style="display:flex;justify-content:space-between;font-size:30px;font-weight:700;margin-bottom:12px"><span>${m[0]}</span><span style="color:${m[3]}">${String(m[1]).replace('.', ',')}%</span></div><div class="meter" style="height:30px"><i style="width:${m[1]}%;background:${m[3]}"></i></div><div style="font-size:22px;color:var(--muted);margin-top:8px">${m[2]} picks</div></div>`).join('')}</div>`,
+    sub: 'En totales vamos mal y lo decimos. Por eso la app muestra el <b>acierto histórico</b> de cada tipo de pick.', notetx: 'Registro público de Oddsy, 364 picks NBA desde el 18 nov 2026. Acierto = picks ganados sobre picks resueltos.' },
+  // 24
+  { t: 'streak', id: 'dato-simeone-remates', tag: 'DATO · LALIGA', hits: 8, title: 'Giuliano Simeone: <em>1+ remate</em> en 8 de sus últimos 10', ctx: 'Atlético de Madrid vs Celta', vals: [1, 1, 2, 2, 1, 1, 0, 1, 3, 0], line: 0.5, side: 'Over', model: 66, date: '19 dic 2026' },
+  // 25
+  { t: 'edu', id: 'edu-glosario', kicker: 'Guárdalo: glosario', title: 'Habla como un <span class="t">analista</span>', gap: 44, mb: 170, body: `
+    <div class="list" style="gap:12px">${[
+      ['Más / Menos', 'Over / Under: si la estadística queda arriba o abajo de la línea'],
+      ['Línea', 'El número que marca la casa: 13.5 puntos, 2.5 goles…'],
+      ['PRA', 'Puntos + rebotes + asistencias, sumados'],
+      ['Últimos 10', 'Los 10 partidos más recientes que jugó'],
+      ['Cuota justa', 'La cuota sin el margen de la casa'],
+      ['Hándicap', 'Ventaja o desventaja en el marcador antes de empezar']]
+      .map(g => `<div class="li" style="padding:18px 28px"><div class="tx" style="width:230px;flex:none;color:var(--teal)">${g[0]}</div><div class="tx" style="font-size:26px;font-weight:500;color:#c9d1d8">${g[1]}</div></div>`).join('')}</div>` },
+  // 26
+  { t: 'offer', id: 'oferta-como-funciona', body: `
+    <div style="height:80px"></div>
+    <div class="h" style="font-size:76px">Así funciona tu<br><em>mes gratis</em></div>
+    <div style="height:60px"></div>
+    <div class="list">${[
+      ['1', 'Te registras', 'Sin tarjeta, sin datos de pago', 'Día 1'],
+      ['2', 'Usas todo Oddsy', 'Props, picks, tendencias, todas las ligas', 'Días 1–30'],
+      ['3', 'Te avisamos', 'Una semana antes de que termine', 'Día 23'],
+      ['4', 'Decides', 'Sigues por $15.000 al mes, o te vas', 'Día 31']]
+      .map(s => `<div class="li"><div class="n">${s[0]}</div><div class="tx">${s[1]}<small>${s[2]}</small></div><div class="r" style="font-family:Inter;font-weight:900;font-size:28px;color:var(--orange)">${s[3]}</div></div>`).join('')}</div>
+    <div class="sub" style="margin-top:40px">Nunca te cobramos sin que tú lo decidas.</div>
+    <div class="sp"></div><div class="cta" style="margin-bottom:150px">Empieza tu mes gratis →</div>` },
+  // 27
+  { t: 'streak', id: 'dato-jokic-pra', tag: 'DATO · NBA', hits: 7, title: 'Hasta Jokic: quedó <em>debajo de 43.5</em> PRA en 7 de sus últimos 10', ctx: 'Nuggets vs Lakers · puntos + rebotes + asistencias', vals: [34, 41, 36, 51, 42, 53, 29, 34, 41, 49], line: 43.5, side: 'Under', model: 50, date: '19 dic 2026' },
+  // 28
+  { t: 'app', id: 'app-partidos', title: 'Cada partido:<br><em>probabilidad vs cuota</em>', scr: 'games', top: -40, points: [
+    ['Probabilidad de cada equipo', 'Calculada por el modelo Oddsy'],
+    ['La cuota al lado', 'Para ver si el precio tiene sentido'],
+    ['Racha de los últimos 5', 'Verde gana, rojo pierde']], rot: 2 },
+  // 29
+  { t: 'edu', id: 'edu-juego-responsable', resp: true, kicker: 'Antes de cualquier jugada', title: 'Decide con datos,<br><span class="o">no con el corazón</span>', body: `
+    <div class="list">${[
+      ['1', 'Ponte un límite', 'Y solo juega lo que puedes perder sin problema'],
+      ['2', 'Nunca persigas pérdidas', 'Duplicar para recuperar es como más se pierde'],
+      ['3', 'Ninguna racha es segura', 'Un 10/10 también se corta'],
+      ['4', 'Si deja de ser diversión, para', 'Pide ayuda: hablarlo sirve']]
+      .map(s => `<div class="li"><div class="n" style="color:var(--orange)">${s[0]}</div><div class="tx">${s[1]}<small>${s[2]}</small></div></div>`).join('')}</div>
+    <div class="sub" style="margin-top:36px;font-size:28px">Oddsy te da información. La decisión, y el límite, son tuyos.</div>` },
+  // 30
+  { t: 'app', id: 'app-cierre-ligas', title: 'NBA, Champions, LaLiga,<br><em>Liga BetPlay</em> y tenis', scr: 'games', top: -10, points: [
+    ['Un solo lugar', 'Todas las ligas que sigues'],
+    ['Datos de hoy', 'Se actualizan cada día'],
+    ['Gratis 30 días', 'Después $15.000 al mes'],
+    ['Sin tarjeta', 'Te registras y ya']], cta: 'Empieza tu mes gratis · link en la bio', rot: -2 },
+];
+
+document.getElementById('root').outerHTML = posts.map((p, i) => `<section class="post ${p.cls || (p.t === 'trans' ? 'red' : '')}" data-n="${String(i + 1).padStart(2, '0')}" data-id="${p.id}"><div class="in">${T[p.t](p)}</div><div class="grain"></div></section>`).join('');
+window.POSTS = posts.map((p, i) => String(i + 1).padStart(2, '0') + '-' + p.id);
+</script>
+</body>
+</html>
