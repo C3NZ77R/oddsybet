@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · 2 rachas Pacers-Clippers</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-pill { top: 300px; }
+  #s1-n { top: 410px; font-size: 400px; white-space: nowrap; }
+  #s1-n .g { --c1: #3ee08f; }
+  #s1-a { top: 860px; font-size: 104px; }
+  #s1-b { top: 1100px; font-size: 48px; font-weight: 900; color: var(--teal); }
+  .who { top: 270px; font-size: 92px; }
+  .what { top: 380px; font-size: 54px; letter-spacing: -1px; color: var(--teal); }
+  .chart { position: absolute; left: 110px; width: 860px; top: 520px; height: 560px; }
+  .chart .b { position: absolute; bottom: 60px; width: 64px; border-radius: 14px 14px 6px 6px; transform-origin: 50% 100%; }
+  .chart .b span { position: absolute; left: 0; width: 100%; top: -50px; text-align: center; font-family: "Anton"; font-size: 40px; color: var(--text); }
+  .chart .b.ok { background: linear-gradient(180deg, #3ee08f, #1f9e63); box-shadow: 0 0 24px rgba(62,224,143,.5); }
+  .chart .b.no { background: linear-gradient(180deg, #ff6b6b, #a33b3b); box-shadow: 0 0 24px rgba(255,107,107,.4); }
+  .chart .line { position: absolute; left: -20px; right: -20px; height: 0; border-top: 5px dashed var(--gold); transform-origin: 0 50%; }
+  .chart .line b { position: absolute; right: 0; top: -58px; font-size: 34px; font-weight: 900; color: var(--gold); }
+  .chart .ax { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 28px; font-weight: 700; color: var(--muted); }
+  .score { top: 1120px; font-size: 130px; }
+  .model { top: 1270px; font-size: 38px; font-weight: 700; color: var(--muted); }
+  .model b { color: var(--text); }
+  #s4-a { top: 430px; font-size: 116px; }
+  #s4-b { top: 920px; font-size: 60px; font-weight: 900; line-height: 1.15; }
+  #s4-c { top: 1130px; font-size: 44px; font-weight: 700; color: var(--teal); }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.6"><div class="cam" id="s1-cam">
+    <div id="s1-pill" class="row"><span class="pill"><i></i>Pacers @ Clippers · 10 pm</span></div>
+    <div id="s1-n" class="col anton"><span class="g shine glow-g">8</span>/10</div>
+    <div id="s1-a" class="col anton"><span class="w">2</span> <span class="w">rachas</span> <span class="w">para</span><br><span class="w">esta</span> <span class="w">noche</span></div>
+    <div id="s1-b" class="col"><span class="w">Sus</span> <span class="w">últimos</span> <span class="w">10</span> <span class="w">partidos</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.55" data-duration="4.3"><div class="cam" id="s2-cam">
+    <div class="col anton who">Darius Garland</div>
+    <div class="col heavy what">Más de 6.5 asistencias</div>
+    <div class="chart" id="c1" data-v="4,9,8,7,8,7,7,7,6,7" data-line="6.5" data-max="11" data-dir="over"><div class="ax">Partido a partido · el último a la derecha</div></div>
+    <div class="col anton score"><span class="green" id="c1-n">0</span> de 10</div>
+    <div class="col model">Modelo de Oddsy hoy: <b>55 %</b></div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="6.8" data-duration="4.3"><div class="cam" id="s3-cam">
+    <div class="col anton who">Brandon Ingram</div>
+    <div class="col heavy what">Menos de 18.5 puntos</div>
+    <div class="chart" id="c2" data-v="16,18,15,8,18,35,18,22,12,5" data-line="18.5" data-max="38" data-dir="under"><div class="ax">Partido a partido · el último a la derecha</div></div>
+    <div class="col anton score"><span class="green" id="c2-n">0</span> de 10</div>
+    <div class="col model">Ojo: el modelo solo le da <b>49 %</b></div>
+  </div></div>
+
+  <div id="s4" class="scene clip" data-start="11.05" data-duration="2.2"><div class="cam" id="s4-cam">
+    <div id="s4-a" class="col heavy">Una racha<br><span class="orange">no es garantía</span></div>
+    <div id="s4-b" class="col"><span class="w">¿Cuál</span> <span class="w">te</span> <span class="w">parece</span><br><span class="w">más</span> <span class="w">sólida?</span></div>
+    <div id="s4-c" class="col">Te leemos en los comentarios</div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+// Barras de las gráficas
+const charts = {};
+document.querySelectorAll('.chart').forEach((c) => {
+  const v = c.dataset.v.split(',').map(Number), line = +c.dataset.line, max = +c.dataset.max, under = c.dataset.dir === 'under';
+  const hp = 440, gap = (860 - 10 * 64) / 9, bars = [];
+  v.forEach((x, i) => {
+    const ok = under ? x < line : x > line;
+    const b = document.createElement('div'); b.className = 'b ' + (ok ? 'ok' : 'no');
+    Object.assign(b.style, { left: i * (64 + gap) + 'px', height: Math.max(8, (x / max) * hp) + 'px' });
+    b.innerHTML = `<span>${x}</span>`; c.appendChild(b); bars.push([b, ok]);
+  });
+  const l = document.createElement('div'); l.className = 'line'; l.style.bottom = 60 + (line / max) * hp + 'px';
+  c.appendChild(l);
+  charts[c.id] = { bars, line: l };
+});
+window.REEL = {
+  duration: 14.8, legalAt: 11.05,
+  end: { at: 13.2, btn: 'Síguenos', sub: 'Rachas y datos de NBA cada día' },
+  sfx: [[0, 'whoosh'], [0.15, 'pop'], [2.55, 'whoosh'], ...Array.from({ length: 10 }, (_, i) => [3.2 + i * 0.13, 'tick']), [4.75, 'pop'],
+        [6.8, 'whoosh'], ...Array.from({ length: 10 }, (_, i) => [7.45 + i * 0.13, 'tick']), [9.0, 'pop'], [11.05, 'whoosh'], [13.2, 'whoosh'], [13.55, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.rise('#s1-pill', 0.05, 30);
+    H.shine('#s1-n .g', 0.2, 0.8);
+    H.words('#s1-a .w', 0.4, 0.09);
+    H.words('#s1-b .w', 1.2, 0.08);
+    H.drift('#s1-cam', 0.6, 1.8);
+    H.out('#s1-cam', 2.4);
+
+    const chart = (id, cam, t) => {
+      const C = charts[id];
+      tl.fromTo(cam, { rotationY: -10, scale: 0.94 }, { rotationY: 0, scale: 1, duration: 1.4, ease: 'power2.out' }, t);
+      H.pop(cam + ' .who', t + 0.02, 1.4);
+      H.rise(cam + ' .what', t + 0.25, 30);
+      tl.fromTo(C.line, { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power3.inOut' }, t + 0.35);
+      let n = 0;
+      C.bars.forEach(([b, ok], i) => {
+        const bt = t + 0.65 + i * 0.13;
+        tl.fromTo(b, { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.35, ease: 'back.out(1.6)' }, bt);
+        if (ok) { n++; const k = n; tl.call(() => { document.getElementById(id + '-n').textContent = k; }, null, bt + 0.1); }
+      });
+      tl.call(() => { document.getElementById(id + '-n').textContent = '0'; }, null, t + 0.01);
+      H.pop(cam + ' .score', t + 0.6, 1.3);
+      tl.fromTo(cam + ' .score', { scale: 1 }, { keyframes: [{ scale: 1.12, duration: 0.12 }, { scale: 1, duration: 0.25 }], immediateRender: false }, t + 2.2);
+      H.rise(cam + ' .model', t + 2.4, 30);
+      H.drift(cam, t + 2.6, 1.4);
+      H.out(cam, t + 4.05);
+    };
+    chart('c1', '#s2-cam', 2.55);
+    chart('c2', '#s3-cam', 6.8);
+
+    H.punch('#s4-cam', 11.05);
+    H.pop('#s4-a', 11.08, 1.5);
+    H.words('#s4-b .w', 11.5, 0.08);
+    H.rise('#s4-c', 12.1, 30);
+    H.out('#s4-cam', 13.05);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>

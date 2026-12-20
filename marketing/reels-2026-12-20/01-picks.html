@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · 4 picks NBA esta noche</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-pill { top: 300px; }
+  #s1-n { top: 400px; font-size: 520px; --c1: #3ee08f; }
+  #s1-a { top: 900px; font-size: 118px; }
+  #s1-b { top: 1145px; font-size: 52px; font-weight: 900; color: var(--teal); }
+  #s2-t { top: 260px; font-size: 84px; }
+  .pk { position: absolute; left: 90px; width: 900px; height: 210px; padding: 26px 34px; }
+  .pk .m { font-size: 30px; font-weight: 700; color: var(--muted); letter-spacing: 1px; }
+  .pk .n { font-family: "Anton"; font-size: 70px; text-transform: uppercase; margin-top: 6px; }
+  .pk .pct { position: absolute; right: 34px; top: 34px; font-family: "Anton"; font-size: 96px; color: var(--pos); }
+  .pk .bar { position: absolute; left: 34px; right: 34px; bottom: 26px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .pk .bar i { display: block; height: 100%; border-radius: 7px; background: linear-gradient(90deg, #2fe2c4, #3ee08f); box-shadow: 0 0 16px rgba(62,224,143,.8); transform-origin: 0 50%; }
+  #pk1 { top: 420px; } #pk2 { top: 660px; } #pk3 { top: 900px; } #pk4 { top: 1140px; }
+  #s3-a { top: 510px; font-size: 140px; --c1: #ff9a3d; }
+  #s3-b { top: 760px; font-size: 64px; font-weight: 900; line-height: 1.15; }
+  #s3-c { top: 1000px; font-size: 40px; font-weight: 700; color: var(--muted); line-height: 1.3; }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.45"><div class="cam" id="s1-cam">
+    <div id="s1-pill" class="row"><span class="pill"><i></i>NBA · hoy domingo</span></div>
+    <div id="s1-n" class="col anton shine glow-g">4</div>
+    <div id="s1-a" class="col anton"><span class="w">picks</span> <span class="w">para</span><br><span class="w">esta</span> <span class="w">noche</span></div>
+    <div id="s1-b" class="col"><span class="w">con</span> <span class="w">su</span> <span class="w">probabilidad</span> <span class="w">real</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.4" data-duration="6.4"><div class="cam" id="s2-cam">
+    <div id="s2-t" class="col anton">Gana el partido</div>
+    <div id="pk1" class="pk card"><div class="m">JAZZ @ CAVALIERS · 6:00 PM</div><div class="n">Cleveland</div><div class="pct" data-p="73">0 %</div><div class="bar"><i></i></div></div>
+    <div id="pk2" class="pk card"><div class="m">PISTONS @ CELTICS · 8:00 PM</div><div class="n">Boston</div><div class="pct" data-p="76">0 %</div><div class="bar"><i></i></div></div>
+    <div id="pk3" class="pk card"><div class="m">PACERS @ CLIPPERS · 10:00 PM</div><div class="n">Indiana</div><div class="pct" data-p="66">0 %</div><div class="bar"><i></i></div></div>
+    <div id="pk4" class="pk card"><div class="m">WARRIORS @ BUCKS · 8:00 PM</div><div class="n">Golden State</div><div class="pct" data-p="60">0 %</div><div class="bar"><i></i></div></div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="8.75" data-duration="2.6"><div class="cam" id="s3-cam">
+    <div id="s3-a" class="col heavy shine">Guárdalo</div>
+    <div id="s3-b" class="col"><span class="w">Esta</span> <span class="w">noche</span> <span class="w">publicamos</span><br><span class="w">cuántos</span> <span class="w green">acertamos</span> <span class="w">y</span> <span class="w red">fallamos</span></div>
+    <div id="s3-c" class="col">Hora Colombia · Modelo de Oddsy<br>Ningún pick es seguro</div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 13, legalAt: 8.75,
+  end: { at: 11.3, btn: 'Síguenos para mañana', sub: 'Picks NBA todos los días' },
+  sfx: [[0, 'whoosh'], [0.15, 'pop'], [2.4, 'whoosh'], [2.75, 'pop'], [3.95, 'pop'], [5.15, 'pop'], [6.35, 'pop'], [8.75, 'whoosh'], [11.3, 'whoosh'], [11.65, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.shine('#s1-n', 0.2, 0.8);
+    H.rise('#s1-pill', 0.05, 30);
+    H.words('#s1-a .w', 0.35, 0.1);
+    H.words('#s1-b .w', 1.0, 0.08);
+    H.drift('#s1-cam', 0.5, 1.8);
+    H.out('#s1-cam', 2.25);
+
+    tl.fromTo('#s2-cam', { rotationX: 14, y: 60 }, { rotationX: 0, y: 0, duration: 1.2, ease: 'power2.out' }, 2.4);
+    H.rise('#s2-t', 2.45, 40);
+    ['#pk1', '#pk2', '#pk3', '#pk4'].forEach((s, i) => {
+      const t = 2.75 + i * 1.2, el = document.querySelector(s + ' .pct'), p = +el.dataset.p;
+      tl.fromTo(s, { opacity: 0, x: i % 2 ? 260 : -260, rotationY: i % 2 ? -25 : 25, filter: 'blur(14px)' }, { opacity: 1, x: 0, rotationY: 0, filter: 'blur(0px)', duration: 0.4, ease: H.E.arrive }, t);
+      tl.fromTo(s + ' .bar i', { scaleX: 0 }, { scaleX: p / 100, duration: 0.7, ease: 'power3.out' }, t + 0.15);
+      H.count(s + ' .pct', 0, p, t + 0.15, 0.7, (n) => Math.round(n) + ' %');
+      tl.fromTo(s, { scale: 1 }, { keyframes: [{ scale: 1.04, duration: 0.1 }, { scale: 1, duration: 0.2 }], immediateRender: false }, t + 0.85);
+    });
+    H.drift('#s2-cam', 7.6, 1.0);
+    H.out('#s2-cam', 8.6);
+
+    H.punch('#s3-cam', 8.75);
+    H.pop('#s3-a', 8.78); H.shine('#s3-a', 9.0, 0.7);
+    H.words('#s3-b .w', 9.25, 0.08);
+    H.rise('#s3-c', 10.0, 30);
+    H.out('#s3-cam', 11.15);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>

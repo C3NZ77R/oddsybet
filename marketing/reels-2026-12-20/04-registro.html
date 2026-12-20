@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · Registro de la semana</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-a { top: 320px; font-size: 90px; }
+  #s1-b { top: 680px; font-size: 64px; font-weight: 900; color: var(--teal); line-height: 1.15; }
+  #s1-c { top: 960px; font-size: 44px; font-weight: 700; color: var(--muted); }
+  #s2-pill { top: 290px; }
+  #s2-nums { top: 430px; font-size: 330px; white-space: nowrap; }
+  #s2-nums .sep { color: rgba(255,255,255,.25); }
+  #s2-lbl { position: absolute; left: 90px; width: 900px; top: 780px; display: flex; justify-content: center; gap: 220px; font-size: 40px; font-weight: 900; }
+  #s2-bar { position: absolute; left: 140px; width: 800px; top: 880px; height: 40px; border-radius: 20px; background: rgba(255,107,107,.85); overflow: hidden; box-shadow: 0 0 24px rgba(255,107,107,.35); }
+  #s2-bar i { display: block; height: 100%; width: 66%; background: linear-gradient(90deg, #2fe2c4, #3ee08f); transform-origin: 0 50%; box-shadow: 0 0 20px rgba(62,224,143,.8); }
+  #s2-pct { top: 980px; font-size: 76px; font-weight: 900; }
+  #s2-c { top: 1100px; font-size: 34px; font-weight: 700; color: var(--muted); line-height: 1.3; }
+  #s3-t { top: 280px; font-size: 92px; }
+  .g { position: absolute; left: 90px; width: 900px; height: 150px; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; }
+  .g .t { font-size: 40px; font-weight: 900; }
+  .g .t small { display: block; font-size: 28px; font-weight: 700; color: var(--muted); margin-top: 6px; }
+  .g .r { font-family: "Inter"; font-weight: 900; font-size: 60px; }
+  #g1 { top: 430px; } #g2 { top: 600px; } #g3 { top: 770px; } #g4 { top: 940px; border-color: rgba(255,107,107,.6); }
+  #s3-c { top: 1130px; font-size: 40px; font-weight: 700; color: var(--muted); }
+  #s4-a { top: 470px; font-size: 104px; }
+  #s4-b { top: 800px; font-size: 54px; font-weight: 900; line-height: 1.2; }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.5"><div class="cam" id="s1-cam">
+    <div id="s1-a" class="col heavy"><span class="w">Nadie</span> <span class="w">te</span> <span class="w">muestra</span><br><span class="w">sus</span> <span class="w red">fallos</span></div>
+    <div id="s1-b" class="col"><span class="w">Nosotros</span> <span class="w">sí.</span><br><span class="w">Esta</span> <span class="w">fue</span> <span class="w">la</span> <span class="w">semana</span></div>
+    <div id="s1-c" class="col">Picks de NBA · últimos 7 días</div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.45" data-duration="4.4"><div class="cam" id="s2-cam">
+    <div id="s2-pill" class="row"><span class="pill teal"><i></i>Últimos 7 días · NBA</span></div>
+    <div id="s2-nums" class="col anton"><span class="green glow-g" id="n-w">0</span> <span class="sep">-</span> <span class="red glow-r" id="n-l">0</span></div>
+    <div id="s2-lbl"><span class="green">ACERTADOS</span><span class="red">FALLADOS</span></div>
+    <div id="s2-bar"><i></i></div>
+    <div id="s2-pct" class="col"><span class="green">66 %</span> de acierto</div>
+    <div id="s2-c" class="col">En 30 días fue 54 %, menos de lo esperado.<br>También lo publicamos.</div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="6.8" data-duration="4.1"><div class="cam" id="s3-cam">
+    <div id="s3-t" class="col anton">Ayer: <span class="green">3</span> de 4</div>
+    <div id="g1" class="g card"><div class="t">Gana Portland<small>Blazers 119 · Hornets 108</small></div><div class="r green">SÍ</div></div>
+    <div id="g2" class="g card"><div class="t">Gana Atlanta<small>Hawks 99 · Magic 91</small></div><div class="r green">SÍ</div></div>
+    <div id="g3" class="g card"><div class="t">Gana Dallas<small>Mavericks 128 · Bulls 107</small></div><div class="r green">SÍ</div></div>
+    <div id="g4" class="g card"><div class="t">Gana Denver<small>Lakers 114 · Nuggets 106</small></div><div class="r red">NO</div></div>
+    <div id="s3-c" class="col">Registro público en la app, pick por pick</div>
+  </div></div>
+
+  <div id="s4" class="scene clip" data-start="10.85" data-duration="2.2"><div class="cam" id="s4-cam">
+    <div id="s4-a" class="col heavy">Sin humo.<br><span class="teal">Solo datos.</span></div>
+    <div id="s4-b" class="col"><span class="w">Cada</span> <span class="w">noche</span> <span class="w">publicamos</span><br><span class="w">lo</span> <span class="w">que</span> <span class="w">acertamos</span> <span class="w">y</span> <span class="w">lo</span> <span class="w">que</span> <span class="w">no</span></div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 14.7, legalAt: 10.85,
+  end: { at: 13.0, btn: 'Síguenos', sub: 'El registro, cada noche' },
+  sfx: [[0, 'whoosh'], [0.3, 'pop'], [2.45, 'whoosh'], [2.7, 'pop'], [4.0, 'pop'], [6.8, 'whoosh'], [7.3, 'pop'], [7.65, 'pop'], [8.0, 'pop'], [8.35, 'pop'], [10.85, 'whoosh'], [13.0, 'whoosh'], [13.35, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.words('#s1-a .w', 0.05, 0.08);
+    H.words('#s1-b .w', 0.8, 0.08);
+    H.rise('#s1-c', 1.5, 30);
+    H.drift('#s1-cam', 0.6, 1.7);
+    H.out('#s1-cam', 2.3);
+
+    tl.fromTo('#s2-cam', { rotationX: 12 }, { rotationX: 0, duration: 1.2, ease: 'power2.out' }, 2.45);
+    H.rise('#s2-pill', 2.5, 30);
+    H.pop('#s2-nums', 2.6, 1.5);
+    H.count('#n-w', 0, 25, 2.7, 1.2, (n) => Math.round(n));
+    H.count('#n-l', 0, 13, 2.7, 1.2, (n) => Math.round(n));
+    H.rise('#s2-lbl', 3.0, 20);
+    tl.fromTo('#s2-bar', { scaleX: 0, transformOrigin: '0 50%' }, { scaleX: 1, duration: 0.5, ease: 'power3.out' }, 3.4);
+    tl.fromTo('#s2-bar i', { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: 'power3.out' }, 3.6);
+    H.pop('#s2-pct', 4.0, 1.4);
+    H.rise('#s2-c', 4.7, 30);
+    H.drift('#s2-cam', 5.0, 1.6);
+    H.out('#s2-cam', 6.65);
+
+    H.punch('#s3-cam', 6.8);
+    H.pop('#s3-t', 6.83, 1.5);
+    ['#g1', '#g2', '#g3', '#g4'].forEach((s, i) => {
+      tl.fromTo(s, { opacity: 0, x: i % 2 ? 260 : -260, filter: 'blur(12px)' }, { opacity: 1, x: 0, filter: 'blur(0px)', duration: 0.35, ease: H.E.arrive }, 7.25 + i * 0.35);
+      H.pop(s + ' .r', 7.45 + i * 0.35, 2);
+    });
+    tl.fromTo('#g4', { x: 0 }, { keyframes: [{ x: -14, duration: 0.05 }, { x: 12, duration: 0.05 }, { x: -6, duration: 0.05 }, { x: 0, duration: 0.05 }], immediateRender: false }, 8.6);
+    H.rise('#s3-c', 9.0, 30);
+    H.drift('#s3-cam', 9.2, 1.5);
+    H.out('#s3-cam', 10.7);
+
+    H.punch('#s4-cam', 10.85);
+    H.pop('#s4-a', 10.88, 1.5);
+    H.words('#s4-b .w', 11.3, 0.06);
+    H.out('#s4-cam', 12.85);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>
