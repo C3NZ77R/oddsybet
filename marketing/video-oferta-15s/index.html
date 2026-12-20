@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Oddsy · 1 mes gratis sin tarjeta · v2 cinematográfica (15 s, 9:16)</title>
+<!-- Composición HyperFrames: raíz con data-composition-id, piezas temporizadas con class="clip" + data-start/data-duration,
+     una línea de tiempo GSAP pausada en window.__timelines["main"]. render.mjs la renderiza con Chromium + ffmpeg. -->
+<style>
+  @font-face { font-family: "Anton"; src: url("assets/fonts/anton.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("assets/fonts/inter-500.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 700; src: url("assets/fonts/inter-700.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 900; src: url("assets/fonts/inter-900.woff2") format("woff2"); }
+  :root { --teal: #2fe2c4; --pos: #3ee08f; --err: #ff6b6b; --orange: #ff9a3d; --text: #f2f5f7; --muted: #9aa4ae; --ink: #041311; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; background: #000; overflow: hidden; }
+  body { font-family: "Inter", sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+  .scene { position: absolute; inset: 0; overflow: hidden; perspective: 1400px; }
+  .layer { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .anton { font-family: "Anton", sans-serif; text-transform: uppercase; line-height: .9; }
+  .w { display: inline-block; }
+  /* Columna dentro de la zona segura de TikTok/Reels/Shorts (x 120–790, y 290–1250) */
+  .col { position: absolute; left: 110px; width: 690px; text-align: center; }
+
+  /* Atmósfera: haces de luz, brillo, partículas, viñeta y grano */
+  #atmo { position: absolute; inset: 0; }
+  .beam { position: absolute; top: -300px; width: 520px; height: 2600px; transform-origin: 50% 0;
+    background: linear-gradient(180deg, rgba(47,226,196,.30), rgba(47,226,196,0) 70%); filter: blur(40px); mix-blend-mode: screen; }
+  #beam1 { left: 60px; } #beam2 { left: 520px; background: linear-gradient(180deg, rgba(255,154,61,.22), rgba(255,154,61,0) 65%); }
+  #haze { position: absolute; left: -300px; top: 500px; width: 1700px; height: 1100px; border-radius: 50%;
+    background: radial-gradient(ellipse, rgba(47,226,196,.16), rgba(0,0,0,0) 65%); }
+  .dot { position: absolute; border-radius: 50%; background: rgba(166,233,143,.8); filter: blur(3px); }
+  #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 45% 42%, rgba(0,0,0,0) 40%, rgba(0,0,0,.85) 100%); z-index: 50; }
+  #grain { position: absolute; inset: -100px; background: url("assets/grain.png"); opacity: .10; mix-blend-mode: overlay; z-index: 51; pointer-events: none; }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #eafff9, rgba(47,226,196,.9) 30%, rgba(47,226,196,0) 70%); opacity: 0; z-index: 40; }
+
+  /* Brillo que barre las letras */
+  .shine { background: linear-gradient(100deg, var(--c1) 0%, var(--c1) 40%, #ffffff 50%, var(--c1) 60%, var(--c1) 100%);
+    background-size: 300% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* 1 · Gancho */
+  #s1-chip { position: absolute; left: 245px; top: 300px; height: 64px; padding: 0 28px; border-radius: 999px; background: rgba(20,24,29,.85);
+    border: 2px solid rgba(62,224,143,.5); display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 700; white-space: nowrap; }
+  #s1-chip i { width: 14px; height: 14px; border-radius: 50%; background: var(--pos); box-shadow: 0 0 16px var(--pos); }
+  #s1-8 { top: 360px; font-size: 600px; --c1: #3ee08f; filter: drop-shadow(0 0 50px rgba(62,224,143,.45)); }
+  #s1-a { top: 905px; font-size: 86px; white-space: nowrap; }
+  #s1-b { top: 1000px; font-size: 52px; white-space: nowrap; font-weight: 900; color: var(--teal); }
+  #s1-segs { position: absolute; left: 175px; width: 560px; top: 1090px; height: 18px; display: flex; gap: 8px; }
+  #s1-segs i { flex: 1; border-radius: 9px; background: rgba(255,255,255,.12); }
+
+  /* Celular 3D con la app real */
+  .phone { position: absolute; width: 440px; height: 950px; border-radius: 66px; background: linear-gradient(145deg, #2b3038, #0b0d10 40%, #1b1f25);
+    padding: 13px; box-shadow: 0 90px 160px rgba(0,0,0,.85), 0 0 140px rgba(47,226,196,.18); transform-style: preserve-3d; }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 54px; overflow: hidden; background: #000; }
+  .screen img { position: absolute; left: 0; top: 0; width: 100%; }
+  .screen .glass { position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 70%, rgba(255,255,255,.06) 100%); }
+  .screen .island { position: absolute; left: 50%; top: 14px; width: 120px; height: 34px; margin-left: -60px; border-radius: 20px; background: #000; }
+  #ph2 { left: 235px; top: 300px; }
+  .callout { position: absolute; height: 84px; padding: 0 30px; border-radius: 26px; display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 900;
+    background: rgba(12,15,18,.92); border: 2px solid rgba(47,226,196,.55); box-shadow: 0 30px 60px rgba(0,0,0,.6), 0 0 40px rgba(47,226,196,.25); white-space: nowrap; }
+  .callout b { color: var(--pos); }
+  #co1 { left: 230px; top: 700px; }
+  #co2 { left: 300px; top: 1110px; }
+
+  /* 3 · Carrusel de pantallas + palabras gigantes */
+  #car { position: absolute; left: 540px; top: 760px; width: 0; height: 0; transform-style: preserve-3d; }
+  #car .phone { left: -190px; top: -410px; width: 380px; height: 820px; border-radius: 58px; padding: 11px; }
+  #car .screen { border-radius: 48px; }
+  .big { position: absolute; left: 60px; width: 790px; text-align: center; top: 980px; font-size: 190px; color: #fff;
+    text-shadow: 0 10px 60px rgba(0,0,0,.9), 0 0 2px #000; }
+  .big.two { font-size: 150px; top: 920px; }
+  #s3-shade { position: absolute; left: 0; right: 0; top: 820px; height: 700px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.85) 40%, rgba(0,0,0,.95)); }
+
+  /* 4 · Oferta */
+  #spot { position: absolute; left: 140px; top: -200px; width: 800px; height: 1700px; background: radial-gradient(ellipse at 50% 0, rgba(47,226,196,.35), rgba(47,226,196,0) 60%); filter: blur(30px); }
+  #s4-1 { top: 330px; font-size: 270px; --c1: #f2f5f7; }
+  #s4-2 { top: 560px; font-size: 270px; --c1: #2fe2c4; filter: drop-shadow(0 0 40px rgba(47,226,196,.5)); }
+  #card { position: absolute; left: 290px; top: 815px; width: 330px; height: 206px; border-radius: 24px;
+    background: linear-gradient(135deg, #3a4150, #161a22 60%, #2b3240); box-shadow: 0 30px 70px rgba(0,0,0,.7); transform-style: preserve-3d; }
+  #card .chipc { position: absolute; left: 34px; top: 58px; width: 62px; height: 46px; border-radius: 9px; background: linear-gradient(135deg, #e9d48c, #a58a3b); }
+  #card .num { position: absolute; left: 34px; right: 34px; bottom: 36px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.25); }
+  .x { position: absolute; left: 50%; top: 50%; width: 400px; height: 20px; margin: -10px 0 0 -200px; border-radius: 10px; background: var(--err); box-shadow: 0 0 30px rgba(255,107,107,.7); }
+  #s4-sin { top: 1040px; font-size: 72px; font-weight: 900; letter-spacing: 2px; }
+
+  /* 5 · Precio */
+  #s5-d { top: 430px; font-size: 56px; font-weight: 700; color: var(--muted); letter-spacing: 6px; }
+  #s5-p { top: 540px; font-size: 200px; white-space: nowrap; --c1: #f2f5f7; }
+  #s5-m { top: 780px; font-size: 96px; color: var(--teal); }
+  #s5-o { top: 930px; font-size: 38px; font-weight: 700; color: var(--muted); }
+  #s5-o s { text-decoration-color: var(--err); text-decoration-thickness: 4px; }
+
+  /* 6 · Cierre */
+  #ring { position: absolute; left: 375px; top: 400px; width: 160px; height: 160px; border-radius: 50%;
+    background: conic-gradient(from 200deg, #ff9a3d, #ffd23f, #3ee08f, #2fe2c4, #ff9a3d);
+    -webkit-mask: radial-gradient(circle, transparent 52px, #000 54px); mask: radial-gradient(circle, transparent 52px, #000 54px); }
+  #s6-logo { top: 600px; font-size: 140px; font-weight: 900; letter-spacing: -5px; }
+  #s6-logo b { color: var(--pos); }
+  #s6-btn { position: absolute; left: 140px; width: 630px; top: 820px; height: 132px; border-radius: 999px; background: linear-gradient(90deg, #3ee08f, #2fe2c4);
+    color: var(--ink); font-size: 46px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 80px rgba(47,226,196,.45); overflow: hidden; }
+  #s6-btn .sh { position: absolute; top: -20px; bottom: -20px; width: 120px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.7), rgba(255,255,255,0)); transform: skewX(-20deg); }
+  #s6-bio { top: 1000px; font-size: 40px; font-weight: 700; color: var(--muted); }
+
+  #legal { position: absolute; left: 110px; width: 690px; top: 1180px; text-align: center; font-size: 28px; font-weight: 700; line-height: 1.35; color: rgba(242,245,247,.8); z-index: 60; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="15.3" data-width="1080" data-height="1920" data-fps="30">
+  <audio id="voz" class="clip" data-start="0" data-duration="14.84" src="assets/voice/voz.mp3"></audio>
+
+  <!-- Atmósfera continua -->
+  <div id="atmo" class="clip" data-start="0" data-duration="15.3" data-track-index="0" data-track-kind="graphics">
+    <div id="haze"></div>
+    <div class="beam" id="beam1"></div><div class="beam" id="beam2"></div>
+    <div id="dots"></div>
+  </div>
+
+  <!-- 1 · Gancho: dato real de Oddsy (NBA, 19 dic 2026) -->
+  <div id="s1" class="scene clip" data-start="0" data-duration="3.45" data-track-index="1" data-track-kind="graphics">
+    <div class="layer" id="s1-cam">
+      <div id="s1-chip"><i></i>Rui Hachimura · +13.5 puntos</div>
+      <div id="s1-8" class="col anton shine">8</div>
+      <div id="s1-a" class="col anton"><span class="w">de</span> <span class="w">sus</span> <span class="w">últimos</span> <span class="w" style="color:var(--pos)">10</span></div>
+      <div id="s1-b" class="col"><span class="w">por</span> <span class="w">encima</span> <span class="w">de</span> <span class="w">la</span> <span class="w">línea</span></div>
+      <div id="s1-segs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- 2 · La app real en un celular 3D -->
+  <div id="s2" class="scene clip" data-start="3.3" data-duration="4.3" data-track-index="2" data-track-kind="graphics">
+    <div class="layer" id="s2-cam">
+      <div class="phone" id="ph2"><div class="screen">
+        <img id="ph2-a" src="assets/app/picks.png" alt="">
+        <img id="ph2-b" src="assets/app/props.png" alt="">
+        <div class="island"></div><div class="glass"></div>
+      </div></div>
+      <div class="callout" id="co1"><b>●</b> Acierto real</div>
+      <div class="callout" id="co2"><b>●</b> Jugador por jugador</div>
+    </div>
+  </div>
+
+  <!-- 3 · Cobertura: carrusel de pantallas -->
+  <div id="s3" class="scene clip" data-start="7.5" data-duration="3.1" data-track-index="3" data-track-kind="graphics">
+    <div class="layer" id="s3-cam">
+      <div id="car">
+        <div class="phone" id="cp1"><div class="screen"><img src="assets/app/games.png" alt=""><div class="island"></div><div class="glass"></div></div></div>
+        <div class="phone" id="cp2"><div class="screen"><img src="assets/app/insights.png" alt=""><div class="island"></div><div class="glass"></div></div></div>
+        <div class="phone" id="cp3"><div class="screen"><img src="assets/app/props.png" alt=""><div class="island"></div><div class="glass"></div></div></div>
+        <div class="phone" id="cp4"><div class="screen"><img src="assets/app/picks.png" alt=""><div class="island"></div><div class="glass"></div></div></div>
+      </div>
+    </div>
+    <div id="s3-shade"></div>
+    <div class="big anton two" id="k1">Liga<br>BetPlay</div>
+    <div class="big anton" id="k2">Champions</div>
+    <div class="big anton" id="k3" style="font-size:260px;top:950px">NBA</div>
+    <div class="big anton" id="k4" style="font-size:240px;top:960px">Tenis</div>
+  </div>
+
+  <!-- 4 · La oferta -->
+  <div id="s4" class="scene clip" data-start="10.55" data-duration="1.9" data-track-index="4" data-track-kind="graphics">
+    <div id="spot"></div>
+    <div class="layer" id="s4-cam">
+      <div id="s4-1" class="col anton shine">1 mes</div>
+      <div id="s4-2" class="col anton shine">gratis</div>
+      <div id="card"><div class="chipc"></div><div class="num"></div>
+        <div class="x" id="x1" style="transform:rotate(32deg)"></div><div class="x" id="x2" style="transform:rotate(-32deg)"></div></div>
+      <div id="s4-sin" class="col">SIN TARJETA</div>
+    </div>
+  </div>
+
+  <!-- 5 · El precio -->
+  <div id="s5" class="scene clip" data-start="12.4" data-duration="1.35" data-track-index="5" data-track-kind="graphics">
+    <div class="layer" id="s5-cam">
+      <div id="s5-d" class="col">DESPUÉS</div>
+      <div id="s5-p" class="col anton shine">$<span id="s5-n">0</span></div>
+      <div id="s5-m" class="col anton">al mes</div>
+      <div id="s5-o" class="col">Otras apps: <s>US$20+ al mes</s></div>
+    </div>
+  </div>
+
+  <!-- 6 · Cierre -->
+  <div id="s6" class="scene clip" data-start="13.7" data-duration="1.6" data-track-index="6" data-track-kind="graphics">
+    <div class="layer" id="s6-cam">
+      <div id="ring"></div>
+      <div id="s6-logo" class="col">oddsy <b>bet</b></div>
+      <div id="s6-btn"><span>Pruébalo gratis 30 días</span><i class="sh" id="s6-sh"></i></div>
+      <div id="s6-bio" class="col">Entra ya · link en la bio</div>
+    </div>
+  </div>
+
+  <div id="flash" class="clip" data-start="0" data-duration="15.3" data-track-index="9" data-track-kind="graphics"></div>
+  <div id="legal" class="clip" data-start="10.55" data-duration="4.75" data-track-index="8" data-track-kind="graphics">+18 · Oddsy no es una casa de apuestas<br>Juega con responsabilidad</div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+</div>
+
+<script src="assets/gsap.min.js"></script>
+<script>
+(() => {
+  // Partículas con semilla fija (el render debe ser idéntico cada vez)
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const dots = document.getElementById('dots'), D = [];
+  for (let i = 0; i < 34; i++) {
+    const d = document.createElement('div'); d.className = 'dot'; const s = 4 + rnd() * 10;
+    Object.assign(d.style, { width: s + 'px', height: s + 'px', left: rnd() * 1080 + 'px', top: 300 + rnd() * 1500 + 'px', opacity: (0.15 + rnd() * 0.5).toFixed(2) });
+    dots.appendChild(d); D.push([d, 60 + rnd() * 160, (rnd() - 0.5) * 80]);
+  }
+
+  const tl = gsap.timeline({ paused: true });
+  const E = { arrive: 'expo.out', cam: 'power2.inOut', out: 'power3.in' };
+  const words = (sel, t, st = 0.07) => tl.fromTo(sel, { opacity: 0, filter: 'blur(10px)', y: 24 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.2, ease: 'power4.out', stagger: st }, t);
+  const shine = (sel, t, d = 0.7) => tl.fromTo(sel, { backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0', duration: d, ease: 'power2.inOut' }, t);
+  const flash = (t) => tl.fromTo('#flash', { opacity: 0 }, { opacity: 0.85, duration: 0.08, ease: 'none', yoyo: true, repeat: 1 }, t);
+
+  // Atmósfera
+  tl.fromTo('#beam1', { rotation: -18 }, { rotation: 10, duration: 15.3, ease: 'sine.inOut' }, 0);
+  tl.fromTo('#beam2', { rotation: 16 }, { rotation: -12, duration: 15.3, ease: 'sine.inOut' }, 0);
+  tl.fromTo('#haze', { x: 0, scale: 1 }, { x: -120, scale: 1.15, duration: 15.3, ease: 'none' }, 0);
+  D.forEach(([d, up, dx]) => tl.fromTo(d, { y: 0, x: 0 }, { y: -up * 15.3 / 6, x: dx, duration: 15.3, ease: 'none' }, 0));
+  tl.to({}, { duration: 15.3, onUpdate() { const f = Math.floor(this.time() * 24); document.getElementById('grain').style.transform = `translate(${(f * 37) % 100 - 50}px, ${(f * 61) % 100 - 50}px)`; } }, 0);
+
+  // 1 · Gancho: el 8 ya está en el cuadro 0; la cámara se aleja y gira
+  tl.fromTo('#s1-cam', { scale: 1.22, rotationX: 14, rotationZ: -3, y: 40 }, { scale: 1, rotationX: 0, rotationZ: 0, y: 0, duration: 3.3, ease: 'power2.out' }, 0);
+  tl.fromTo('#s1-8', { scale: 1.08 }, { scale: 1, duration: 0.5, ease: E.arrive }, 0);
+  shine('#s1-8', 0.25, 0.9);
+  tl.fromTo('#s1-chip', { scale: 1.1 }, { scale: 1, duration: 0.4, ease: E.arrive }, 0);
+  words('#s1-a .w', 0.38, 0.1);
+  words('#s1-b .w', 1.74, 0.08);
+  document.querySelectorAll('#s1-segs i').forEach((el, i) => tl.to(el, { backgroundColor: i < 8 ? '#3ee08f' : '#ff6b6b', boxShadow: i < 8 ? '0 0 14px rgba(62,224,143,.7)' : 'none', duration: 0.06 }, 2.0 + i * 0.07));
+  // Salida: latigazo a la izquierda con desenfoque
+  tl.to('#s1-cam', { x: -1100, filter: 'blur(26px)', duration: 0.3, ease: E.out }, 3.18);
+
+  // 2 · El celular llega girando desde la derecha, la cámara entra al pick y luego orbita
+  tl.fromTo('#ph2', { x: 900, rotationY: -70, rotationZ: 8, z: -300, filter: 'blur(20px)' }, { x: 0, rotationY: -18, rotationZ: 0, z: 0, filter: 'blur(0px)', duration: 0.75, ease: E.arrive }, 3.3);
+  tl.fromTo('#ph2-a', { y: 0 }, { y: -170, duration: 1.6, ease: E.cam }, 3.9);
+  tl.fromTo('#s2-cam', { scale: 1, x: 0, y: 0 }, { scale: 1.55, x: 40, y: 120, transformOrigin: '50% 45%', duration: 0.8, ease: E.cam }, 4.35);
+  tl.to('#ph2', { rotationY: -4, rotationX: 4, duration: 1.2, ease: E.cam }, 4.35);
+  tl.fromTo('#co1', { opacity: 0, x: -80, z: 200, filter: 'blur(10px)' }, { opacity: 1, x: 0, z: 200, filter: 'blur(0px)', duration: 0.35, ease: E.arrive }, 4.45);
+  // Corte dentro de la pantalla: Mejores apuestas → Props
+  tl.fromTo('#ph2-b', { xPercent: 100 }, { xPercent: 0, duration: 0.32, ease: 'power3.inOut' }, 5.6);
+  tl.to('#ph2-a', { xPercent: -35, filter: 'brightness(.4)', duration: 0.32, ease: 'power3.inOut' }, 5.6);
+  tl.to('#s2-cam', { scale: 1, x: 0, y: 0, duration: 0.7, ease: E.cam }, 5.55);
+  tl.to('#co1', { opacity: 0, duration: 0.2 }, 5.55);
+  tl.fromTo('#co2', { opacity: 0, x: 80, z: 240, filter: 'blur(10px)' }, { opacity: 1, x: 0, z: 240, filter: 'blur(0px)', duration: 0.35, ease: E.arrive }, 5.75);
+  tl.fromTo('#ph2', { rotationY: -4 }, { rotationY: 20, rotationX: 6, duration: 1.7, ease: 'sine.inOut', immediateRender: false }, 5.75);
+  tl.fromTo('#ph2-b', { y: 0 }, { y: -220, duration: 1.5, ease: E.cam, immediateRender: false }, 6.0);
+  // Salida: el celular viene hacia la cámara
+  tl.to('#s2-cam', { scale: 2.6, z: 0, filter: 'blur(22px)', opacity: 0, duration: 0.3, ease: E.out }, 7.3);
+  flash(7.48);
+
+  // 3 · Carrusel 3D que gira mientras caen las palabras al ritmo de la voz
+  const angles = [0, 90, 180, 270];
+  ['#cp1', '#cp2', '#cp3', '#cp4'].forEach((s, i) => gsap.set(s, { rotationY: angles[i], transformOrigin: '50% 50% -520px', z: 520 }));
+  tl.fromTo('#car', { rotationY: -30, rotationX: -8, y: 60 }, { rotationY: -200, rotationX: 4, y: 0, duration: 3.1, ease: 'power1.inOut' }, 7.5);
+  tl.fromTo('#s3-cam', { scale: 1.25 }, { scale: 0.95, duration: 3.1, ease: E.cam }, 7.5);
+  const kin = [['#k1', 7.62, 8.5], ['#k2', 8.54, 9.15], ['#k3', 9.18, 9.85], ['#k4', 9.88, 10.55]];
+  kin.forEach(([s, a, b]) => {
+    tl.fromTo(s, { opacity: 0, scale: 1.9, filter: 'blur(18px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 0.22, ease: E.arrive }, a);
+    tl.to(s, { opacity: 0, scale: 0.92, filter: 'blur(8px)', duration: 0.1, ease: E.out }, b - 0.1);
+  });
+  flash(10.47);
+
+  // 4 · Oferta: foco cenital, brillo en las letras, tarjeta que se tacha
+  tl.fromTo('#s4-cam', { scale: 1.1, rotationX: 10 }, { scale: 1, rotationX: 0, duration: 1.85, ease: 'power2.out' }, 10.55);
+  tl.fromTo('#spot', { opacity: 0.3, scaleX: 0.6 }, { opacity: 1, scaleX: 1, duration: 0.5, ease: E.arrive }, 10.55);
+  tl.fromTo('#s4-1', { y: -120, opacity: 0, filter: 'blur(16px)' }, { y: 0, opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: E.arrive }, 10.6);
+  tl.fromTo('#s4-2', { scale: 1.8, opacity: 0, filter: 'blur(20px)' }, { scale: 1, opacity: 1, filter: 'blur(0px)', duration: 0.28, ease: E.arrive }, 11.06);
+  shine('#s4-2', 11.3, 0.6);
+  tl.fromTo('#card', { rotationY: 180, rotationX: 25, y: 120, opacity: 0, transformPerspective: 1000 }, { rotationY: 0, rotationX: 8, y: 0, opacity: 1, duration: 0.45, ease: E.arrive }, 11.35);
+  tl.fromTo('#x1', { scaleX: 0 }, { scaleX: 1, duration: 0.12, ease: 'power3.out' }, 11.62);
+  tl.fromTo('#x2', { scaleX: 0 }, { scaleX: 1, duration: 0.12, ease: 'power3.out' }, 11.72);
+  words('#s4-sin', 11.6, 0);
+  tl.to('#s4-cam', { scale: 0.85, opacity: 0, filter: 'blur(14px)', duration: 0.16, ease: E.out }, 12.27);
+
+  // 5 · Precio (más pequeño que la oferta)
+  tl.fromTo('#s5-cam', { rotationY: -18, scale: 0.94 }, { rotationY: 6, scale: 1, duration: 1.35, ease: 'power2.out' }, 12.4);
+  words('#s5-d', 12.42, 0);
+  tl.fromTo('#s5-p', { opacity: 0, scale: 0.7, filter: 'blur(12px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: 0.35, ease: E.arrive }, 12.82);
+  const pr = { n: 0 };
+  tl.to(pr, { n: 15000, duration: 0.5, ease: 'power3.out', onUpdate: () => { document.getElementById('s5-n').textContent = (Math.round(pr.n / 500) * 500).toLocaleString('es-CO'); } }, 12.85);
+  shine('#s5-p', 13.2, 0.5);
+  words('#s5-m', 13.42, 0);
+  words('#s5-o', 13.25, 0);
+  tl.to('#s5-cam', { scale: 1.15, opacity: 0, filter: 'blur(14px)', duration: 0.15, ease: E.out }, 13.6);
+
+  // 6 · Cierre
+  tl.fromTo('#ring', { scale: 0, rotation: -180 }, { scale: 1, rotation: 0, duration: 0.6, ease: 'back.out(1.6)' }, 13.7);
+  tl.to('#ring', { rotation: 140, duration: 1.0, ease: 'none' }, 14.3);
+  tl.fromTo('#s6-logo', { opacity: 0, y: 40, filter: 'blur(14px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.4, ease: E.arrive }, 13.85);
+  tl.fromTo('#s6-btn', { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(1.8)' }, 14.05);
+  tl.fromTo('#s6-sh', { x: -160 }, { x: 760, duration: 0.6, ease: 'power2.inOut' }, 14.45);
+  words('#s6-bio', 14.35, 0);
+  tl.fromTo('#s6-cam', { scale: 1.06 }, { scale: 1, duration: 1.6, ease: 'power2.out' }, 13.7);
+
+  tl.fromTo('#legal', { opacity: 0 }, { opacity: 1, duration: 0.2 }, 10.6);
+
+  const clips = [...document.querySelectorAll('.clip')].filter((el) => el.tagName !== 'AUDIO');
+  window.__hfSeek = (t) => {
+    clips.forEach((el) => { const s = +el.dataset.start, d = +el.dataset.duration; el.style.visibility = t >= s && t < s + d ? 'visible' : 'hidden'; });
+    tl.seek(t, false);
+  };
+  window.__timelines = window.__timelines || {};
+  window.__timelines['main'] = tl;
+  window.__hfSeek(0);
+})();
+</script>
+</body>
+</html>

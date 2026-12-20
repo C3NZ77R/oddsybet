@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Oddsy · 1 mes gratis sin tarjeta (15 s, 9:16)</title>
+<!-- Composición HyperFrames: raíz con data-composition-id, cada pieza temporizada con class="clip",
+     data-start y data-duration, y una sola línea de tiempo GSAP pausada en window.__timelines["main"].
+     Se renderiza con render.mjs (Chromium + ffmpeg) o con `npx hyperframes render`. -->
+<style>
+  @font-face { font-family: "Anton"; src: url("../assets/fonts/anton.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 500; src: url("../assets/fonts/inter-500.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 700; src: url("../assets/fonts/inter-700.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; font-weight: 900; src: url("../assets/fonts/inter-900.woff2") format("woff2"); }
+  :root {
+    --bg: #000; --panel: #0c0f12; --panel2: #14181d; --line: #1f262d; --text: #f2f5f7; --muted: #8a949e;
+    --teal: #2fe2c4; --pos: #3ee08f; --err: #ff6b6b; --mint: #a6e98f; --ink: #041311;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; background: #000; overflow: hidden; }
+  body { font-family: "Inter", sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+  .scene { position: absolute; inset: 0; overflow: hidden; perspective: 1600px; }
+  /* Columna de contenido dentro de la zona segura de TikTok/Reels/Shorts: x 120–790, y 300–1250 */
+  .col { position: absolute; left: 120px; width: 670px; }
+  .center { text-align: center; }
+  .anton { font-family: "Anton", sans-serif; letter-spacing: 1px; }
+  .w { display: inline-block; will-change: transform, opacity, filter; }
+
+  /* Fondo continuo: piso de rejilla en perspectiva */
+  #floor { position: absolute; left: -540px; width: 2160px; top: 980px; height: 1600px;
+    background-image: linear-gradient(rgba(47,226,196,.22) 2px, transparent 2px), linear-gradient(90deg, rgba(47,226,196,.22) 2px, transparent 2px);
+    background-size: 120px 120px; transform: rotateX(72deg); transform-origin: 50% 0; }
+  #glow { position: absolute; left: -200px; top: 200px; width: 1300px; height: 1300px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(47,226,196,.20), rgba(47,226,196,0) 60%); }
+
+  /* Escena 1: gancho */
+  #s1-tag { top: 330px; font-size: 34px; font-weight: 700; color: var(--muted); }
+  #s1-tag b { color: var(--text); }
+  #s1-num { top: 390px; font-size: 300px; white-space: nowrap; line-height: 1; color: var(--pos); text-shadow: 0 0 60px rgba(62,224,143,.35); }
+  #s1-num .slash { color: var(--text); }
+  #s1-bar { top: 740px; height: 46px; display: flex; gap: 10px; }
+  #s1-bar i { flex: 1; border-radius: 8px; background: var(--line); }
+  #s1-l1 { top: 820px; font-size: 64px; font-weight: 900; }
+  #s1-l2 { top: 905px; font-size: 52px; font-weight: 700; color: var(--teal); }
+  #s1-src { top: 990px; font-size: 28px; font-weight: 500; color: var(--muted); }
+
+  /* Escena 2: demo de la app */
+  #s2-cam { position: absolute; left: 120px; top: 300px; width: 670px; height: 820px; transform-style: preserve-3d; }
+  #s2-card { position: absolute; inset: 0; border-radius: 40px; background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 2px solid var(--line); box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 0 1px rgba(47,226,196,.08); padding: 40px; }
+  #s2-head { display: flex; align-items: center; gap: 22px; }
+  #s2-av { width: 92px; height: 92px; border-radius: 50%; background: var(--teal); color: var(--ink); font-weight: 900; font-size: 36px;
+    display: flex; align-items: center; justify-content: center; }
+  #s2-name { font-size: 42px; font-weight: 900; }
+  #s2-game { font-size: 28px; font-weight: 500; color: var(--muted); margin-top: 4px; }
+  #s2-mkt { margin-top: 30px; display: inline-block; padding: 14px 26px; border: 3px solid var(--teal); border-radius: 999px; font-size: 36px; font-weight: 900; color: var(--teal); }
+  #s2-chips { margin-top: 26px; display: flex; gap: 14px; }
+  .chip { flex: 1; background: #000; border: 2px solid var(--line); border-radius: 22px; padding: 14px 0; text-align: center; }
+  .chip small { display: block; font-size: 26px; font-weight: 700; color: var(--muted); }
+  .chip span { display: block; font-size: 46px; font-weight: 900; color: var(--pos); }
+  .chip.n span { color: var(--text); }
+  #s2-chart { position: absolute; left: 40px; right: 40px; bottom: 50px; height: 340px; display: flex; align-items: flex-end; gap: 12px; }
+  .bar { flex: 1; position: relative; border-radius: 10px 10px 4px 4px; transform-origin: 50% 100%; }
+  .bar.hit { background: linear-gradient(180deg, #5af0a8, var(--pos)); }
+  .bar.miss { background: linear-gradient(180deg, #ff8a8a, var(--err)); }
+  .bar em { position: absolute; top: -40px; left: 0; right: 0; text-align: center; font-style: normal; font-size: 26px; font-weight: 900; }
+  #s2-line { position: absolute; left: 30px; right: 30px; border-top: 4px dashed rgba(242,245,247,.75); }
+  #s2-line b { position: absolute; right: 0; top: -40px; font-size: 24px; font-weight: 900; background: var(--text); color: #000; padding: 2px 10px; border-radius: 8px; }
+  #s2-badge { position: absolute; right: 34px; top: 34px; background: var(--pos); color: var(--ink); font-weight: 900; font-size: 34px; padding: 10px 22px; border-radius: 16px; }
+
+  /* Escena 3: cobertura */
+  #s3-title { top: 330px; font-size: 56px; font-weight: 900; }
+  #s3-title em { font-style: normal; color: var(--teal); }
+  #s3-plane { position: absolute; left: 120px; top: 450px; width: 670px; height: 660px; transform-style: preserve-3d; }
+  .lg { position: absolute; left: 0; width: 670px; height: 112px; border-radius: 28px; background: var(--panel2); border: 2px solid var(--line);
+    display: flex; align-items: center; padding: 0 34px; gap: 26px; font-size: 52px; font-weight: 900; transform-origin: 50% 0; }
+  .lg i { width: 18px; height: 64px; border-radius: 9px; }
+  .lg small { margin-left: auto; font-size: 26px; font-weight: 700; color: var(--muted); }
+
+  /* Escena 4: oferta */
+  #s4-bg { position: absolute; inset: 0; background: var(--teal); }
+  #s4-group { position: absolute; left: 120px; top: 330px; width: 670px; height: 820px; color: var(--ink); }
+  #s4-a, #s4-b { position: absolute; left: 0; width: 670px; text-align: center; line-height: .95; }
+  #s4-a { top: 0; font-size: 250px; }
+  #s4-b { top: 230px; font-size: 230px; }
+  #s4-card { position: absolute; left: 150px; top: 500px; width: 370px; height: 230px; border-radius: 28px; background: var(--ink); }
+  #s4-card .chipc { position: absolute; left: 40px; top: 60px; width: 76px; height: 56px; border-radius: 10px; background: #d7c27a; }
+  #s4-card .num { position: absolute; left: 40px; bottom: 40px; right: 40px; height: 16px; border-radius: 8px; background: rgba(242,245,247,.35); }
+  .x { position: absolute; left: 50%; top: 50%; width: 440px; height: 26px; margin: -13px 0 0 -220px; border-radius: 13px; background: var(--err); }
+  #s4-sin { position: absolute; left: 0; width: 670px; top: 1075px; text-align: center; font-size: 66px; font-weight: 900; }
+
+  /* Escena 5: precio */
+  #s5-desp { top: 390px; font-size: 60px; font-weight: 700; color: var(--muted); }
+  #s5-price { top: 480px; font-size: 230px; line-height: 1; }
+  #s5-mes { top: 740px; font-size: 76px; font-weight: 900; color: var(--teal); }
+  #s5-otras { top: 880px; font-size: 38px; font-weight: 700; color: var(--muted); }
+  #s5-otras s { text-decoration-thickness: 4px; text-decoration-color: var(--err); }
+  #s5-menos { top: 950px; font-size: 44px; font-weight: 900; }
+
+  /* Escena 6: cierre */
+  #s6-logo { top: 470px; font-size: 170px; font-weight: 900; letter-spacing: -6px; }
+  #s6-logo b { color: var(--teal); }
+  #s6-btn { position: absolute; left: 150px; width: 610px; top: 740px; height: 130px; border-radius: 999px; background: var(--teal); color: var(--ink);
+    font-size: 46px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  #s6-bio { top: 910px; font-size: 40px; font-weight: 700; color: var(--muted); }
+
+  /* Capas fijas */
+  #caps { position: absolute; left: 120px; width: 670px; top: 1150px; text-align: center; }
+  .cap { position: absolute; left: 0; right: 0; }
+  .cap span { display: inline-block; background: #fff; color: #000; font-weight: 900; font-size: 38px; padding: 8px 18px; border-radius: 14px; }
+  #legal { position: absolute; left: 120px; width: 670px; top: 1178px; text-align: center; font-size: 28px; font-weight: 700; line-height: 1.35; color: rgba(242,245,247,.85); }
+  #legal.dark { color: rgba(4,19,17,.85); }
+  #iris { position: absolute; left: 455px; top: 760px; width: 200px; height: 200px; margin: -100px 0 0 -100px; border-radius: 50%; background: var(--teal); }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="15.3" data-width="1080" data-height="1920" data-fps="30">
+
+  <audio id="voz" class="clip" data-start="0" data-duration="14.84" src="../assets/voice/voz.mp3"></audio>
+
+  <!-- Fondo que nunca corta -->
+  <div id="bgfx" class="clip" data-start="0" data-duration="10.75" data-track-index="0" data-track-kind="graphics" style="position:absolute;inset:0;perspective:900px">
+    <div id="glow"></div>
+    <div id="floor"></div>
+  </div>
+
+  <!-- 1 · Gancho: dato real de Oddsy (NBA, 19 dic 2026) -->
+  <div id="s1" class="scene clip" data-start="0" data-duration="3.55" data-track-index="1" data-track-kind="graphics">
+    <div id="s1-tag" class="col center"><b>Rui Hachimura</b> · más de 13.5 puntos</div>
+    <div id="s1-num" class="col center anton"><span class="w" id="s1-8">8</span><span class="slash">/10</span></div>
+    <div id="s1-bar" class="col"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="s1-l1" class="col center"><span class="w">de</span> <span class="w">sus</span> <span class="w">últimos</span> <span class="w">10</span></div>
+    <div id="s1-l2" class="col center"><span class="w">por</span> <span class="w">encima</span> <span class="w">de</span> <span class="w">la</span> <span class="w">línea</span></div>
+    <div id="s1-src" class="col center">Dato real de Oddsy · NBA · 19 dic 2026</div>
+  </div>
+
+  <!-- 2 · La app: barra de acierto llenándose -->
+  <div id="s2" class="scene clip" data-start="3.4" data-duration="4.3" data-track-index="2" data-track-kind="graphics">
+    <div id="s2-cam">
+      <div id="s2-card">
+        <div id="s2-head">
+          <div id="s2-av">RH</div>
+          <div><div id="s2-name">Rui Hachimura</div><div id="s2-game">DEN vs LAL · NBA</div></div>
+        </div>
+        <div id="s2-mkt">Más de 13.5 puntos</div>
+        <div id="s2-chips">
+          <div class="chip"><small>L5</small><span id="c-l5">0%</span></div>
+          <div class="chip"><small>L10</small><span id="c-l10">0%</span></div>
+          <div class="chip n"><small>PROM.</small><span id="c-avg">0.0</span></div>
+        </div>
+        <div id="s2-badge">8 de 10</div>
+        <div id="s2-chart"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 · Cobertura -->
+  <div id="s3" class="scene clip" data-start="7.55" data-duration="3.2" data-track-index="3" data-track-kind="graphics">
+    <div id="s3-title" class="col center"><span class="w">Todo</span> <span class="w">en</span> <span class="w"><em>un</em></span> <span class="w"><em>solo</em></span> <span class="w"><em>lugar</em></span></div>
+    <div id="s3-plane">
+      <div class="lg" id="lg1" style="top:0"><i style="background:#ffd23f"></i>Liga BetPlay<small>Fútbol</small></div>
+      <div class="lg" id="lg2" style="top:136px"><i style="background:#6c8cff"></i>Champions<small>Fútbol</small></div>
+      <div class="lg" id="lg3" style="top:272px"><i style="background:#ff9a3d"></i>NBA<small>Básquet</small></div>
+      <div class="lg" id="lg4" style="top:408px"><i style="background:#d6f04a"></i>Tenis<small>ATP · WTA</small></div>
+      <div class="lg" id="lg5" style="top:544px; font-size:40px"><i style="background:var(--teal)"></i>Cuotas de casas en Colombia</div>
+    </div>
+    <div id="iris"></div>
+  </div>
+
+  <!-- 4 · La oferta -->
+  <div id="s4" class="scene clip" data-start="10.6" data-duration="1.95" data-track-index="4" data-track-kind="graphics">
+    <div id="s4-bg"></div>
+    <div id="s4-group">
+      <div id="s4-a" class="anton">1 MES</div>
+      <div id="s4-b" class="anton">GRATIS</div>
+      <div id="s4-card"><div class="chipc"></div><div class="num"></div>
+        <div class="x" id="x1" style="transform:rotate(35deg)"></div><div class="x" id="x2" style="transform:rotate(-35deg)"></div></div>
+    </div>
+    <div id="s4-sin" class="col" style="left:120px;color:var(--ink)">SIN TARJETA</div>
+  </div>
+
+  <!-- 5 · El precio -->
+  <div id="s5" class="scene clip" data-start="12.45" data-duration="1.3" data-track-index="5" data-track-kind="graphics">
+    <div id="s5-desp" class="col center">Después,</div>
+    <div id="s5-price" class="col center anton">$<span id="s5-n">0</span></div>
+    <div id="s5-mes" class="col center">al mes</div>
+    <div id="s5-otras" class="col center">Otras apps: <s>US$20+ al mes</s></div>
+    <div id="s5-menos" class="col center">Menos que una apuesta.</div>
+  </div>
+
+  <!-- 6 · Cierre -->
+  <div id="s6" class="scene clip" data-start="13.7" data-duration="1.6" data-track-index="6" data-track-kind="graphics">
+    <div id="s6-logo" class="col center">oddsy<b>.</b></div>
+    <div id="s6-btn">Pruébalo gratis 30 días</div>
+    <div id="s6-bio" class="col center">Entra ya · link en la bio</div>
+  </div>
+
+  <!-- Subtítulos de lo que la voz dice y la pantalla no escribe -->
+  <div id="caps" class="clip" data-start="3.4" data-duration="7.2" data-track-index="7" data-track-kind="captions">
+    <div class="cap" id="cap1"><span>Oddsy te muestra el acierto real</span></div>
+    <div class="cap" id="cap2"><span>de cada jugador, partido a partido</span></div>
+    <div class="cap" id="cap3"><span>BetPlay, Champions, NBA y tenis</span></div>
+  </div>
+
+  <div id="legal" class="clip" data-start="10.6" data-duration="4.7" data-track-index="8" data-track-kind="graphics">+18 · Oddsy no es una casa de apuestas<br>Juega con responsabilidad</div>
+</div>
+
+<script src="../assets/gsap.min.js"></script>
+<script>
+(() => {
+  // Juegos reales de Rui Hachimura (puntos), del más antiguo al más reciente, línea 13.5.
+  const PTS = [19, 19, 14, 14, 19, 17, 7, 16, 14, 6], LINE = 13.5, MAX = 22;
+  const chart = document.getElementById('s2-chart');
+  PTS.forEach((v, i) => {
+    const b = document.createElement('div');
+    b.className = 'bar ' + (v > LINE ? 'hit' : 'miss'); b.id = 'bar' + i;
+    b.style.height = (v / MAX * 100) + '%';
+    b.innerHTML = '<em>' + v + '</em>';
+    chart.appendChild(b);
+  });
+  const line = document.createElement('div');
+  line.id = 's2-line'; line.style.bottom = (LINE / MAX * 340) + 'px'; line.innerHTML = '<b>13.5</b>';
+  chart.parentNode.appendChild(line); line.style.left = '40px'; line.style.right = '40px'; line.style.bottom = (50 + LINE / MAX * 340) + 'px';
+
+  const tl = gsap.timeline({ paused: true, defaults: { overwrite: false } });
+  const blurIn = (sel, t, stagger = 0.08) => tl.fromTo(sel, { opacity: 0, filter: 'blur(8px)', y: 18 },
+    { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.22, ease: 'power4.out', stagger }, t);
+
+  // Fondo continuo: la rejilla avanza y el brillo respira con la cámara
+  tl.fromTo('#floor', { backgroundPosition: '0px 0px' }, { backgroundPosition: '0px 1200px', duration: 10.75, ease: 'none' }, 0);
+  tl.fromTo('#glow', { x: 0, y: 0 }, { x: -160, y: 120, duration: 10.75, ease: 'none' }, 0);
+
+  // 1 · Gancho (cuadro 0 ya con el número puesto)
+  tl.fromTo('#s1-num', { scale: 1.14, rotationY: -14, transformPerspective: 1400 }, { scale: 1, rotationY: 0, duration: 0.7, ease: 'expo.out' }, 0);
+  tl.fromTo('#s1-8', { scale: 1.0 }, { scale: 1.18, duration: 0.12, ease: 'power3.out', yoyo: true, repeat: 1 }, 0.9);
+  document.querySelectorAll('#s1-bar i').forEach((el, i) => {
+    tl.to(el, { backgroundColor: i < 8 ? '#3ee08f' : '#ff6b6b', duration: 0.08, ease: 'none' }, 0.15 + i * 0.09);
+  });
+  blurIn('#s1-l1 .w', 0.4, 0.09);
+  blurIn('#s1-l2 .w', 1.74, 0.08);
+  // Zoom a través del 8 hacia la app
+  tl.to('#s1-num', { scale: 7, opacity: 0, filter: 'blur(24px)', duration: 0.4, ease: 'power3.in' }, 3.12);
+  tl.to(['#s1-tag', '#s1-bar', '#s1-l1', '#s1-l2', '#s1-src'], { opacity: 0, y: 40, filter: 'blur(10px)', duration: 0.25, ease: 'power3.in' }, 3.12);
+
+  // 2 · La tarjeta llega en 3D, se endereza, gira lento y la cámara empuja hacia el gráfico
+  tl.fromTo('#s2-cam', { scale: 0.55, rotationX: 34, rotationY: -26, z: -400, opacity: 0, filter: 'blur(14px)' },
+    { scale: 1, rotationX: 9, rotationY: -8, z: 0, opacity: 1, filter: 'blur(0px)', duration: 0.85, ease: 'expo.out' }, 3.4);
+  tl.to('#s2-cam', { rotationX: 4, rotationY: 6, duration: 2.2, ease: 'power2.inOut' }, 4.25);
+  tl.to('#s2-cam', { scale: 1.16, y: -40, rotationX: 0, rotationY: 0, transformOrigin: '50% 80%', duration: 0.7, ease: 'power2.inOut' }, 6.3);
+  tl.fromTo('#s2-mkt', { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(1.6)' }, 3.9);
+  tl.fromTo('#s2-line', { scaleX: 0, transformOrigin: '0 50%' }, { scaleX: 1, duration: 0.35, ease: 'power3.out' }, 4.25);
+  for (let i = 0; i < 10; i++) tl.fromTo('#bar' + i, { scaleY: 0 }, { scaleY: 1, duration: 0.3, ease: 'back.out(1.4)' }, 4.45 + i * 0.17);
+  const ctr = { l5: 0, l10: 0, avg: 0 };
+  tl.to(ctr, { l5: 60, l10: 80, avg: 14.5, duration: 1.7, ease: 'power1.out', onUpdate: () => {
+    document.getElementById('c-l5').textContent = Math.round(ctr.l5) + '%';
+    document.getElementById('c-l10').textContent = Math.round(ctr.l10) + '%';
+    document.getElementById('c-avg').textContent = ctr.avg.toFixed(1);
+  } }, 4.45);
+  tl.fromTo('#s2-badge', { scale: 0, rotation: -12 }, { scale: 1, rotation: 0, duration: 0.35, ease: 'back.out(2)' }, 6.25);
+  // Barrido vertical hacia la cobertura
+  tl.to('#s2-cam', { y: -900, filter: 'blur(18px)', duration: 0.3, ease: 'power3.in' }, 7.4);
+
+  // 3 · Plano inclinado que se levanta mientras entran las ligas al ritmo de la voz
+  tl.fromTo('#s3-plane', { rotationX: 48, y: 140, transformOrigin: '50% 100%' }, { rotationX: 0, y: 0, duration: 2.6, ease: 'power2.inOut' }, 7.55);
+  blurIn('#s3-title .w', 7.6, 0.07);
+  [7.6, 8.5, 9.15, 9.88, 10.12].forEach((t, i) => {
+    tl.fromTo('#lg' + (i + 1), { rotationX: -95, opacity: 0, y: -900 * 0 + 0 }, { rotationX: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.3)' }, t);
+  });
+  // Iris turquesa desde el centro: el color se vuelve la oferta
+  tl.fromTo('#iris', { scale: 0 }, { scale: 14, duration: 0.3, ease: 'power3.in' }, 10.32);
+
+  // 4 · Oferta
+  tl.fromTo('#s4-group', { rotation: -4, scale: 1.02 }, { rotation: 0, scale: 1, duration: 1.8, ease: 'power2.out' }, 10.6);
+  tl.fromTo('#s4-a', { x: -700, filter: 'blur(20px)' }, { x: 0, filter: 'blur(0px)', duration: 0.32, ease: 'expo.out' }, 10.62);
+  tl.fromTo('#s4-b', { scale: 1.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'expo.out' }, 11.06);
+  tl.fromTo('#s4-card', { y: 260, rotationX: 60, transformPerspective: 1200, opacity: 0 }, { y: 0, rotationX: 0, opacity: 1, duration: 0.35, ease: 'expo.out' }, 11.4);
+  tl.fromTo('#x1', { scaleX: 0 }, { scaleX: 1, duration: 0.14, ease: 'power3.out' }, 11.68);
+  tl.fromTo('#x2', { scaleX: 0 }, { scaleX: 1, duration: 0.14, ease: 'power3.out' }, 11.78);
+  blurIn('#s4-sin', 11.72, 0);
+  tl.fromTo('#legal', { color: 'rgba(4,19,17,.85)' }, { color: 'rgba(4,19,17,.85)', duration: 0.01 }, 10.6);
+  tl.to('#legal', { color: 'rgba(242,245,247,.85)', duration: 0.01 }, 12.45);
+  // Golpe de oscurecimiento antes del precio
+  tl.to('#s4-group', { scale: 0.9, opacity: 0, filter: 'blur(10px)', duration: 0.18, ease: 'power3.in' }, 12.28);
+
+  // 5 · Precio (más pequeño que la oferta, como manda la agencia)
+    blurIn('#s5-desp', 12.45, 0);
+  tl.fromTo('#s5-price', { scale: 0.8, rotationY: 22, transformPerspective: 1400 }, { scale: 1, rotationY: 0, duration: 0.5, ease: 'expo.out' }, 12.85);
+  const pr = { n: 0 };
+  tl.to(pr, { n: 15000, duration: 0.45, ease: 'power2.out', onUpdate: () => {
+    document.getElementById('s5-n').textContent = Math.round(pr.n / 100) * 100 >= 1000 ? (Math.round(pr.n / 100) * 100).toLocaleString('es-CO') : Math.round(pr.n / 100) * 100;
+  } }, 12.85);
+  blurIn('#s5-mes', 13.4, 0);
+  blurIn('#s5-otras', 13.1, 0);
+  tl.to('#s5', { opacity: 0, scale: 1.1, filter: 'blur(12px)', duration: 0.18, ease: 'power3.in' }, 13.55);
+
+  // 6 · Cierre
+  tl.fromTo('#s6-logo', { scale: 0.6, opacity: 0, filter: 'blur(16px)' }, { scale: 1, opacity: 1, filter: 'blur(0px)', duration: 0.45, ease: 'expo.out' }, 13.7);
+  tl.fromTo('#s6-btn', { scale: 0, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(1.8)' }, 14.05);
+  tl.fromTo('#s6-btn', { boxShadow: '0 0 0 0 rgba(47,226,196,.6)' }, { boxShadow: '0 0 0 34px rgba(47,226,196,0)', duration: 0.7, ease: 'power2.out' }, 14.45);
+  blurIn('#s6-bio', 14.3, 0);
+
+  // Subtítulos
+  const caps = [['#cap1', 3.5, 5.6], ['#cap2', 5.6, 7.5], ['#cap3', 7.6, 10.55]];
+  caps.forEach(([s, a, b]) => {
+    tl.fromTo(s, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.15, ease: 'power3.out' }, a);
+    tl.to(s, { opacity: 0, duration: 0.1 }, b - 0.1);
+  });
+  // El cierre y el precio en blanco no ocultan el aviso legal
+  tl.fromTo('#legal', { opacity: 0 }, { opacity: 1, duration: 0.2 }, 10.6);
+
+  // Sin el tiempo de ejecución de HyperFrames, render.mjs llama a __hfSeek(t): muestra cada .clip en [start, start+duration).
+  const clips = [...document.querySelectorAll('.clip')].filter((el) => el.tagName !== 'AUDIO');
+  window.__hfSeek = (t) => {
+    clips.forEach((el) => { const s = +el.dataset.start, d = +el.dataset.duration; el.style.visibility = t >= s && t < s + d ? 'visible' : 'hidden'; });
+    tl.seek(t, false);
+  };
+  window.__timelines = window.__timelines || {};
+  window.__timelines['main'] = tl;
+  window.__hfSeek(0);
+})();
+</script>
+</body>
+</html>
