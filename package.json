@@ -8,7 +8,10 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "typecheck": "npx -y -p typescript@5 tsc -p tsconfig.json",
+    "visual": "node scripts/visual.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "web-push": "3.6.7"

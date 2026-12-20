@@ -8,3 +8,5 @@ node_modules
 *.keystore
 android/*
 !android/twa-manifest.json
+.lighthouseci
+test/visual/*.actual.png

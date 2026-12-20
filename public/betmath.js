@@ -51,6 +51,7 @@ export const totalOf = (g) => (Number.isFinite(g.teamScore) && Number.isFinite(g
 // así "L10 de local" = los últimos 10 partidos de local. window: l5 | l10 | l20 | lN | h2h (con oppId) |
 // season | prev | YYYY | all. daysRest: número exacto o '3+'. withAthlete/withoutAthlete: GameLog del
 // compañero, o lista/Set de eventId en los que jugó. minTotal/maxTotal: puntos o goles del partido (totalOf).
+/** @param {any[]} games @param {Record<string, any>} [opts] */
 export function splitGames(games, { window = 'all', oppId, location = 'all', minMinutes, maxMinutes, daysRest, withAthlete, withoutAthlete, result = 'all', maxMargin, minTotal, maxTotal } = {}) {
   const list = games ?? [];
   const withSet = idSet(withAthlete), withoutSet = idSet(withoutAthlete);
@@ -99,7 +100,7 @@ export function pairHits(a, b) {
     const va = a.valueOf(g), vb = bv.get(String(g.eventId));
     if (!Number.isFinite(va) || !Number.isFinite(vb) || va === a.line || vb === b.line) continue;
     const ha = beats(va, a.line, a.side), hb = beats(vb, b.line, b.side);
-    n++; aHits += ha; bHits += hb; both += ha && hb;
+    n++; aHits += +ha; bHits += +hb; both += +(ha && hb);
   }
   return { n, aHits, bHits, both };
 }
@@ -109,6 +110,7 @@ const LOC = { all: '', home: ' de local', away: ' de visitante' };
 
 // Insights de un jugador para la línea del prop, en ambos lados: racha seguida, k de los últimos n
 // (total, local, visita) y promedio vs. línea. statDef: { key, name, from? } de stats.js.
+/** @param {Record<string, any>} [args] */
 export function insightsFor({ athlete, gamelog, prop, statDef } = {}) {
   const line = Number(prop?.line);
   const games = gamelog?.games ?? [];
@@ -309,7 +311,7 @@ export function bookLine(kind, mean, variance) {
 // algo confiadas); en la normal ×1 es el mínimo (×0.9 y ×1.1 pierden, y de ×1.2 a ×1.8, más). Centrar en la mezcla sube la
 // varianza y pierde: queda apagado.
 export const PROP_VAR = { basketball: { normal: 1, count: 0.7 } };
-export const PROP_CENTER = 'all';
+export const PROP_CENTER = /** @type {'all' | 'blend'} */ ('all');
 
 // values: del más reciente al más viejo. null con menos de MIN_GAMES partidos. kind 'binary': la media es P(Más 0.5).
 // sport: para el factor de la varianza (sin él, o en un deporte sin medir, ×1).

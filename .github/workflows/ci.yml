@@ -1,0 +1,70 @@
+# CI de cada PR y de cada push fuera de main: tests, revisión de tipos, build de despliegue, regresión visual en un
+# Android emulado y Lighthouse móvil con presupuesto. Vercel también corre los tests al desplegar; esto avisa antes.
+name: CI
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Revisión de tipos (JSDoc)
+        run: npx -y -p typescript@5 tsc -p tsconfig.json
+      - name: Build de despliegue (en una copia)
+        run: |
+          mkdir /tmp/build && git ls-files | tar -cf - -T - | tar -xf - -C /tmp/build
+          cd /tmp/build && cp -r $GITHUB_WORKSPACE/node_modules . && node scripts/build.mjs --force && node --test
+
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: node scripts/visual.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: capturas-distintas
+          path: test/visual/*.actual.png
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build y servidor local
+        run: |
+          node scripts/build.mjs --force
+          PORT=5173 node server.mjs &
+          for i in $(seq 1 50); do curl -sf http://127.0.0.1:5173/api/leagues >/dev/null && break; sleep 0.2; done
+      - run: npx -y @lhci/cli@0.14 autorun --config=lighthouserc.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse
+          path: .lighthouseci

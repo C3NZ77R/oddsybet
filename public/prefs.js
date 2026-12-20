@@ -103,6 +103,7 @@ export function addStake(amount, now = Date.now()) {
 
 // ---------- ahorro de datos ----------
 /** Con ahorro de datos: sin fotos y con refrescos en vivo más espaciados. 'auto' sigue a Save-Data del navegador. */
+/** @param {ReturnType<typeof normSettings>} [s] @param {any} [nav] navigator (connection no está en los tipos del DOM) */
 export function dataSaverOn(s = settings(), nav = globalThis.navigator) {
   if (s.dataSaver === 'on') return true;
   if (s.dataSaver === 'off') return false;

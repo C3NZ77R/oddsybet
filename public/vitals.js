@@ -19,12 +19,13 @@ function observe(type, fn, opts = {}) {
   } catch { /* el navegador no lo mide */ }
 }
 
+/** @param {{ sample?: number | (() => any) }} [opts] sample: fracción o función que la trae (flag remoto) */
 export function initVitals({ sample = RUM_SAMPLE } = {}) {
   if (typeof PerformanceObserver === 'undefined' || !navigator.sendBeacon) return;
   const base = () => ({
     route: routeOf(location.hash),
     standalone: matchMedia('(display-mode: standalone)').matches,
-    net: navigator.connection?.effectiveType ?? null,
+    net: /** @type {any} */ (navigator).connection?.effectiveType ?? null,
     w: innerWidth,
   });
 
