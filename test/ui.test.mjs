@@ -296,7 +296,7 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   assert.equal(m.share_target.params.files[0].name, 'ticket');
   for (const s of m.shortcuts) assert.match(s.url, /^\/#\/(nba\/(picks|live)|mis-apuestas)$/);
   assert.match(html, /<script src="boot\.js"><\/script>/); // al cargar: instalable y listo para recibir pantallazos
-  assert.match(readFileSync(pub('boot.js'), 'utf8'), /serviceWorker\?\.register\('\/sw\.js'\)/);
+  assert.match(readFileSync(pub('boot.js'), 'utf8'), /serviceWorker\?\.register\(['"]\/sw\.js['"]\)/); // también minificado (comillas dobles)
   assert.doesNotMatch(html, /<script>|onclick=/, 'sin scripts en línea: la CSP los bloquea');
   assert.match(sw, /clients\.claim\(\)/); // navigate() del clic necesita controlar la página abierta
 });
@@ -499,4 +499,12 @@ test('Mejores apuestas: los errores de cuota de Betano van arriba, de mayor a me
   assert.match(s, /<td>Empate<br><small>Junior vs Nacional · [^<]*<\/small><\/td><td>25%<\/td><td>4\.20<\/td><td><b>4\.48<\/b> <small class="pos">\+12 %<\/small><\/td>/);
   assert.ok(s.indexOf('Junior vs Nacional') < s.indexOf('Millonarios vs Nacional'), 'la de más ventaja primero');
   assert.doesNotMatch(s, /4\.80/); // un partido que no está por jugar no cuenta
+});
+
+test('fotos de ESPN: se piden al tamaño en pantalla (×2) a su redimensionador; otras URL, intactas', async () => {
+  const { sized } = await import('../public/ui.js');
+  assert.equal(sized('https://a.espncdn.com/i/headshots/nba/players/full/3112335.png', 40), 'https://a.espncdn.com/combiner/i?img=/i/headshots/nba/players/full/3112335.png&w=96&h=70');
+  assert.equal(sized('https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/bkn.png', 24), 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/500/scoreboard/bkn.png&w=48&h=48');
+  assert.equal(sized('https://a.espncdn.com/i/teamlogos/nba/500/bkn.png', 500), 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/500/bkn.png&w=240&h=240');
+  for (const u of ['https://flagcdn.com/w40/co.png', '/api/photo?name=x&sport=soccer', 'https://a.espncdn.com/combiner/i?img=/i/x.png&w=1', '', null]) assert.equal(sized(u, 40), u);
 });

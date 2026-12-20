@@ -9,6 +9,19 @@ const cache = new Map(); // url -> { at, body }, de la más vieja a la más nuev
 const inflight = new Map();
 export const SLOW = 'El servidor tardó demasiado en responder. Revisa tu conexión e intenta de nuevo.';
 
+// Peticiones que boot.js lanzó antes de que cargaran los módulos (la vista de inicio): se toman una vez, si siguen frescas.
+const EARLY_MS = 20_000;
+function takeEarly(url) {
+  const early = /** @type {any} */ (globalThis).oddsyEarly;
+  const hit = early?.get?.(url);
+  if (!hit) return null;
+  early.delete(url);
+  return Date.now() - hit.at < EARLY_MS ? hit.res : null;
+}
+// Tras «Actualizar» (clear), unos segundos de peticiones con cache: 'no-cache': ni el navegador ni el service worker
+// devuelven la copia guardada.
+let bypassUntil = 0;
+
 const param = (v) => (v && typeof v === 'object' ? v.id ?? String(v) : v); // acepta ctx.league (objeto) o 'nba'
 
 export async function get(path, params = {}, { fresh = false } = {}) {
@@ -28,7 +41,10 @@ export async function get(path, params = {}, { fresh = false } = {}) {
     let res, body;
     try {
       try {
-        res = await fetch(url, { signal: ctrl.signal });
+        const early = fresh || Date.now() < bypassUntil ? null : takeEarly(url);
+        res = await (early ? Promise.race([early, new Promise((_, no) => ctrl.signal.addEventListener('abort', no))])
+          : fetch(url, fresh || Date.now() < bypassUntil ? { signal: ctrl.signal, cache: 'no-cache' } : { signal: ctrl.signal }));
+        if (!res) throw new Error('sin respuesta');
       } catch {
         throw new Error(ctrl.signal.aborted ? SLOW : 'No se pudo conectar con el servidor. Revisa tu conexión.');
       }
@@ -93,7 +109,7 @@ function flush(lg) {
 
 export const api = {
   get,
-  clear: () => cache.clear(), // deslizar para recargar: lo siguiente se pide de nuevo al servidor
+  clear: () => { cache.clear(); bypassUntil = Date.now() + 5_000; }, // deslizar para recargar: lo siguiente se pide de nuevo al servidor
   leagues: () => get('/api/leagues'),
   markets: (league, gameId, date, over = {}) => get('/api/markets', { league, game: gameId, date, ...over }),
   accuracy: () => get('/api/accuracy'),

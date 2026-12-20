@@ -350,8 +350,8 @@ async function renderList(root, ctx, lg, state) {
     drawList();
   });
 
-  // Marcadores en vivo: cada 60 s si el día elegido tiene partidos en juego.
-  state.timer = setInterval(async () => {
+  // Marcadores en vivo: cada 60 s si el día elegido tiene partidos en juego, y al volver a la pestaña (oculta no se pide).
+  const tick = async () => {
     if (document.hidden || state.paused || state.soon) return; // pestaña oculta, en pausa o en «Empiezan en»: no se gasta red ni se repinta
     const date = state.date;
     if (!byDate.get(date)?.some(isLive)) return;
@@ -361,7 +361,17 @@ async function renderList(root, ctx, lg, state) {
       byDate.set(date, fresh);
       if (date === state.date && !state.soon) drawList();
     } catch { /* se reintenta en el siguiente ciclo */ }
-  }, REFRESH_MS);
+  };
+  state.timer = setInterval(tick, REFRESH_MS);
+  onVisible(state, tick);
+}
+
+// Al volver a la pestaña (de la app de la casa, de WhatsApp): el marcador al día sin esperar al siguiente ciclo.
+function onVisible(state, fn) {
+  if (typeof document === 'undefined') return;
+  const on = () => { if (!document.hidden && !state.dead) fn(); };
+  document.addEventListener('visibilitychange', on);
+  state.cleanups.push(() => document.removeEventListener('visibilitychange', on));
 }
 
 // ---------- detalle ----------
@@ -668,7 +678,7 @@ async function renderDetail(root, ctx, lg, id, state) {
   };
   root.addEventListener('click', (e) => onPickClick(e, pc) || onTabClick(root, e, (p) => { loadProps(p); loadMicro(p); }));
 
-  state.timer = setInterval(async () => {
+  const tick = async () => {
     if (document.hidden) return;
     if (!isLive(d)) return;
     try {
@@ -677,7 +687,9 @@ async function renderDetail(root, ctx, lg, id, state) {
       Object.assign(d, { status: fresh.status, home: fresh.home, away: fresh.away });
       root.querySelector('[data-head]').innerHTML = headerHtml(d);
     } catch { /* se reintenta en el siguiente ciclo */ }
-  }, REFRESH_MS);
+  };
+  state.timer = setInterval(tick, REFRESH_MS);
+  onVisible(state, tick);
 }
 
 export default {

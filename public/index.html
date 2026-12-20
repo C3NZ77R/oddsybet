@@ -22,16 +22,21 @@
   <!-- Inter servida desde Oddsy: sin conexiones a Google antes del primer texto. -->
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/fonts.css" />
+  <!-- Fotos y escudos vienen de ESPN: la conexión queda lista antes de pintar la primera lista. -->
+  <link rel="preconnect" href="https://a.espncdn.com" />
   <!-- Módulos base: el navegador los pide en paralelo en vez de descubrirlos import por import. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="api.js" />
   <link rel="modulepreload" href="store.js" />
   <link rel="modulepreload" href="ui.js" />
   <link rel="modulepreload" href="leagues.js" />
-  <link rel="modulepreload" href="betmath.js" />
   <link rel="modulepreload" href="stats.js" />
   <link rel="modulepreload" href="prefs.js" />
   <link rel="modulepreload" href="pwa.js" />
+  <link rel="modulepreload" href="shell.js" />
+  <link rel="modulepreload" href="overlay.js" />
+  <link rel="modulepreload" href="vitals.js" />
+  <link rel="modulepreload" href="quiet.js" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="css/shell.css" />
   <link rel="stylesheet" href="css/props.css" />

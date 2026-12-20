@@ -138,10 +138,21 @@ const dead = new Set();
 const photoUrl = (name, sport, kind) => (name && sport ? `/api/photo?name=${encodeURIComponent(name)}&sport=${sport}${kind ? `&kind=${kind}` : ''}` : null);
 // Deporte de la liga de la ruta (#/nba/…), para cuando quien pinta no dice la liga.
 const routeSport = () => (typeof location === 'undefined' ? null : leagueById(location.hash.split(/[/?]/)[1])?.sport ?? null);
+// Las imágenes de ESPN vienen enormes para pintarlas a 24–56 px (headshots de 1040×760, escudos de 500×500, cientos
+// de KB por lista): su redimensionador (combiner) las entrega al tamaño en pantalla ×2, en pasos fijos para que la
+// caché del navegador reutilice la misma imagen entre vistas. Otra URL, intacta.
+const STEPS = [48, 96, 160, 240];
+export function sized(u, size) {
+  const m = /^https:\/\/a\.espncdn\.com(\/i\/(?:headshots|teamlogos)\/[\w./-]+\.png)$/i.exec(u ?? '');
+  if (!m) return u;
+  const w = STEPS.find((s) => s >= size * 2) ?? STEPS.at(-1);
+  const h = m[1].toLowerCase().startsWith('/i/headshots/') ? Math.round((w * 254) / 350) : w; // el headshot no es cuadrado
+  return `https://a.espncdn.com/combiner/i?img=${m[1]}&w=${w}&h=${h}`;
+}
 function avatar(url, ini, size, cls, color, photo = null) {
   const bg = hexColor(color) ?? '#1f262d';
   const next = photo && photos.get(photo) !== 'miss' ? photo : null;
-  const data = safeUrl(url);
+  const data = sized(safeUrl(url), size);
   const u = data && !dead.has(data) ? data : next && photos.get(next) === 'ok' ? next : '';
   const more = next && next !== u ? raw(` data-photo="${esc(next)}"`) : '';
   // Sin imagen aún (o con ahorro de datos): iniciales; si hay /api/photo por probar, se cambia por la foto cuando cargue (abajo).

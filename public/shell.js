@@ -1,5 +1,6 @@
 // Lógica del shell sin DOM (boleto, enlace compartido, toast), aparte de app.js para probarla con node --test.
-import { parlayOdds } from './betmath.js';
+// Cuota combinada: el producto de las cuotas (la misma de betmath.parlayOdds, sin cargar betmath.js al arrancar).
+const parlayOdds = (oddsList) => oddsList.reduce((p, o) => p * o, 1);
 
 export const RG_LINE = '+18. Oddsy no recibe apuestas; juega con responsabilidad.';
 

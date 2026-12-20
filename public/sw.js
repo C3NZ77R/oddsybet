@@ -11,6 +11,9 @@ const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api', API_MAX
 // Lo que nunca se guarda: en vivo cambia cada segundo, el chat y el seguimiento son personales.
 const NO_CACHE = /^\/api\/(live|plays|chat|track|picklog|betano|health|rum|errors)/;
 const KV_DB = 'oddsy-sw', OUTBOX = 'oddsy-outbox';
+// Lo que en la CDN dura media hora o más (server.mjs, EDGE_S): si la copia guardada es reciente se muestra al instante y
+// se renueva por detrás, sin esperar a la red (con mala señal, antes se esperaba hasta 15 s). [ruta, edad máxima en ms]
+const SWR = [[/^\/api\/(picks|props|markets|micro|tennis\/player)$/, 10 * 60_000], [/^\/api\/(accuracy|calibration|tennis\/rankings)$/, 60 * 60_000], [/^\/api\/record$/, 2 * 60_000]];
 
 self.addEventListener('install', (event) => {
   // Sin skipWaiting en una versión nueva: la página muestra «Hay una versión nueva» y lo pide (message SKIP_WAITING),
@@ -40,6 +43,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // POST, CDN de terceros: directo a la red
   if (url.pathname.startsWith('/api/')) {
     if (NO_CACHE.test(url.pathname)) return;
+    // «Actualizar» y los refrescos piden cache: 'no-cache' (api.js): esos van siempre a la red.
+    const fresh = SWR.find(([rx]) => rx.test(url.pathname))?.[1];
+    if (fresh && req.cache !== 'no-cache' && req.cache !== 'reload') return event.respondWith(staleWhileRevalidate(event, req, fresh));
     return event.respondWith(networkFirst(req, API_CACHE, API_MAX));
   }
   if (req.mode === 'navigate') return event.respondWith(page(req));
@@ -78,6 +84,14 @@ async function networkFirst(req, name, max) {
     headers.set('x-oddsy-offline', hit.headers.get('date') || '1');
     return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
   }
+}
+async function staleWhileRevalidate(event, req, maxAge) {
+  const cache = await caches.open(API_CACHE);
+  const hit = await cache.match(req);
+  const age = hit ? Date.now() - Date.parse(hit.headers.get('date') ?? '') : NaN;
+  if (!(age >= 0 && age < maxAge)) return networkFirst(req, API_CACHE, API_MAX); // sin copia o vieja: como siempre
+  event.waitUntil(fetch(req).then((res) => (res.ok ? cache.put(req, res) : null)).catch(() => {}));
+  return hit;
 }
 async function trim(cache, max) {
   const keys = await cache.keys();
@@ -181,8 +195,14 @@ self.addEventListener('periodicsync', (event) => {
   event.waitUntil((async () => {
     const leagues = [...new Set(['nba', (await kvGet('league')) || 'nba'])];
     const cache = await caches.open(API_CACHE);
-    await Promise.all(leagues.map(async (lg) => {
-      const req = new Request(`/api/picks?league=${encodeURIComponent(lg)}`);
+    // Las mismas URL que pide Mejores apuestas (views/picks.js): hoy y los dos días siguientes, más el registro. Antes se
+    // guardaba /api/picks sin fecha, que la vista nunca pide: la precarga no servía al abrir.
+    const pad = (n) => String(n).padStart(2, '0'), t = new Date();
+    const days = [0, 1, 2].map((i) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + i)).map((d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`);
+    const q = (o) => String(new URLSearchParams(o));
+    const urls = leagues.flatMap((league) => [...days.flatMap((date) => [`/api/games?${q({ league, date })}`, `/api/picks?${q({ league, date })}`]), `/api/record?${q({ league })}`]);
+    await Promise.all(urls.map(async (url) => {
+      const req = new Request(url);
       const res = await fetch(req).catch(() => null);
       if (res?.ok) await cache.put(req, res);
     }));

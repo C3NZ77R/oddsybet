@@ -6,7 +6,7 @@ import { normSettings, american, formatOdds, kellyStake, pausedFor, stakedToday,
 import { inQuiet, normNotify, shouldNotify } from '../public/quiet.js';
 import { calibrationOf } from '../lib/calibration.mjs';
 import { rowOf, selectionClv } from '../lib/bet-clv.mjs';
-import { bundleCss, stampSw } from '../scripts/build.mjs';
+import { bundleCss, stampSw, splitSheets, linkSheets } from '../scripts/build.mjs';
 import { createFlags, DEFAULTS } from '../lib/flags.mjs';
 import { rateOk } from '../lib/ratelimit.mjs';
 import { routeOf, inpOf } from '../public/vitals.js';
@@ -215,6 +215,20 @@ test('build: junta las hojas en orden, reescribe las url() y estampa el service 
   assert.equal(stampSw(sw, 'abc', ['app.js', 'offline.html']), "const VERSION = 'abc';\nconst PRECACHE = [\"/\",\"/app.js\",\"/offline.html\"];\n");
 });
 
+test('build: las hojas de las vistas van aparte sin cambiar la cascada, y no bloquean el primer pintado', () => {
+  const hrefs = ['css/fonts.css', 'styles.css', 'css/props.css', 'css/games.css', 'css/app.css'];
+  const { core, views } = splitSheets(hrefs, (h) => h === 'css/props.css' || h === 'css/games.css');
+  assert.deepEqual(core, ['css/fonts.css', 'styles.css', 'css/app.css']);
+  assert.deepEqual(views, ['css/props.css', 'css/games.css', 'css/app.css']); // app.css pisaba a las vistas: sigue al final
+  assert.deepEqual(splitSheets(['a.css', 'b.css'], () => false), { core: ['a.css', 'b.css'], views: [] });
+  const html = '<head>\n  <link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="css/props.css" />\n</head>';
+  const out = linkSheets(html, 'css/bundle.a.css', 'css/views.b.css');
+  assert.match(out, /<link rel="stylesheet" href="css\/bundle\.a\.css" \/>/);
+  assert.match(out, /<link rel="preload" href="css\/views\.b\.css" as="style" \/>/);
+  assert.match(out, /<link rel="stylesheet" href="css\/views\.b\.css" media="print" data-views \/>/);
+  assert.equal((out.match(/rel="stylesheet"/g) ?? []).length, 2);
+});
+
 test('el service worker trae los marcadores que estampa el build', async () => {
   const { readFileSync } = await import('node:fs');
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
@@ -300,4 +314,34 @@ test('servidor: telemetría sin base responde 204 y solo acepta POST', async () 
   assert.equal((await call('/api/rum', { method: 'POST', body: { route: '#/nba/picks', lcp: 1200 } })).status, 204);
   assert.equal((await call('/api/errors', { method: 'POST', body: { message: 'x' } })).status, 204);
   assert.equal((await call('/api/rum')).status, 405);
+});
+
+test('service worker: picks recientes salen de la copia y se renuevan por detrás; viejos o con «Actualizar», de la red', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const stores = new Map();
+  const caches = { open: async (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const m = stores.get(name);
+    return { put: async (k, r) => { m.set(typeof k === 'string' ? k : k.url, r); }, match: async (k) => m.get(typeof k === 'string' ? k : k.url)?.clone(), keys: async () => [...m.keys()], delete: async (k) => m.delete(k) };
+  } };
+  const listeners = {}, fetched = [];
+  const fetch = async (req) => { fetched.push(req.url ?? req); return new Response('"red"', { headers: { date: new Date().toUTCString() } }); };
+  const self = { addEventListener: (type, fn) => { listeners[type] = fn; }, location: { origin: 'https://oddsybet.vercel.app' } };
+  vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, Request, Headers, fetch, Date });
+  const fire = async (url, init) => {
+    let res; const waits = [];
+    listeners.fetch({ request: new Request(url, init), respondWith: (p) => { res = p; }, waitUntil: (p) => waits.push(p) });
+    const out = await (await res).text();
+    await Promise.all(waits);
+    return out;
+  };
+  const url = 'https://oddsybet.vercel.app/api/picks?league=nba&date=20261220';
+  const api = await caches.open('oddsy-api');
+  await api.put(url, new Response('"copia"', { headers: { date: new Date(Date.now() - 60_000).toUTCString() } }));
+  assert.equal(await fire(url), '"copia"'); // un minuto: al instante…
+  assert.equal(fetched.length, 1); // …y se pidió de nuevo por detrás
+  assert.equal(await fire(url, { cache: 'no-cache' }), '"red"'); // «Actualizar»: siempre la red
+  await api.put(url, new Response('"vieja"', { headers: { date: new Date(Date.now() - 3_600_000).toUTCString() } }));
+  assert.equal(await fire(url), '"red"'); // una hora: como antes, red primero
 });

@@ -3,17 +3,10 @@ import { api } from './api.js';
 import { store, encodePicks, decodePicks } from './store.js';
 import { ui, h, empty, fmtOdds, fmtPct, bookInfo, bookChip, raw, waIcon, parsePropKey, dataOf } from './ui.js';
 import { LEAGUES, leagueById, isLite } from './leagues.js';
-import { pairHits } from './betmath.js';
 import { statOf } from './stats.js';
-import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
 import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
-import { initChat } from './chat.js';
 import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
-import { initFabs } from './fabs.js';
-import { initTips } from './tips.js';
-import { initScrollHints } from './scrollhint.js';
 import { initPwa, buzz } from './pwa.js';
-import { initShareCards } from './sharecard.js';
 import { settings, isAdult, confirmAdult, pausedFor, addStake, overLimit, stakedToday, cop } from './prefs.js';
 import { initVitals } from './vitals.js';
 
@@ -31,6 +24,10 @@ const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
 const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+// La hoja de las vistas (boot.js la activa sin bloquear el primer pintado): una vista no se pinta sin ella. Con tope,
+// por si la hoja no llega: mejor una vista sin algún estilo que «Cargando…» para siempre.
+const cssReady = Promise.race([/** @type {any} */ (self).oddsyCss ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3_000))]);
+const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2_000 }) : setTimeout(fn, 200));
 
 // '#/nba/props/abc?x=1' → { name, league, params, query } | null
 function parse(hash) {
@@ -112,9 +109,10 @@ async function route() {
     return;
   }
   try {
-    const mod = (await import(`./views/${r.name}.js`).catch((err) => {
+    const [m] = await Promise.all([import(`./views/${r.name}.js`).catch((err) => {
       throw new Error(`No se pudo cargar la vista «${NAMES[r.name]}». ${err.message}`);
-    })).default;
+    }), cssReady]);
+    const mod = m.default;
     if (my !== seq) return;
     if (!mod?.render) throw new Error(`La vista «${NAMES[r.name]}» no exporta render().`);
     setTitle((typeof mod.title === 'function' ? mod.title(ctx) : mod.title) || NAMES[r.name], r.league);
@@ -173,6 +171,7 @@ function importShare(query) {
 
 // ---------- líneas de Betano (las trae el marcador de public/betano.js) ----------
 async function importBetano(query) {
+  const { decodeAll: decodeBetano, save: saveBetano } = await import('./betano.js'); // solo con el marcador: fuera del arranque
   const { lines, games } = await decodeBetano(query.get('d'));
   const n = Object.keys(lines).length, players = new Set(Object.keys(lines).map((k) => k.split('|')[0])).size;
   // Con props, a los de la NBA; si solo hay partidos, a los Partidos de la última liga.
@@ -264,6 +263,7 @@ async function renderPairs(picks) {
   const legs = picks.map((p) => ({ p, k: parsePropKey(p.id) })).filter(({ p, k }) => k?.athleteId != null && k.gameId != null && k.stat && Number.isFinite(k.line) && leagueById(p.league));
   const pairs = legs.flatMap((a, i) => legs.slice(i + 1).filter((b) => String(b.k.gameId) === String(a.k.gameId) && String(b.k.athleteId) !== String(a.k.athleteId)).map((b) => [a, b])).slice(0, 6);
   if (!pairs.length) return;
+  const { pairHits } = await import('./betmath.js'); // fuera del arranque: la vista de inicio no lo usa
   const keyOf = (x) => `${x.p.league}|${x.k.athleteId}`;
   const keys = [...new Set(pairs.flat().map(keyOf))];
   const logs = new Map(await Promise.all(keys.map(async (key) => [key, dataOf(await api.gamelog(...key.split('|')).catch(() => null))])));
@@ -431,12 +431,12 @@ function ageGate() {
 
 syncSlip();
 renderSlip();
-initChat();
-initFabs();
-initTips();
-initScrollHints();
 initSwipe();
-initShareCards(toast);
+// Lo que no hace falta para el primer pintado (chat, burbujas de ayuda, pistas de scroll, tarjetas para compartir) se
+// baja cuando el navegador queda libre, después de la hoja de las vistas (el chat usa sus estilos).
+cssReady.then(() => idle(() => Promise.all(['chat', 'fabs', 'tips', 'scrollhint', 'sharecard'].map((n) => import(`./${n}.js`)))
+  .then(([chat, fabs, tips, hints, cards]) => { chat.initChat(); fabs.initFabs(); tips.initTips(); hints.initScrollHints(); cards.initShareCards(toast); })
+  .catch((err) => console.error(err))));
 initPwa({ toast, refresh: () => { api.clear?.(); return route(); } });
 initVitals({ sample: () => api.get('/api/config').then((b) => b.data?.rumSample) });
 ageGate().then(route);

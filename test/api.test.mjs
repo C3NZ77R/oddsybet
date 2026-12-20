@@ -107,3 +107,18 @@ test('api: las respuestas compactas (?pack=1) se abren con los mismos datos', as
   assert.equal(unpackLog(log), log);
   assert.equal(packLog(null, 'basketball'), null);
 });
+
+test('api: toma una vez la respuesta que boot.js adelantó; tras clear() pide sin caché', async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([url, init?.cache]); return new Response(JSON.stringify({ source: 'espn', data: 'red' })); };
+  globalThis.oddsyEarly = new Map([['/api/record?league=zz', { at: Date.now(), res: Promise.resolve(new Response(JSON.stringify({ source: 'oddsy', data: 'adelantada' }))) }]]);
+  try {
+    assert.equal((await api.get('/api/record', { league: 'zz' })).data, 'adelantada');
+    assert.equal(calls.length, 0);
+    assert.equal(globalThis.oddsyEarly.size, 0); // se usa una sola vez
+    api.clear();
+    assert.equal((await api.get('/api/record', { league: 'zz' })).data, 'red');
+    assert.deepEqual(calls, [['/api/record?league=zz', 'no-cache']]);
+  } finally { globalThis.fetch = real; delete globalThis.oddsyEarly; }
+});
