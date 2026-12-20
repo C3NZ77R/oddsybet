@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · La moneda no tiene memoria</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-a { top: 330px; font-size: 92px; }
+  #coins { position: absolute; left: 90px; width: 900px; top: 620px; display: flex; justify-content: space-between; perspective: 800px; }
+  .coin { width: 156px; height: 156px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: "Anton"; font-size: 70px; color: #2a1a00;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23f 45%, #c99400); box-shadow: 0 0 30px rgba(255,210,63,.5), inset 0 -8px 0 rgba(0,0,0,.2); }
+  .coin.q { background: rgba(255,255,255,.08); color: var(--text); box-shadow: none; border: 4px dashed rgba(255,255,255,.4); }
+  #s1-b { top: 870px; font-size: 64px; font-weight: 900; line-height: 1.1; }
+  #s2-n { top: 330px; font-size: 420px; --c1: #2fe2c4; }
+  #s2-a { top: 800px; font-size: 64px; font-weight: 900; }
+  #s2-b { top: 900px; font-size: 104px; }
+  #s3-a { top: 360px; font-size: 76px; line-height: 1.05; }
+  #s3-b { top: 700px; font-size: 52px; font-weight: 900; line-height: 1.22; }
+  #s3-c { top: 1000px; font-size: 44px; font-weight: 900; color: var(--teal); }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="3.3"><div class="cam" id="s1-cam">
+    <div id="s1-a" class="col heavy"><span class="w">Salió</span> <span class="w">cara</span><br><span class="w orange">5</span> <span class="w orange">veces</span> <span class="w orange">seguidas</span></div>
+    <div id="coins"><div class="coin">C</div><div class="coin">C</div><div class="coin">C</div><div class="coin">C</div><div class="coin">C</div></div>
+    <div id="s1-b" class="col"><span class="w">¿Qué</span> <span class="w">sale</span><br><span class="w teal">la</span> <span class="w teal">próxima?</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="3.25" data-duration="3.2"><div class="cam" id="s2-cam">
+    <div id="s2-n" class="col anton shine">50%</div>
+    <div id="s2-a" class="col">Igual que siempre.</div>
+    <div id="s2-b" class="col heavy">La moneda<br><span class="orange">no tiene memoria</span></div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="6.4" data-duration="4.4"><div class="cam" id="s3-cam">
+    <div id="s3-a" class="col heavy">Tu equipo perdió 5:<br><span class="red">no le "toca"</span> ganar</div>
+    <div id="s3-b" class="col"><span class="w">Pregúntate</span> <span class="w">por</span> <span class="w">qué</span> <span class="w">perdió:</span><br><span class="w">bajas,</span> <span class="w">calendario,</span> <span class="w">rival.</span><br><span class="w">Eso</span> <span class="w">sí</span> <span class="w">dice</span> <span class="w">algo</span></div>
+    <div id="s3-c" class="col">Datos, no corazonadas</div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 12.5, legalAt: 6.4,
+  end: { at: 10.8, btn: 'Síguenos', sub: 'Datos para apostar con cabeza' },
+  sfx: [[0, 'whoosh'], [0.5, 'tick'], [0.75, 'tick'], [1.0, 'tick'], [1.25, 'tick'], [1.5, 'tick'], [3.25, 'whoosh'], [3.3, 'pop'], [6.4, 'whoosh'], [6.45, 'pop'], [10.8, 'whoosh'], [11.15, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.words('#s1-a .w', 0.05, 0.08);
+    document.querySelectorAll('.coin').forEach((c, i) => tl.fromTo(c, { opacity: 0, rotationX: 0, y: -200 }, { opacity: 1, rotationX: 720, y: 0, duration: 0.45, ease: 'power2.out' }, 0.4 + i * 0.25));
+    H.words('#s1-b .w', 1.9, 0.1);
+    H.drift('#s1-cam', 1.0, 2.1);
+    H.out('#s1-cam', 3.1);
+
+    H.punch('#s2-cam', 3.25);
+    H.pop('#s2-n', 3.28, 2.2); H.shine('#s2-n', 3.5, 0.7);
+    H.rise('#s2-a', 3.9, 30);
+    H.pop('#s2-b', 4.5, 1.4);
+    H.drift('#s2-cam', 5.0, 1.3);
+    H.out('#s2-cam', 6.25);
+
+    H.punch('#s3-cam', 6.4);
+    H.pop('#s3-a', 6.43, 1.4);
+    H.words('#s3-b .w', 7.1, 0.07);
+    H.rise('#s3-c', 9.4, 30);
+    H.out('#s3-cam', 10.65);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>

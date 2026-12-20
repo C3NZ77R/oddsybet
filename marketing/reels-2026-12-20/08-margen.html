@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · El margen de la casa</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-a { top: 360px; font-size: 130px; }
+  #s1-b { top: 820px; font-size: 62px; font-weight: 900; color: var(--teal); line-height: 1.15; }
+  #s2-t { top: 280px; font-size: 56px; font-weight: 900; }
+  .od { position: absolute; top: 400px; width: 400px; height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .od .k { font-size: 34px; font-weight: 700; color: var(--muted); }
+  .od .v { font-family: "Anton"; font-size: 120px; color: var(--orange); }
+  .od .p { font-size: 40px; font-weight: 900; color: var(--pos); }
+  #oa { left: 110px; } #ob { left: 570px; }
+  #stack { position: absolute; left: 140px; width: 800px; top: 760px; height: 90px; border-radius: 22px; background: rgba(255,255,255,.08); }
+  #stack .x { position: absolute; top: 0; height: 100%; border-radius: 22px; transform-origin: 0 50%; }
+  #sa { left: 0; width: 54.1%; background: linear-gradient(90deg, #2fe2c4, #3ee08f); }
+  #sb { left: 54.1%; width: 45.9%; background: linear-gradient(90deg, #3ee08f, #2fe2c4); }
+  #sx { left: 100%; width: 8.1%; background: var(--err); box-shadow: 0 0 30px rgba(255,107,107,.8); }
+  #cap { position: absolute; left: 932px; top: 730px; width: 6px; height: 150px; background: #fff; border-radius: 3px; }
+  #capl { position: absolute; left: 840px; top: 690px; width: 200px; text-align: center; font-size: 30px; font-weight: 900; }
+  #sum { top: 900px; font-size: 200px; --c1: #ff6b6b; }
+  #s2-c { top: 1140px; font-size: 40px; font-weight: 700; color: var(--muted); }
+  #s3-a { top: 420px; font-size: 104px; }
+  #s3-b { top: 760px; font-size: 52px; font-weight: 900; line-height: 1.2; }
+  #s3-c { top: 1000px; font-size: 40px; font-weight: 700; color: var(--teal); }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.5"><div class="cam" id="s1-cam">
+    <div id="s1-a" class="col heavy"><span class="w">La</span> <span class="w">casa</span><br><span class="w orange">siempre</span> <span class="w orange">gana</span></div>
+    <div id="s1-b" class="col"><span class="w">Te</span> <span class="w">muestro</span> <span class="w">por</span> <span class="w">qué,</span><br><span class="w">con</span> <span class="w">una</span> <span class="w">suma</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.45" data-duration="5.6"><div class="cam" id="s2-cam">
+    <div id="s2-t" class="col">Un partido parejo, dos opciones</div>
+    <div id="oa" class="od card"><div class="k">Equipo A</div><div class="v">1.85</div><div class="p">54,1 %</div></div>
+    <div id="ob" class="od card"><div class="k">Equipo B</div><div class="v">1.85</div><div class="p">54,1 %</div></div>
+    <div id="stack"><i class="x" id="sa"></i><i class="x" id="sb"></i><i class="x" id="sx"></i></div>
+    <div id="cap"></div><div id="capl">100 %</div>
+    <div id="sum" class="col anton shine"><span id="sum-n">0</span> %</div>
+    <div id="s2-c" class="col">Debería sumar 100 %</div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="8.0" data-duration="3.1"><div class="cam" id="s3-cam">
+    <div id="s3-a" class="col heavy">Ese <span class="red">8 %</span> extra<br>es su margen</div>
+    <div id="s3-b" class="col"><span class="w">Por</span> <span class="w">eso</span> <span class="w">necesitas</span> <span class="w">acertar</span><br><span class="w">más</span> <span class="w">del</span> <span class="w green">54 %</span> <span class="w">solo</span> <span class="w">para</span> <span class="w">no</span> <span class="w">perder</span></div>
+    <div id="s3-c" class="col">¿Lo sabías? Responde sí o no</div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 12.8, legalAt: 8.0,
+  end: { at: 11.1, btn: 'Síguenos', sub: 'Matemática simple antes de apostar' },
+  sfx: [[0, 'whoosh'], [0.2, 'pop'], [2.45, 'whoosh'], [2.9, 'pop'], [3.3, 'pop'], [4.3, 'pop'], [4.9, 'pop'], [5.6, 'pop'], [8.0, 'whoosh'], [8.05, 'pop'], [11.1, 'whoosh'], [11.45, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.words('#s1-a .w', 0.05, 0.1);
+    H.words('#s1-b .w', 0.9, 0.08);
+    H.drift('#s1-cam', 0.6, 1.7);
+    H.out('#s1-cam', 2.3);
+
+    tl.fromTo('#s2-cam', { rotationX: 12 }, { rotationX: 0, duration: 1.2, ease: 'power2.out' }, 2.45);
+    H.rise('#s2-t', 2.5, 30);
+    tl.fromTo('#oa', { opacity: 0, x: -200, rotationY: 30 }, { opacity: 1, x: 0, rotationY: 0, duration: 0.4, ease: H.E.arrive }, 2.9);
+    tl.fromTo('#ob', { opacity: 0, x: 200, rotationY: -30 }, { opacity: 1, x: 0, rotationY: 0, duration: 0.4, ease: H.E.arrive }, 3.3);
+    H.pop('#oa .p', 3.6, 1.6); H.pop('#ob .p', 3.8, 1.6);
+    tl.fromTo('#stack', { opacity: 0 }, { opacity: 1, duration: 0.2 }, 4.1);
+    tl.fromTo('#cap, #capl', { opacity: 0 }, { opacity: 1, duration: 0.2 }, 4.1);
+    tl.fromTo('#sa', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power3.out' }, 4.3);
+    tl.fromTo('#sb', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power3.out' }, 4.9);
+    tl.fromTo('#sx', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'back.out(2)' }, 5.6);
+    tl.set('#stack', { overflow: 'visible' }, 0);
+    H.pop('#sum', 4.3, 1.3);
+    tl.call(() => document.getElementById('sum-n').textContent = '0', null, 4.29);
+    H.count('#sum-n', 0, 54.1, 4.3, 0.5, (n) => n.toFixed(1).replace('.', ','));
+    H.count('#sum-n', 54.1, 108.1, 4.9, 1.1, (n) => n.toFixed(1).replace('.', ','));
+    H.shine('#sum', 6.1, 0.6);
+    tl.fromTo('#s2-cam', { x: 0 }, { keyframes: [{ x: -16, duration: 0.05 }, { x: 14, duration: 0.05 }, { x: -8, duration: 0.05 }, { x: 0, duration: 0.05 }], immediateRender: false }, 5.65);
+    H.rise('#s2-c', 6.2, 30);
+    H.drift('#s2-cam', 6.6, 1.2);
+    H.out('#s2-cam', 7.85);
+
+    H.punch('#s3-cam', 8.0);
+    H.pop('#s3-a', 8.03, 1.5);
+    H.words('#s3-b .w', 8.5, 0.06);
+    H.rise('#s3-c', 9.6, 30);
+    H.out('#s3-cam', 10.95);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>

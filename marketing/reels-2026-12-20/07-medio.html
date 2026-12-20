@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · Por qué las líneas terminan en .5</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-a { top: 320px; font-size: 86px; }
+  #s1-n { top: 560px; font-size: 520px; --c1: #ffd23f; }
+  #s1-b { top: 1130px; font-size: 48px; font-weight: 900; color: var(--teal); }
+  .lbl { top: 290px; font-size: 60px; }
+  .line { top: 380px; font-size: 150px; --c1: #ffd23f; }
+  .sc { position: absolute; left: 140px; width: 800px; height: 200px; display: flex; align-items: center; justify-content: space-between; padding: 0 50px; }
+  .sc .k { font-size: 38px; font-weight: 700; color: var(--muted); }
+  .sc .k b { display: block; font-family: "Anton"; font-size: 96px; color: var(--text); }
+  .sc .r { font-size: 56px; font-weight: 900; text-transform: uppercase; }
+  #a1 { top: 640px; } #a2 { top: 880px; }
+  .note { top: 1140px; font-size: 44px; font-weight: 900; }
+  #s4-a { top: 470px; font-size: 140px; --c1: #f2f5f7; }
+  #s4-b { top: 760px; font-size: 54px; font-weight: 900; line-height: 1.2; }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.5"><div class="cam" id="s1-cam">
+    <div id="s1-a" class="col heavy"><span class="w">¿Por</span> <span class="w">qué</span> <span class="w">las</span> <span class="w">líneas</span><br><span class="w">terminan</span> <span class="w">en</span></div>
+    <div id="s1-n" class="col anton shine">.5</div>
+    <div id="s1-b" class="col"><span class="w">Tiene</span> <span class="w">una</span> <span class="w">razón</span> <span class="w">muy</span> <span class="w">simple</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.45" data-duration="4.3"><div class="cam" id="s2-cam">
+    <div class="col heavy lbl">Línea de puntos</div>
+    <div class="col anton line shine">13.5</div>
+    <div id="a1" class="sc card"><div class="k">Si hace<b>14</b></div><div class="r green">Gana el más</div></div>
+    <div id="a2" class="sc card"><div class="k">Si hace<b>13</b></div><div class="r green">Gana el menos</div></div>
+    <div class="col note">Con <span class="orange">.5</span> nunca hay empate</div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="6.7" data-duration="3.9"><div class="cam" id="s3-cam">
+    <div class="col heavy lbl">Línea entera</div>
+    <div class="col anton line shine">14</div>
+    <div id="b1" class="sc card" style="top:640px;border-color:rgba(255,210,63,.6)"><div class="k">Si hace<b>14</b></div><div class="r" style="color:var(--gold)">Empate</div></div>
+    <div class="col note" style="top:900px;line-height:1.25">Te devuelven la plata.<br><span class="muted" style="font-size:38px">No ganas ni pierdes</span></div>
+  </div></div>
+
+  <div id="s4" class="scene clip" data-start="10.55" data-duration="2.2"><div class="cam" id="s4-cam">
+    <div id="s4-a" class="col heavy shine">Guárdalo</div>
+    <div id="s4-b" class="col"><span class="w">Y</span> <span class="w">mándaselo</span> <span class="w">a</span> <span class="w">quien</span><br><span class="w">siempre</span> <span class="w">lo</span> <span class="w teal">pregunta</span></div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 14.4, legalAt: 10.55,
+  end: { at: 12.7, btn: 'Síguenos', sub: 'Aprende a leer las líneas' },
+  sfx: [[0, 'whoosh'], [0.45, 'pop'], [2.45, 'whoosh'], [2.6, 'pop'], [3.4, 'pop'], [4.4, 'pop'], [6.7, 'whoosh'], [6.85, 'pop'], [7.6, 'pop'], [10.55, 'whoosh'], [12.7, 'whoosh'], [13.05, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.words('#s1-a .w', 0.05, 0.07);
+    H.pop('#s1-n', 0.45, 2.2); H.shine('#s1-n', 0.7, 0.8);
+    H.words('#s1-b .w', 1.2, 0.07);
+    H.drift('#s1-cam', 0.6, 1.7);
+    H.out('#s1-cam', 2.3);
+
+    H.punch('#s2-cam', 2.45);
+    H.rise('#s2-cam .lbl', 2.48, 30);
+    H.pop('#s2-cam .line', 2.6, 1.6); H.shine('#s2-cam .line', 2.9, 0.6);
+    tl.fromTo('#a1', { opacity: 0, x: -280, rotationY: 25 }, { opacity: 1, x: 0, rotationY: 0, duration: 0.4, ease: H.E.arrive }, 3.4);
+    tl.fromTo('#a2', { opacity: 0, x: 280, rotationY: -25 }, { opacity: 1, x: 0, rotationY: 0, duration: 0.4, ease: H.E.arrive }, 4.4);
+    H.pop('#s2-cam .note', 5.3, 1.4);
+    H.drift('#s2-cam', 5.4, 1.2);
+    H.out('#s2-cam', 6.55);
+
+    H.punch('#s3-cam', 6.7);
+    H.rise('#s3-cam .lbl', 6.73, 30);
+    H.pop('#s3-cam .line', 6.85, 1.6); H.shine('#s3-cam .line', 7.1, 0.6);
+    tl.fromTo('#b1', { opacity: 0, y: 80, scale: 0.8 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(1.6)' }, 7.6);
+    H.rise('#s3-cam .note', 8.4, 40);
+    H.drift('#s3-cam', 8.8, 1.6);
+    H.out('#s3-cam', 10.4);
+
+    H.punch('#s4-cam', 10.55);
+    H.pop('#s4-a', 10.58); H.shine('#s4-a', 10.8, 0.7);
+    H.words('#s4-b .w', 11.0, 0.07);
+    H.out('#s4-cam', 12.55);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>

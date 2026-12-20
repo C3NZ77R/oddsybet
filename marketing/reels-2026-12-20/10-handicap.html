@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reel · Hándicap -1.5 en fútbol</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  #s1-pill { top: 300px; }
+  #s1-a { top: 400px; font-size: 104px; }
+  #s1-n { top: 560px; font-size: 400px; --c1: #ff9a3d; white-space: nowrap; }
+  #s1-b { top: 1040px; font-size: 52px; font-weight: 900; color: var(--teal); }
+  .lbl { top: 280px; font-size: 54px; line-height: 1.15; }
+  .m { position: absolute; left: 140px; width: 800px; height: 200px; display: flex; align-items: center; justify-content: space-between; padding: 0 46px; }
+  .m .s { font-family: "Anton"; font-size: 110px; letter-spacing: 4px; }
+  .m .t { font-size: 30px; font-weight: 700; color: var(--muted); text-align: left; }
+  .m .r { font-size: 46px; font-weight: 900; text-transform: uppercase; text-align: right; line-height: 1.05; }
+  .m1 { top: 470px; } .m2 { top: 700px; } .m3 { top: 930px; }
+  .m.ok { border-color: rgba(62,224,143,.6); } .m.no { border-color: rgba(255,107,107,.6); }
+  .tip { top: 1170px; font-size: 40px; font-weight: 900; line-height: 1.25; }
+  #s4-a { top: 470px; font-size: 140px; --c1: #f2f5f7; }
+  #s4-b { top: 760px; font-size: 54px; font-weight: 900; line-height: 1.2; }
+</style></head>
+<body><div id="root">
+  <div id="s1" class="scene clip" data-start="0" data-duration="2.5"><div class="cam" id="s1-cam">
+    <div id="s1-pill" class="row"><span class="pill teal"><i></i>Fútbol</span></div>
+    <div id="s1-a" class="col heavy">Hándicap</div>
+    <div id="s1-n" class="col anton shine">-1.5</div>
+    <div id="s1-b" class="col"><span class="w">¿Qué</span> <span class="w">significa?</span> <span class="w">En</span> <span class="w">10</span> <span class="w">segundos</span></div>
+  </div></div>
+
+  <div id="s2" class="scene clip" data-start="2.45" data-duration="4.6"><div class="cam" id="s2-cam">
+    <div class="col heavy lbl">Tu equipo con <span class="orange">-1.5</span>:<br>tiene que ganar por 2 o más</div>
+    <div class="m m1 card ok"><div class="t">Tu equipo</div><div class="s">2-0</div><div class="r green">Ganas</div></div>
+    <div class="m m2 card ok"><div class="t">Tu equipo</div><div class="s">3-1</div><div class="r green">Ganas</div></div>
+    <div class="m m3 card no"><div class="t">Tu equipo</div><div class="s">1-0</div><div class="r red">Pierdes<br><small style="font-size:28px">aunque ganó</small></div></div>
+  </div></div>
+
+  <div id="s3" class="scene clip" data-start="7.0" data-duration="3.9"><div class="cam" id="s3-cam">
+    <div class="col heavy lbl">El rival con <span class="teal">+1.5</span>:<br>ganas si no pierde por 2</div>
+    <div class="m m1 card ok"><div class="t">El rival</div><div class="s">1-1</div><div class="r green">Ganas</div></div>
+    <div class="m m2 card ok"><div class="t">El rival</div><div class="s">0-1</div><div class="r green">Ganas</div></div>
+    <div class="m m3 card no"><div class="t">El rival</div><div class="s">0-2</div><div class="r red">Pierdes</div></div>
+    <div class="col tip">Paga menos que el ganador directo<br><span class="muted" style="font-size:34px">porque es más probable</span></div>
+  </div></div>
+
+  <div id="s4" class="scene clip" data-start="10.85" data-duration="2.2"><div class="cam" id="s4-cam">
+    <div id="s4-a" class="col heavy shine">Guárdalo</div>
+    <div id="s4-b" class="col"><span class="w">¿Qué</span> <span class="w">término</span> <span class="w">te</span> <span class="w">explicamos</span><br><span class="w">en</span> <span class="w">el</span> <span class="w teal">próximo?</span></div>
+  </div></div>
+</div>
+<script src="assets/gsap.min.js"></script>
+<script>
+window.REEL = {
+  duration: 14.7, legalAt: 10.85,
+  end: { at: 13.0, btn: 'Síguenos', sub: 'Un término nuevo cada semana' },
+  sfx: [[0, 'whoosh'], [0.4, 'pop'], [2.45, 'whoosh'], [3.1, 'pop'], [3.9, 'pop'], [4.8, 'pop'], [7.0, 'whoosh'], [7.6, 'pop'], [8.3, 'pop'], [9.0, 'pop'], [10.85, 'whoosh'], [13.0, 'whoosh'], [13.35, 'pop']],
+  build(tl, H) {
+    H.punch('#s1-cam', 0); H.flash(0.03);
+    H.rise('#s1-pill', 0.05, 30);
+    H.rise('#s1-a', 0.15, 40);
+    H.pop('#s1-n', 0.4, 2.2); H.shine('#s1-n', 0.7, 0.8);
+    H.words('#s1-b .w', 1.2, 0.07);
+    H.drift('#s1-cam', 0.6, 1.7);
+    H.out('#s1-cam', 2.3);
+
+    const rows = (cam, t0, step) => {
+      H.punch(cam, t0);
+      H.rise(cam + ' .lbl', t0 + 0.05, 30);
+      [' .m1', ' .m2', ' .m3'].forEach((m, i) => {
+        const t = t0 + 0.65 + i * step;
+        tl.fromTo(cam + m, { opacity: 0, x: i % 2 ? 260 : -260, filter: 'blur(12px)' }, { opacity: 1, x: 0, filter: 'blur(0px)', duration: 0.35, ease: H.E.arrive }, t);
+        H.pop(cam + m + ' .r', t + 0.25, 1.8);
+      });
+    };
+    rows('#s2-cam', 2.45, 0.85);
+    tl.fromTo('#s2-cam .m3', { x: 0 }, { keyframes: [{ x: -14, duration: 0.05 }, { x: 12, duration: 0.05 }, { x: -6, duration: 0.05 }, { x: 0, duration: 0.05 }], immediateRender: false }, 5.1);
+    H.drift('#s2-cam', 5.4, 1.4);
+    H.out('#s2-cam', 6.85);
+
+    rows('#s3-cam', 7.0, 0.7);
+    H.rise('#s3-cam .tip', 9.5, 30);
+    H.out('#s3-cam', 10.7);
+
+    H.punch('#s4-cam', 10.85);
+    H.pop('#s4-a', 10.88); H.shine('#s4-a', 11.1, 0.7);
+    H.words('#s4-b .w', 11.3, 0.07);
+    H.out('#s4-cam', 12.85);
+  },
+};
+</script>
+<script src="base.js"></script>
+</body></html>
