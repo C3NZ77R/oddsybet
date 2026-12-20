@@ -73,7 +73,9 @@ insert into app_flags (name, value, note) values
   ('warm_leagues', '["nba","colombia","laliga","epl","ucl","atp"]', 'Ligas que precalienta /api/picklog/warm')
 on conflict (name) do nothing;
 
--- ---------- RLS: lo nuevo y un barrido de todo public (una tabla que se olvide queda cerrada igual) ----------
+-- ---------- RLS: lo nuevo y un barrido de las tablas de Oddsy ----------
+-- La base es compartida con otra app (profiles, gallery, quotes…, con sus propias políticas para anon y
+-- authenticated): el barrido toca solo las tablas de Oddsy, nunca todo public.
 alter table client_rum enable row level security;
 alter table client_errors enable row level security;
 alter table rate_hits enable row level security;
@@ -82,7 +84,10 @@ alter table app_flags enable row level security;
 do $$
 declare t record;
 begin
-  for t in select tablename from pg_tables where schemaname = 'public' loop
+  for t in select tablename from pg_tables where schemaname = 'public' and tablename = any (array[
+    'track_bets','track_devices','track_lease','track_reads','track_selections','pick_log','pick_model','pick_state',
+    'betano_history','betano_read','telegram_post','prop_log',
+    'client_rum','client_errors','rate_hits','api_cache','app_flags']) loop
     execute format('alter table public.%I enable row level security', t.tablename);
     execute format('revoke all on table public.%I from anon, authenticated', t.tablename);
   end loop;
