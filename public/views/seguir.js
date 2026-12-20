@@ -15,6 +15,10 @@ const BINARY = new Set(['dd', 'td']);
 const SEL_STATUS = { pendiente: 'Por empezar', en_juego: 'En juego', cumplida: 'Cumplida', fallada: 'Fallada', anulada: 'Anulada', devuelta: 'Devuelta', no_seguida: 'No seguida' };
 const BET_STATUS = { pendiente: 'Por empezar', en_juego: 'En juego', ganada: 'Ganada', perdida: 'Perdida', anulada: 'Anulada', parcial: 'Cumplida en lo seguido' };
 
+// CLV de la selección (lo calcula el servidor con el cierre de Betano): tu cuota contra la última antes del inicio.
+const clvText = (s) => (s.clv == null ? '' : h`<small class="sg-clv ${s.clv > 0 ? 'pos' : ''}" title="Tu cuota contra la de cierre de Betano">Cierre ${fmtOdds(s.close)} · CLV ${s.clv > 0 ? '+' : ''}${(s.clv * 100).toFixed(1)} %</small>`);
+const clvNote = (sels) => (sels.some((s) => s.clv != null) ? h`<p class="hint">CLV positivo: tomaste mejor cuota que la de cierre. A la larga, es la mejor señal de que apuestas bien, aunque esta se pierda.</p>` : '');
+
 let nextKey = 0;
 const blank = () => ({ key: ++nextKey, market: 'prop', gameId: '', stat: 'pts', athleteId: '', side: 'Over', line: '', odds: '', label: '', reason: null, fixed: false });
 
@@ -171,7 +175,8 @@ export default {
           <header class="sg-bet-head"><h3>${sels.length > 1 ? `Combinada de ${sels.length}` : sels[0]?.label ?? 'Apuesta'}</h3><span class="sg-st sg-${b.status}">${BET_STATUS[b.status] ?? b.status}</span></header>
           ${b.book || b.odds ? h`<p class="hint">${[b.book, b.odds ? `cuota ${fmtOdds(Number(b.odds))}` : ''].filter(Boolean).join(' · ')}</p>` : ''}
           <ul class="sg-sels">${sels.map((s) => h`<li><span>${s.label}</span><span class="sg-st sg-${s.status}">${SEL_STATUS[s.status] ?? s.status}</span>${s.current != null && s.status !== 'no_seguida'
-            ? h`<small>${s.market === 'ml' || s.market === 'spread' ? `diferencia ${s.current > 0 ? '+' : ''}${s.current}` : `lleva ${s.current}`}</small>` : ''}</li>`)}</ul>
+            ? h`<small>${s.market === 'ml' || s.market === 'spread' ? `diferencia ${s.current > 0 ? '+' : ''}${s.current}` : `lleva ${s.current}`}</small>` : ''}${clvText(s)}</li>`)}</ul>
+          ${clvNote(sels)}
           <button type="button" class="btn sm" data-stop="${b.id}">Dejar de seguir</button>
         </article>`;
       }) : empty('Todavía no sigues ninguna apuesta.')}`);

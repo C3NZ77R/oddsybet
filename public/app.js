@@ -438,5 +438,5 @@ initScrollHints();
 initSwipe();
 initShareCards(toast);
 initPwa({ toast, refresh: () => { api.clear?.(); return route(); } });
-initVitals();
+initVitals({ sample: () => api.get('/api/config').then((b) => b.data?.rumSample) });
 ageGate().then(route);

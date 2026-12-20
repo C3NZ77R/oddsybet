@@ -39,7 +39,13 @@ export function initVitals({ sample = RUM_SAMPLE } = {}) {
   addEventListener('unhandledrejection', (e) => report(e.reason?.message ?? e.reason, e.reason?.stack));
 
   // ---------- Web Vitals ----------
-  if (Math.random() >= sample) return;
+  // La fracción de visitas medidas viene del flag remoto rum_sample (/api/config); sin él, la de por defecto.
+  Promise.resolve(typeof sample === 'function' ? sample() : sample).catch(() => RUM_SAMPLE).then((rate) => {
+    if (Math.random() < (Number.isFinite(Number(rate)) ? Number(rate) : RUM_SAMPLE)) measure(base);
+  });
+}
+
+function measure(base) {
   const m = { lcp: null, cls: 0, inp: null, ttfb: null };
   const inter = new Map(); // interactionId → duración
   observe('largest-contentful-paint', (e) => { m.lcp = Math.round(e.startTime); });

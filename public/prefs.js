@@ -2,6 +2,8 @@
 // mano) y las cuentas puras que los usan: formato de cuota, pesos colombianos, stake con Kelly fraccional, límite
 // diario, pausa voluntaria, horas de silencio y respaldo de lo guardado en el navegador. Sin DOM: se prueba en Node.
 import { store } from './store.js';
+import { inQuiet } from './quiet.js';
+export { inQuiet };
 
 export const DEFAULT_SETTINGS = Object.freeze({
   oddsFormat: 'decimal', // 'decimal' (1.85) o 'american' (-118)
@@ -97,12 +99,6 @@ export function addStake(amount, now = Date.now()) {
   // Solo los últimos 30 días: el registro no crece sin fin.
   const staked = Object.fromEntries(Object.entries({ ...r.staked, [day]: (Number(r.staked?.[day]) || 0) + v }).sort(([a], [b]) => b.localeCompare(a)).slice(0, 30));
   return store.set('rg', { ...r, staked });
-}
-
-/** ¿La hora h (0–23) cae en la franja de silencio [from, to)? La franja puede cruzar la medianoche (23 → 7). */
-export function inQuiet(h, from, to) {
-  if (from == null || to == null || from === to) return false;
-  return from < to ? h >= from && h < to : h >= from || h < to;
 }
 
 // ---------- ahorro de datos ----------

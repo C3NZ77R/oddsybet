@@ -198,10 +198,25 @@ export default {
 
     await load();
     paint();
-    const refresh = setInterval(refreshNow, dataSaverOn() ? REFRESH_MS * 3 : REFRESH_MS); // con ahorro de datos, cada 45 s
+    // SSE (/api/live/stream): el servidor empuja los cambios cada 10 s. Mientras llegue algo, no se pregunta; si se corta
+    // o el flag remoto live_sse está apagado (204), vuelve el sondeo de siempre. Con ahorro de datos, solo sondeo lento.
+    let sseAt = 0, es = null;
+    if (typeof EventSource === 'function' && !dataSaverOn()) {
+      api.get('/api/config').then(({ data }) => {
+        if (!data?.liveSse || es === false) return;
+        es = new EventSource(`/api/live/stream?league=${encodeURIComponent(lg.id)}`);
+        es.addEventListener('ping', () => { sseAt = Date.now(); });
+        es.addEventListener('live', (e) => {
+          sseAt = Date.now();
+          if (paused || document.hidden) return;
+          try { games = JSON.parse(e.data).data ?? []; err = null; okAt = Date.now(); paint(); } catch { /* evento roto: el sondeo lo cubre */ }
+        });
+      }).catch(() => {});
+    }
+    const refresh = setInterval(() => { if (Date.now() - sseAt > 25_000) refreshNow(); }, dataSaverOn() ? REFRESH_MS * 3 : REFRESH_MS); // con ahorro de datos, cada 45 s
     const release = keepAwake(); // en vivo se mira sin tocar: la pantalla no se apaga
     const ageTick = setInterval(showAge, 5_000);
     document.addEventListener('visibilitychange', refreshNow); // al volver de la app de la casa, datos al día
-    return () => { clearInterval(refresh); clearInterval(ageTick); release(); document.removeEventListener('visibilitychange', refreshNow); };
+    return () => { clearInterval(refresh); clearInterval(ageTick); release(); es?.close?.(); es = false; document.removeEventListener('visibilitychange', refreshNow); };
   },
 };

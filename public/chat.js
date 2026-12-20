@@ -206,6 +206,27 @@ export function initChat() {
     if (reply) msgs.push(reply);
     else { mine.error = true; msgs.push({ role: 'model', text: fail, error: true }); } // se ve en el chat pero no se reenvía: Gemini no debe leer el error como respuesta suya
     save(msgs); busy = false; send.disabled = false; draw();
+    if (reply) reveal(reply.text);
+  }
+  // La respuesta aparece de a pocas palabras, como si se escribiera (unos 1,5 s como mucho). El lector de pantalla la lee
+  // entera al final (aria-busy mientras tanto). Con movimiento reducido, de una vez.
+  function reveal(text) {
+    const b = log.querySelector('.chat-msg.model:last-of-type');
+    const words = text.split(/(\s+)/);
+    if (!b || words.length < 12 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const full = [...b.childNodes];
+    const step = Math.max(2, Math.ceil(words.length / 60));
+    let i = 0;
+    log.setAttribute('aria-busy', 'true');
+    const tick = () => {
+      if (!b.isConnected) return log.removeAttribute('aria-busy'); // se redibujó (nuevo mensaje, reinicio): se corta
+      i = Math.min(words.length, i + step * 2);
+      if (i >= words.length) { b.replaceChildren(...full); log.removeAttribute('aria-busy'); log.scrollTop = log.scrollHeight; return; }
+      b.replaceChildren(renderReply(words.slice(0, i).join('')));
+      log.scrollTop = log.scrollHeight;
+      setTimeout(tick, 25);
+    };
+    tick();
   }
   free.onsubmit = (e) => { e.preventDefault(); const t = input.value.trim(); if (t) { input.value = ''; ask(t); } };
 }

@@ -1,6 +1,7 @@
 // Servidor de Oddsy Bet: sirve public/ y hace de proxy a ESPN (partidos, game logs, lesiones, plantillas; sin clave).
 // Las cuotas son propias (lib/markets.mjs y lib/props.mjs). Caché en memoria por URL en lib/espn.mjs.
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,7 +15,9 @@ import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
-import { parseBody, rateOk } from './lib/chat.mjs';
+import { parseBody } from './lib/chat.mjs';
+import { rateOk } from './lib/ratelimit.mjs';
+import { flags } from './lib/flags.mjs';
 import { chatFromEnv } from './lib/chat-service.mjs';
 import { dbFromEnv } from './lib/db.mjs';
 import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
@@ -155,11 +158,37 @@ const ROUTES = {
 
 // Caché compartida en la CDN de Vercel (la memoria de cada instancia no se comparte): los ratings piden un calendario por equipo.
 const EDGE_S = { '/api/live': 10, '/api/plays': 10, '/api/games': 15, '/api/game': 15, '/api/markets': 1800, '/api/picks': 1800, '/api/record': 300, '/api/props': 1800, '/api/accuracy': 86400, '/api/calibration': 86400, '/api/tennis/rankings': 3600, '/api/tennis/player': 1800, '/api/micro': 1800 };
-const json = (res, status, body, edge = 0) => res.writeHead(status, {
-  'content-type': 'application/json; charset=utf-8',
-  'x-content-type-options': 'nosniff',
-  'cache-control': edge ? `public, max-age=0, s-maxage=${edge}, stale-while-revalidate=${edge * 4}` : 'no-store',
-}).end(JSON.stringify(body));
+// ETag débil del cuerpo: el navegador (y el service worker) vuelve con If-None-Match y recibe un 304 sin cuerpo si nada
+// cambió (las listas de partidos pesan cientos de KB y se piden cada 15 s).
+const etagOf = (text) => `W/"${createHash('sha1').update(text).digest('base64url').slice(0, 27)}"`;
+const json = (res, status, body, edge = 0, req = null) => {
+  const text = JSON.stringify(body);
+  const head = {
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'cache-control': edge ? `public, max-age=0, s-maxage=${edge}, stale-while-revalidate=${edge * 4}` : 'no-store',
+  };
+  if (status === 200 && edge) {
+    head.etag = etagOf(text);
+    if (req?.headers?.['if-none-match'] === head.etag) return res.writeHead(304, head).end();
+  }
+  res.writeHead(status, head).end(text);
+};
+
+// Caché compartida en Supabase (api_cache) para lo que más cuesta armar: una instancia recién arrancada (sin la memoria de
+// lib/espn.mjs) la lee en vez de recalcular, y el precalentado la deja lista. Solo respuestas completas (sin SHORT).
+const L2 = new Set(['/api/picks', '/api/markets', '/api/props']);
+const l2Key = (url) => `${url.pathname}?${[...url.searchParams].filter(([k]) => k !== 'pack').sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&')}${url.searchParams.get('pack') === '1' ? '&pack=1' : ''}`;
+async function cached(url, compute) {
+  const db = L2.has(url.pathname) ? dbFromEnv() : null;
+  if (!db) return compute();
+  const key = l2Key(url);
+  const hit = await db.cacheGet(key).catch(() => null);
+  if (hit) return hit;
+  const body = await compute();
+  if (!body?.[SHORT]) db.cacheSet(key, body, EDGE_S[url.pathname] ?? 300).catch(() => {}); // sin esperar: no frena la respuesta
+  return body;
+}
 
 // Seguimiento de apuestas: rutas con POST y cuerpo JSON, siempre no-store. Sin variables de entorno → 503.
 let track;
@@ -210,8 +239,112 @@ async function picklogRoute(req, res, url) {
     return json(res, 200, await tg.run());
   }
   if (job === 'props') return json(res, 200, await runPropsTick(proplogDeps(dbFromEnv()))); // registro de props (lib/proplog.mjs)
+  if (job === 'warm') return json(res, 200, await warm()); // precalentado de los picks del día (cron cada 30 min)
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
   json(res, 200, await picklog()[job]());
+}
+
+// Precalentado: arma los picks de hoy de las ligas de warm_leagues (flag remoto) y los deja en la caché compartida, para
+// que la primera persona de la mañana no espere a que se calculen. De a dos ligas: ESPN bloquea las ráfagas.
+async function warm() {
+  const leagues = (await flags().get('warm_leagues')).filter((id) => leagueById(id));
+  const out = { leagues: leagues.length, ok: 0, failed: [] };
+  await espn.mapLimit(leagues, 2, async (league) => {
+    const url = new URL(`http://localhost/api/picks?league=${league}`);
+    try {
+      const db = dbFromEnv();
+      const body = await ROUTES['/api/picks'](url);
+      if (db && !body?.[SHORT]) await db.cacheSet(l2Key(url), body, EDGE_S['/api/picks']);
+      out.ok++;
+    } catch (err) {
+      out.failed.push(`${league}: ${err.message}`);
+    }
+  });
+  espn.logEvent('warm', out);
+  return out;
+}
+
+// ---------- telemetría del cliente (public/vitals.js) ----------
+const int = (v, max) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max ? Math.round(Number(v)) : null);
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+async function telemetryRoute(req, res, url) {
+  if (req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
+  const ip = String(req.headers?.['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim();
+  if (!(await rateOk(`tel:${ip}`, { max: 30, windowS: 300 }))) return res.writeHead(204).end();
+  const b = (await readBody(req)) ?? {};
+  const db = dbFromEnv();
+  const base = { route: text(b.route, 80) || '#/', standalone: b.standalone === true };
+  if (db) {
+    const row = url.pathname === '/api/rum'
+      ? { ...base, net: text(b.net, 10) || null, width: int(b.w, 10000), lcp: int(b.lcp, 120000), cls: Number.isFinite(Number(b.cls)) ? Math.min(10, Math.max(0, Number(b.cls))) : null, inp: int(b.inp, 60000), ttfb: int(b.ttfb, 120000) }
+      : { ...base, message: text(b.message, 300) || '(sin mensaje)', stack: text(b.stack, 1500) || null };
+    await (url.pathname === '/api/rum' ? db.insertRum(row) : db.insertError(row)).catch(() => {});
+  } else if (url.pathname === '/api/errors') espn.logEvent('client_error', { route: base.route, message: text(b.message, 300) });
+  res.writeHead(204, { 'cache-control': 'no-store' }).end();
+}
+
+// ---------- salud: fuentes, base y modelo ----------
+async function health() {
+  const db = dbFromEnv();
+  const t0 = Date.now();
+  const dbOk = db ? await db.ping().then(() => true, () => false) : null;
+  const sources = Object.fromEntries([...espn.sources].map(([host, s]) => [host, { ok: s.ok, fail: s.fail, open: espn.sourceOpen(host), lastMs: s.lastMs, lastError: s.lastError, lastAt: s.lastAt && new Date(s.lastAt).toISOString() }]));
+  const degraded = modelDegraded() || dbOk === false || Object.values(sources).some((s) => s.open);
+  return {
+    status: degraded ? 'degraded' : 'ok',
+    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local',
+    region: process.env.VERCEL_REGION ?? null,
+    db: dbOk === null ? 'sin configurar' : dbOk ? 'ok' : 'caída',
+    dbMs: db ? Date.now() - t0 : null,
+    model: modelDegraded() ? 'sin lo aprendido (valores por defecto)' : 'ok',
+    sources,
+  };
+}
+
+// ---------- En vivo por SSE ----------
+// Una conexión abierta hasta ~50 s (Vercel corta a los 60): manda los partidos en juego cada 10 s, solo si cambiaron.
+// EventSource se reconecta solo al cerrarse; con el flag live_sse apagado, responde 204 y la vista vuelve a preguntar.
+const SSE_TICK_MS = 10_000, SSE_LIFE_MS = 50_000;
+async function liveStream(req, res, url) {
+  const league = teamLeague(url);
+  if (!(await flags().get('live_sse'))) return res.writeHead(204, { 'cache-control': 'no-store' }).end();
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+  let last = '', closed = false;
+  req.on?.('close', () => { closed = true; });
+  const started = Date.now();
+  res.write(`retry: 3000\n\n`);
+  while (!closed && Date.now() - started < SSE_LIFE_MS) {
+    try {
+      const data = JSON.stringify({ source: 'espn', data: await espn.getLive(league) });
+      if (data !== last) { res.write(`event: live\ndata: ${data}\n\n`); last = data; } else res.write('event: ping\ndata: 1\n\n'); // sin cambios: la vista sabe que la conexión sigue viva
+    } catch (err) {
+      res.write(`event: problem\ndata: ${JSON.stringify({ error: err.status ? err.message : 'Error al consultar los datos' })}\n\n`);
+    }
+    await new Promise((r) => setTimeout(r, SSE_TICK_MS));
+  }
+  res.end();
+}
+
+// ---------- vista previa de enlaces compartidos (/p/<liga>/<vista>) ----------
+// WhatsApp y Telegram no ejecutan JavaScript ni leen el #: esta página trae título, descripción e imagen (Open Graph) y
+// manda a la persona a la vista real de la app. vercel.json reescribe /p/* aquí.
+const VIEW_TITLES = { picks: 'Mejores apuestas', games: 'Partidos', live: 'En vivo', props: 'Props', insights: 'Tendencias', popular: 'Populares' };
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function sharePage(res, url) {
+  const [lgId, view, id] = (url.searchParams.get('path') ?? url.pathname.replace(/^\/p\//, '')).split('/').filter(Boolean);
+  const lg = leagueById(lgId ?? '');
+  const v = Object.hasOwn(VIEW_TITLES, view ?? '') ? view : 'picks';
+  const hash = lg ? `#/${lg.id}/${v}${id && /^\d{1,12}$/.test(id) ? `/${id}` : ''}` : '#/nba/picks';
+  const title = lg ? `${VIEW_TITLES[v]} · ${lg.title} | Oddsy Bet` : 'Oddsy Bet';
+  const desc = 'Estadísticas reales, cuotas propias y las mejores apuestas del día. +18, juega con responsabilidad.';
+  const origin = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'oddsybet.vercel.app'}`;
+  const html = `<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
+<meta name="description" content="${escHtml(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Oddsy Bet">
+<meta property="og:title" content="${escHtml(title)}"><meta property="og:description" content="${escHtml(desc)}">
+<meta property="og:image" content="${origin}/icons/icon-512.png"><meta property="og:url" content="${origin}/p/${escHtml(lg?.id ?? 'nba')}/${v}">
+<meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=/${escHtml(hash)}"><link rel="canonical" href="${origin}/${escHtml(hash)}">
+</head><body><a href="/${escHtml(hash)}">Abrir ${escHtml(title)}</a></body></html>`;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400', 'x-content-type-options': 'nosniff' }).end(html);
 }
 
 // Foto por nombre (lib/photos.mjs) para cuando los datos no traen imagen: 302 a la imagen en Wikimedia, o 404. Las dos
@@ -242,9 +375,24 @@ async function betanoRoute(req, res, url) {
   json(res, 200, await betanoIngest(db, (await readBody(req))?.events));
 }
 
+const SLOW_REQ_MS = 3000;
 export async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  const t0 = Date.now();
+  // Log estructurado de las rutas lentas (sin query: puede traer nombres o ids): se ven y se filtran en los logs de Vercel.
+  res.once?.('finish', () => { const ms = Date.now() - t0; if (ms > SLOW_REQ_MS && url.pathname !== '/api/live/stream') espn.logEvent('slow_request', { path: url.pathname, status: res.statusCode, ms }); });
+  // /api/v2/*: la misma API con la respuesta compacta (pack) por defecto, en vez del parámetro ?pack=1 de compatibilidad.
+  if (url.pathname.startsWith('/api/v2/')) {
+    url.pathname = `/api/${url.pathname.slice('/api/v2/'.length)}`;
+    if (!url.searchParams.has('pack')) url.searchParams.set('pack', '1');
+  }
   try {
+    if (url.pathname === '/api/rum' || url.pathname === '/api/errors') return await telemetryRoute(req, res, url);
+    if (url.pathname === '/api/health') { const h = await health(); return json(res, h.status === 'ok' ? 200 : 503, h); }
+    // Lo que la app necesita saber de los flags remotos (sin exponer los demás).
+    if (url.pathname === '/api/config') { const f = await flags().all(); return json(res, 200, { source: 'oddsy', data: { liveSse: !!f.live_sse, rumSample: Number(f.rum_sample) || 0 } }, 60, req); }
+    if (url.pathname === '/api/live/stream') return await liveStream(req, res, url);
+    if (url.pathname.startsWith('/p/') || url.pathname === '/api/og') return sharePage(res, url);
     if (url.pathname.startsWith('/api/track/')) return await trackRoute(req, res, url);
     if (url.pathname.startsWith('/api/picklog/')) return await picklogRoute(req, res, url);
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);
@@ -255,7 +403,7 @@ export async function handler(req, res) {
       }
       if (req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
       const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
-      if (!rateOk(ip)) throw espn.httpError(429, 'Demasiados mensajes seguidos. Espera un minuto.');
+      if (!(await rateOk(`chat:${ip}`))) throw espn.httpError(429, 'Demasiados mensajes seguidos. Espera un minuto.');
       let raw = '';
       req.setEncoding('utf8'); // sin esto, un carácter multibyte partido entre trozos se corrompe
       for await (const c of req) if ((raw += c).length > 20_000) throw espn.httpError(413, 'Mensaje muy largo');
@@ -267,8 +415,8 @@ export async function handler(req, res) {
       if (url.pathname === '/api/photo') return await photoRoute(res, url);
       const route = ROUTES[url.pathname];
       if (!route) throw espn.httpError(404, 'No encontrado');
-      const body = await route(url);
-      json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300);
+      const body = await cached(url, () => route(url));
+      json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300, req);
       return;
     }
     const file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
