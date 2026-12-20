@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Oddsy · 7 carruseles educativos</title>
+<link rel="stylesheet" href="estilos.css">
+<style>
+  body { display: block; padding: 0; background: #111; }
+  .strip { position: relative; height: 1350px; overflow: hidden; background: #06080b; margin-bottom: 60px; }
+  .strip::before { content: ""; position: absolute; inset: 0; background:
+      radial-gradient(1400px 900px at 20% 30%, rgba(47,226,196,.11), transparent 70%),
+      radial-gradient(1400px 900px at 70% 80%, rgba(62,224,143,.06), transparent 70%); background-size: 2160px 1350px; }
+  .strip.warm::before { background: radial-gradient(1400px 900px at 30% 30%, rgba(255,154,61,.11), transparent 70%), radial-gradient(1200px 800px at 80% 90%, rgba(255,210,63,.05), transparent 70%); background-size: 2160px 1350px; }
+  .strip .grain { background-size: auto; }
+  .sl { position: absolute; top: 0; width: 1080px; height: 1350px; }
+  .sl .top { position: absolute; left: 90px; right: 90px; top: 78px; width: auto; }
+  .cnt { font-weight: 900; font-size: 26px; color: var(--muted); letter-spacing: 2px; }
+  .cin { position: absolute; left: 90px; right: 90px; top: 170px; bottom: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .prog { position: absolute; left: 90px; right: 90px; bottom: 120px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); }
+  .prog i { display: block; height: 100%; border-radius: 3px; background: var(--teal); }
+  .sl .foot { bottom: 56px; }
+  .swipe { position: absolute; right: 90px; bottom: 150px; font-weight: 900; font-size: 30px; color: var(--teal); }
+  .eyebrow { font-weight: 900; font-size: 24px; letter-spacing: 3px; color: var(--muted); margin-bottom: 26px; }
+  .eyebrow.g { color: var(--pos); } .eyebrow.t { color: var(--teal); } .eyebrow.o { color: var(--orange); }
+  .cover { font-weight: 900; font-size: 112px; line-height: .98; letter-spacing: -4px; }
+  .cover em, .h2 em { font-style: normal; color: var(--pos); }
+  .cover .t, .h2 .t { color: var(--teal); } .cover .r, .h2 .r { color: var(--err); } .cover .o, .h2 .o { color: var(--orange); } .h2 .m, .cover .m { color: #7d8790; }
+  .h2 { font-weight: 900; font-size: 72px; line-height: 1.04; letter-spacing: -2.5px; }
+  .belief { font-weight: 900; font-size: 64px; line-height: 1.1; letter-spacing: -2px; color: #8b959e; }
+  .belief::before { content: "“"; display: block; font-family: Anton; font-size: 160px; line-height: .6; color: #3a4148; }
+  .p { font-size: 36px; line-height: 1.35; color: #c9d1d8; font-weight: 500; margin-top: 34px; max-width: 860px; }
+  .p b { color: var(--text); }
+  .formula { font-family: Anton; font-size: 120px; line-height: 1; letter-spacing: -1px; }
+  .sign { position: absolute; left: 90px; right: 90px; bottom: 150px; text-align: center; font-size: 26px; font-weight: 700; color: var(--text); }
+  .sign i { font-style: normal; color: var(--pos); }
+  .term { font-family: Anton; font-size: 170px; line-height: 1; margin-top: 34px; color: var(--teal); }
+  .ex { margin-top: 40px; padding: 30px 40px; border-radius: 24px; background: var(--card); border: 1px solid var(--line); font-size: 34px; line-height: 1.35; font-weight: 500; color: #c9d1d8; }
+  .ex b { color: var(--text); }
+  .ex small { display: block; font-size: 22px; letter-spacing: 3px; font-weight: 900; color: var(--muted); margin-bottom: 10px; }
+  .seg { position: absolute; display: flex; gap: 14px; }
+  .seg div { flex: 1; height: 54px; border-radius: 12px; }
+  .nl { position: absolute; height: 6px; background: rgba(255,255,255,.55); border-radius: 3px; }
+  .tick { position: absolute; width: 4px; height: 34px; margin-left: -2px; background: rgba(255,255,255,.55); }
+  .tickl { position: absolute; width: 160px; margin-left: -80px; text-align: center; font-weight: 900; font-size: 36px; color: #c9d1d8; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const W = 1080;
+const SIGN = `<div class="sign">Estos datos, en Oddsy · <i>1 mes gratis, sin tarjeta</i></div>`;
+const FOOTC = (o = {}) => `<div class="foot"><div class="offer">${o.offer ? '1 mes gratis · <i>sin tarjeta</i>' : ''}</div><div class="legal">+18 · Oddsy no es una casa de apuestas${o.resp ? '<br>Juega con responsabilidad' : ''}</div></div>`;
+const phone = (scr, top = 0, w = 400) => `<div class="phone" style="width:${w}px;height:${w * 1.83}px;border-radius:${w * .136}px"><img class="scr" src="../video-oferta-15s/assets/app/tall-${scr}.png" style="top:${top}px"><img class="nav" src="../video-oferta-15s/assets/app/nav-${scr}.png"></div>`;
+function bars(vals, line, over, w = 860, h = 330, hiLast = 0) {
+  const max = Math.max(...vals, line * 1.35) * 1.12;
+  return `<div class="chart" style="width:${w}px;height:${h}px"><div class="bars">${vals.map((v, i) => { const hit = over ? v > line : v < line; const dim = hiLast && i < vals.length - hiLast ? 'opacity:.35;' : ''; return `<div class="bar ${hit ? 'y' : 'n'}" style="${dim}height:${Math.max(3, v / max * 100)}%"><span>${v}</span></div>`; }).join('')}<div class="lineL" style="bottom:${line / max * 100}%"></div></div><div class="axis"><span>← hace 10 partidos</span><span style="color:var(--text)">- - - línea ${line}</span><span>último →</span></div></div>`;
+}
+
+// Cada carrusel: slides (HTML del centro de cada lámina) y extra (HTML en coordenadas de toda la tira).
+const C = [
+{ id: 'c1-8-de-10-no-es-80', slides: [
+  { html: `<div class="eyebrow">EL ERROR MÁS COMÚN</div><div class="cover">8 de 10<br><span class="r">no es</span> 80 %</div><div class="p" style="margin-bottom:180px">Por qué una racha no te dice la probabilidad.</div>`, swipe: 1 },
+  { html: `<div class="eyebrow">LO QUE CASI TODOS CREEN</div><div class="belief">Si pasó 8 de 10 veces, va a pasar el 80 % de las veces.</div><div class="p" style="margin-bottom:180px">Suena lógico. Tiene dos problemas.</div>` },
+  { html: `<div class="eyebrow t">PROBLEMA 1</div><div class="h2">10 partidos<br>es <span class="t">muy poquito</span></div><div class="p">Lanza una moneda 10 veces. <b>1 de cada 18 veces</b> sale cara 8 o más, y la moneda sigue siendo 50/50.</div>` },
+  { html: `<div class="eyebrow t">PROBLEMA 2</div><div class="h2">Ningún partido<br>es <span class="t">igual al otro</span></div><div class="p">Cambia el rival, los minutos, el descanso, si juega de local o de visita. La racha no ve nada de eso.</div>` },
+  { html: `<div class="eyebrow g">EJEMPLO REAL · NBA</div><div class="h2" style="font-size:60px">Hachimura: más de 13.5 puntos<br>en <em>8 de 10</em>…</div><div style="height:50px"></div>${bars([19, 19, 14, 14, 19, 17, 7, 16, 14, 6], 13.5, true)}<div class="p" style="margin-top:40px">…y el modelo le da <b style="color:var(--teal)">49 %</b> para su próximo partido. Ojo: 2 de los últimos 4 fallaron.</div><div style="font-size:21px;color:var(--muted);margin-top:24px">Últimos 10 partidos jugados, al 19 dic 2026.</div>` },
+  { html: `<div class="eyebrow g">PARA LLEVAR</div><div class="h2">La racha es un dato,<br><em>no una probabilidad</em></div><div class="ex" style="text-align:left"><small>Y SI EL MODELO DICE 49 %</small>Cuota justa = 1 ÷ 0,49 = <b>2,04</b>. Por debajo de esa cuota, no hay valor.</div><div class="p" style="font-size:30px;margin-bottom:60px">Envíaselo a quien dice que 8 de 10 es fijo.</div>`, sign: 1 },
+ ],
+  extra: `<div class="seg" style="left:150px;width:1860px;top:1000px">${[1,1,1,1,1,1,0,1,1,0].map(h => `<div style="background:${h ? 'linear-gradient(#5af0a5,#1f9c5e)' : '#b33e3e'}"></div>`).join('')}</div>` },
+
+{ id: 'c2-que-es-ev', slides: [
+  { html: `<div class="eyebrow">CONCEPTO CLAVE · EV+</div><div class="cover">La apuesta que <em>gana</em><br>y aun así <span class="r">es mala</span></div>`, swipe: 1 },
+  { html: `<div class="eyebrow">LO QUE CASI TODOS CREEN</div><div class="belief">Si ganó, fue una buena apuesta.</div><div class="p">No. Ganar o perder <b>una vez</b> es suerte. Lo que importa es el precio que pagaste.</div>` },
+  { html: `<div class="eyebrow t">QUÉ ES EV</div><div class="h2">Valor esperado</div><div class="p">Cuánto te devuelve una jugada <b>en promedio</b> si la repites muchas veces.</div><div class="card" style="margin-top:50px;text-align:center;padding:40px"><div class="formula" style="font-size:86px">EV = prob × cuota − 1</div><div style="font-size:24px;color:var(--muted);margin-top:16px;font-weight:700">Con cuota decimal (la de Colombia)</div></div>` },
+  { html: `<div class="eyebrow g">CON VALOR</div><div class="formula">55 % × 2,00 − 1</div><div class="formula" style="color:var(--pos);font-size:200px;margin-top:20px">+10 %</div><div class="p">Si algo pasa el 55 % de las veces y te pagan 2,00, a la larga ganas 10 de cada 100 que juegas.</div>` },
+  { html: `<div class="eyebrow" style="color:var(--err)">SIN VALOR</div><div class="formula">49 % × 1,80 − 1</div><div class="formula" style="color:var(--err);font-size:200px;margin-top:20px">−11,8 %</div><div class="p">Puede ganar hoy. Igual es mala: si la repites, pierdes casi 12 de cada 100.</div>` },
+  { html: `<div class="eyebrow g">EN ODDSY</div><div class="h2" style="font-size:62px">La probabilidad de<br><em>cada línea</em>, ya calculada</div><div style="height:40px"></div>${phone('props', -110, 360)}<div style="margin-top:44px" class="cta">1 mes gratis, sin tarjeta</div>`, offer: 1 },
+  { html: `<div class="eyebrow g">PARA LLEVAR</div><div class="h2">EV+ es un criterio<br>para decidir,<br><span class="o">no una promesa</span></div><div class="p">Una apuesta con EV+ puede perder hoy. El valor se ve <b>a largo plazo</b>.</div><div class="pill" style="margin-top:50px;margin-bottom:60px">🔖 Guárdalo para tu próxima apuesta</div>`, sign: 1 },
+ ] },
+
+{ id: 'c3-cuota-a-probabilidad', slides: [
+  { html: `<div class="eyebrow">TRUCO DE 5 SEGUNDOS</div><div class="cover">Cuota <span class="t">1,80</span>:<br>¿qué tan probable<br>cree la casa que es?</div>`, swipe: 1 },
+  { html: `<div class="eyebrow">LO QUE CASI TODOS MIRAN</div><div class="belief">¿Cuánto me paga?</div><div class="p">Lo que de verdad importa es <b>qué probabilidad</b> esconde esa cuota.</div>` },
+  { html: `<div class="eyebrow t">LA FÓRMULA</div><div class="formula" style="font-size:150px">1 ÷ cuota</div><div class="formula" style="margin-top:50px;font-size:100px">1 ÷ 1,80 = <span style="color:var(--teal)">55,6 %</span></div><div class="p">Es la probabilidad <b>implícita</b>: la que te está cobrando la casa.</div>` },
+  { html: `<div class="eyebrow t">TABLA RÁPIDA</div><table class="t" style="width:820px;font-size:44px"><tr><th>CUOTA</th><th>PROBABILIDAD IMPLÍCITA</th></tr><tr><td>1,50</td><td style="color:var(--teal)"><b>67 %</b></td></tr><tr><td>1,80</td><td style="color:var(--teal)"><b>56 %</b></td></tr><tr><td>2,00</td><td style="color:var(--teal)"><b>50 %</b></td></tr><tr><td>3,00</td><td style="color:var(--teal)"><b>33 %</b></td></tr><tr><td>5,00</td><td style="color:var(--teal)"><b>20 %</b></td></tr></table>` },
+  { html: `<div class="eyebrow" style="color:var(--orange)">OJO CON ESTO</div><div class="h2">Las dos opciones<br>suman <span class="o">más de 100 %</span></div><div class="ex" style="text-align:left;width:860px">Más 1,90 → <b>52,6 %</b><br>Menos 1,90 → <b>52,6 %</b><br>Total: <b style="color:var(--orange)">105,3 %</b></div><div class="p">Ese 5,3 % de más es el <b>margen de la casa</b>.</div>` },
+  { html: `<div class="eyebrow g">PARA LLEVAR</div><div class="h2">Si tú crees que pasa<br><em>más que 1 ÷ cuota</em>,<br>hay valor</div><div class="p">El siguiente paso es calcular el EV. Lo explicamos en el carrusel anterior.</div><div class="pill" style="margin-top:50px;margin-bottom:60px">🔖 Guárdalo</div>`, sign: 1 },
+ ] },
+
+{ id: 'c4-mira-la-tendencia', slides: [
+  { html: `<div class="eyebrow">PREMIER LEAGUE · DATO REAL</div><div class="cover" style="font-size:120px"><em>7 de 10.</em><br>Pero <span class="r">1 de los<br>últimos 4.</span></div><div style="height:330px"></div>`, swipe: 1 },
+  { html: `<div class="eyebrow">LO QUE CASI TODOS MIRAN</div><div class="belief">El total: 7 de 10 suena bien.</div><div style="height:330px"></div>` },
+  { html: `<div class="eyebrow g">EL PARTIDO A PARTIDO</div><div class="h2" style="font-size:58px">Thierno Barry (Everton)<br>remates al arco</div><div style="height:60px"></div>${bars([3, 3, 1, 1, 2, 1, 0, 0, 1, 0], 0.5, true, 860, 360, 4)}<div class="p">Los 6 primeros: 6 de 6. Los <b>últimos 4: 1 de 4</b>.</div><div style="font-size:21px;color:var(--muted);margin-top:20px">Últimos 10 partidos jugados, al 19 dic 2026.</div>` },
+  { html: `<div class="eyebrow t">PERO OJO</div><div class="h2">4 partidos también<br>es <span class="t">muy poquito</span></div><div class="p">Tómalo como señal para mirar más: <b>¿jugó menos minutos? ¿contra quién? ¿cambió de posición?</b></div>` },
+  { html: `<div class="eyebrow g">EN ODDSY</div><div class="h2" style="font-size:62px">Cada racha,<br><em>partido a partido</em></div><div style="height:40px"></div>${phone('insights', -40, 360)}<div style="margin-top:44px" class="cta">1 mes gratis, sin tarjeta</div>`, offer: 1 },
+  { html: `<div class="eyebrow g">PARA LLEVAR</div><div class="h2">Total + tendencia<br>+ contexto.<br><em>Nunca uno solo.</em></div><div class="pill" style="margin-top:60px;margin-bottom:60px">🔖 Guárdalo para tu próxima revisión</div>`, sign: 1 },
+ ],
+  extra: (() => { const v = [3, 3, 1, 1, 2, 1, 0, 0, 1, 0]; const x0 = 150, x1 = 2010, y0 = 1080, hh = 230; const pts = v.map((n, i) => [x0 + i * (x1 - x0) / 9, y0 - n / 3 * hh]); const d = pts.map(p => p.join(',')).join(' ');
+    return `<svg style="position:absolute;left:0;top:0" width="2160" height="1350"><line x1="${x0 - 40}" x2="${x1 + 40}" y1="${y0 - .5 / 3 * hh}" y2="${y0 - .5 / 3 * hh}" stroke="rgba(255,255,255,.5)" stroke-width="4" stroke-dasharray="14 10"/><polyline points="${d}" fill="none" stroke="#3ee08f" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="17" fill="${v[i] > .5 ? '#3ee08f' : '#ff6b6b'}" stroke="#06080b" stroke-width="6"/>`).join('')}</svg>`; })() },
+
+{ id: 'c5-por-que-13-5', slides: [
+  { html: `<div class="eyebrow">PREGUNTA FRECUENTE</div><div class="cover">¿Por qué<br>nunca es <span class="t">14</span>?</div><div class="p">Siempre 13.5, 2.5, 0.5… Hay una razón.</div>`, swipe: 1 },
+  { html: `<div class="eyebrow">LO QUE CASI TODOS CREEN</div><div class="belief">El .5 está ahí para confundir.</div><div class="p">Al revés: está ahí para que <b>siempre haya un resultado</b>.</div>` },
+  { html: `<div class="eyebrow t">LÍNEA 13.5</div><div class="h2">No hay empate posible</div><div class="p">Si hace <b style="color:var(--pos)">14 o más</b>, gana el "más". Si hace <b>13 o menos</b>, gana el "menos".</div><div style="height:260px"></div>` },
+  { html: `<div class="eyebrow" style="color:var(--gold)">LÍNEA 14</div><div class="h2">Puede quedar <span style="color:var(--gold)">exacto</span></div><div class="p">Si hace justo 14, nadie gana: <b>te devuelven la apuesta</b>. Eso se llama "push".</div><div style="height:260px"></div>` },
+  { html: `<div class="eyebrow g">PARA LLEVAR</div><div class="h2">El <em>.5</em> elimina<br>el empate</div><div class="p">Línea con .5: ganas o pierdes. Línea entera: también puede devolverse.</div><div class="pill" style="margin-top:50px;margin-bottom:60px">🔖 Envíaselo a quien siempre lo pregunta</div>`, sign: 1 },
+ ],
+  extra: (() => { const y = 1000, base = 2160; const pos = v => 3000 + (v - 13.5) * 700; const ticks = [13, 14, 15];
+    return `<div class="nl" style="left:${base + 90}px;width:${2 * W - 180}px;top:${y}px"></div>` +
+      ticks.map(t => `<div class="tick" style="left:${pos(t)}px;top:${y - 14}px"></div><div class="tickl" style="left:${pos(t)}px;top:${y + 34}px;${t === 14 ? 'color:var(--gold)' : ''}">${t}</div>`).join('') +
+      `<div style="position:absolute;left:${pos(13.5) - 3}px;top:${y - 70}px;width:6px;height:140px;background:var(--teal);border-radius:3px"></div><div class="tickl" style="left:${pos(13.5)}px;top:${y - 120}px;color:var(--teal)">13.5</div>` +
+      `<div style="position:absolute;left:${pos(14) - 24}px;top:${y - 22}px;width:48px;height:48px;border-radius:50%;background:var(--gold);box-shadow:0 0 30px rgba(255,210,63,.6)"></div>`; })() },
+
+{ id: 'c6-glosario', slides: [
+  { html: `<div class="eyebrow g">🔖 GUÁRDALO</div><div class="cover">6 palabras<br>para leer<br><em>estadísticas</em></div>`, swipe: 1 },
+  { html: `<div class="eyebrow t">1 · MÁS / MENOS</div><div class="term">MÁS<br>MENOS</div><div class="p">Si la estadística queda arriba o abajo de la línea.</div><div class="ex"><small>EJEMPLO</small>Más de 13.5 puntos: gana si hace <b>14 o más</b>.</div>` },
+  { html: `<div class="eyebrow t">2 · LÍNEA</div><div class="term">LÍNEA</div><div class="p">El número que marca la casa para cada estadística.</div><div class="ex"><small>EJEMPLO</small>13.5 puntos, 2.5 goles, 0.5 tarjetas.</div>` },
+  { html: `<div class="eyebrow t">3 · PRA</div><div class="term">PRA</div><div class="p">Puntos + rebotes + asistencias, sumados en una sola línea.</div><div class="ex"><small>EJEMPLO</small>25 pts + 10 reb + 8 ast = <b>43 PRA</b>.</div>` },
+  { html: `<div class="eyebrow t">4 · ÚLTIMOS 10</div><div class="term">ÚLTIMOS 10</div><div class="p">Los 10 partidos más recientes que jugó. La muestra de las rachas.</div><div class="ex"><small>EJEMPLO</small>Hachimura pasó 13.5 puntos en <b>8 de sus últimos 10</b> (al 19 dic).</div>` },
+  { html: `<div class="eyebrow t">5 · CUOTA JUSTA</div><div class="term">CUOTA JUSTA</div><div class="p">La cuota sin el margen de la casa: 1 ÷ la probabilidad real.</div><div class="ex"><small>EJEMPLO</small>Probabilidad 49 % → cuota justa <b>2,04</b>.</div>` },
+  { html: `<div class="eyebrow t">6 · HÁNDICAP</div><div class="term">HÁNDICAP</div><div class="p">Ventaja o desventaja en el marcador antes de empezar.</div><div class="ex"><small>EJEMPLO</small>Brooklyn −0.5: tiene que <b>ganar</b> el partido, por 1 o más.</div>` },
+  { html: `<div class="eyebrow g">LISTO</div><div class="h2">Ya lees estadísticas<br><em>como un analista</em></div><div class="pill" style="margin-top:50px">🔖 Guárdalo</div><div class="p" style="margin-bottom:60px">Y envíaselo a tu parche de apuestas.</div>`, sign: 1 },
+ ] },
+
+{ id: 'c7-juego-responsable', warm: 1, resp: 1, slides: [
+  { html: `<div class="eyebrow o">JUEGO RESPONSABLE</div><div class="cover">Antes de apostar,<br><span class="o">lee esto</span></div><div class="p">4 reglas que ningún dato reemplaza.</div>`, swipe: 1 },
+  { html: `<div class="eyebrow o">REGLA 1</div><div class="h2">Presupuesto <span class="o">fijo</span></div><div class="p">Decide cuánto al mes <b>antes</b> de empezar. Es plata para diversión, nunca la de las cuentas.</div>` },
+  { html: `<div class="eyebrow o">REGLA 2</div><div class="h2">No persigas<br><span class="o">pérdidas</span></div><div class="p">Subir la apuesta para recuperar lo perdido es como más se pierde.</div>` },
+  { html: `<div class="eyebrow o">REGLA 3</div><div class="h2">Haz <span class="o">pausas</span></div><div class="p">Ponte horarios. Si llevas horas mirando cuotas o apuestas con rabia, para.</div>` },
+  { html: `<div class="eyebrow o">REGLA 4</div><div class="h2">Nunca con plata<br><span class="o">prestada</span></div><div class="p">Ni tarjeta de crédito, ni préstamos, ni la plata de otro.</div>` },
+  { html: `<div class="eyebrow o">SI DEJA DE SER DIVERSIÓN</div><div class="h2">Para y <span class="o">habla</span><br>con alguien</div><div class="p">Con alguien de confianza o con un profesional de salud. Pedir ayuda sirve.</div><div class="p" style="font-size:28px">Solo mayores de 18 años.</div>` },
+ ] },
+];
+
+let out = '';
+C.forEach(c => {
+  const n = c.slides.length;
+  const slides = c.slides.map((s, i) => `<div class="sl" style="left:${i * W}px">
+      <div class="top"><div class="brand"><div class="ring"></div>oddsy <b>bet</b></div><div class="cnt">${i + 1}/${n}</div></div>
+      <div class="cin">${s.html}</div>
+      ${s.swipe ? `<div class="swipe" style="${c.warm ? 'color:var(--orange)' : ''}">desliza →</div>` : ''}${s.sign ? SIGN : ''}
+      <div class="prog"><i style="width:${(i + 1) / n * 100}%;${c.warm ? 'background:var(--orange)' : ''}"></i></div>
+      ${FOOTC({ offer: s.offer, resp: c.resp || s.offer })}</div>`).join('');
+  out += `<section class="strip ${c.warm ? 'warm' : ''}" data-id="${c.id}" data-n="${n}" style="width:${n * W}px">${c.extra || ''}${slides}<div class="grain"></div></section>`;
+});
+document.getElementById('root').outerHTML = out;
+</script>
+</body>
+</html>
