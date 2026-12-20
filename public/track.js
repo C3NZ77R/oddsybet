@@ -93,14 +93,18 @@ export async function shrinkImage(file) {
   throw new Error('La foto es muy pesada incluso reducida. Recórtala y vuelve a intentar.');
 }
 
-// Pantallazo que otra app le compartió a Oddsy (lo guarda sw.js): se entrega una sola vez y se borra.
+// Pantallazo (Blob) o texto (string) que otra app le compartió a Oddsy (lo guarda sw.js): se entrega una sola vez y se
+// borra. Primero la imagen: si llegaron las dos, el texto queda para la próxima.
 export async function takeSharedTicket() {
   if (!('caches' in window)) return null;
   const cache = await caches.open('oddsy-share');
-  const res = await cache.match('/ticket-compartido');
-  if (!res) return null;
-  await cache.delete('/ticket-compartido');
-  return res.blob();
+  for (const [key, as] of [['/ticket-compartido', 'blob'], ['/ticket-compartido-texto', 'text']]) {
+    const res = await cache.match(key);
+    if (!res) continue;
+    await cache.delete(key);
+    return res[as]();
+  }
+  return null;
 }
 
 export const trackApi = {
@@ -108,4 +112,6 @@ export const trackApi = {
   createBet: (bet) => call('POST', 'bets', bet),
   listBets: () => call('GET', 'bets'),
   deleteBet: (id) => call('DELETE', `bets?id=${encodeURIComponent(id)}`),
+  mute: (id) => call('POST', 'mute', { id }),
+  prefs: (notify) => call('POST', 'prefs', { notify }),
 };

@@ -2,6 +2,8 @@
 // esperado, las pausas del partido y una calculadora con la línea en vivo de tu casa.
 import { h, fmtPct, fmtOdds, teamLogo, empty, errorBox, ago } from '../ui.js';
 import { STATS } from '../stats.js';
+import { keepAwake } from '../pwa.js';
+import { dataSaverOn } from '../prefs.js';
 import { expectedValue } from '../betmath.js';
 import { propSignals, totalSignal, totalPrior, winProbs, parseOdds, liveOver, isActive, LEVELS } from '../live.js';
 
@@ -196,9 +198,10 @@ export default {
 
     await load();
     paint();
-    const refresh = setInterval(refreshNow, REFRESH_MS);
+    const refresh = setInterval(refreshNow, dataSaverOn() ? REFRESH_MS * 3 : REFRESH_MS); // con ahorro de datos, cada 45 s
+    const release = keepAwake(); // en vivo se mira sin tocar: la pantalla no se apaga
     const ageTick = setInterval(showAge, 5_000);
     document.addEventListener('visibilitychange', refreshNow); // al volver de la app de la casa, datos al día
-    return () => { clearInterval(refresh); clearInterval(ageTick); document.removeEventListener('visibilitychange', refreshNow); };
+    return () => { clearInterval(refresh); clearInterval(ageTick); release(); document.removeEventListener('visibilitychange', refreshNow); };
   },
 };

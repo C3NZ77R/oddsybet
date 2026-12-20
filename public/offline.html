@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Sin conexión | Oddsy Bet</title>
+  <!-- Página sin conexión del service worker: sin dependencias ni módulos (la CSP no deja scripts en línea). -->
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000; color: #f2f5f7; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; box-sizing: border-box; }
+    main { max-width: 420px; text-align: center; }
+    .logo { width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 50%; background: conic-gradient(#2fe2c4, #a6e98f, #f6a47c, #d14b8f, #2fe2c4); -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px); }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #8a949e; margin: 0 0 20px; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 12px 22px; min-height: 48px; background: linear-gradient(90deg, #2fe2c4, #a6e98f 50%, #f6a47c); color: #041311; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logo" aria-hidden="true"></div>
+    <h1>Estás sin conexión</h1>
+    <p>Oddsy necesita internet para traer partidos y cuotas. Lo que ya abriste antes sigue disponible desde el inicio.</p>
+    <button type="button" id="retry">Reintentar</button>
+  </main>
+  <script src="/offline.js"></script>
+</body>
+</html>

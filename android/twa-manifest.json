@@ -15,21 +15,41 @@
   "enableNotifications": true,
   "startUrl": "/#/nba/picks",
   "iconUrl": "https://oddsybet.vercel.app/icons/icon-512.png",
-  "maskableIconUrl": "https://oddsybet.vercel.app/icons/icon-512.png",
-  "splashScreenFadeOutDuration": 0,
-  "signingKey": { "path": "/home/camilo/.oddsy-android/oddsy.keystore", "alias": "oddsy" },
-  "appVersion": "2.0.0",
-  "appVersionCode": 2,
+  "maskableIconUrl": "https://oddsybet.vercel.app/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "oddsy"
+  },
+  "appVersion": "2.1.0",
+  "appVersionCode": 3,
   "shortcuts": [
-    { "name": "Mejores apuestas", "shortName": "Mejores", "url": "https://oddsybet.vercel.app/#/nba/picks", "chosenIconUrl": "https://oddsybet.vercel.app/icons/icon-192.png" },
-    { "name": "Mis apuestas", "shortName": "Mis apuestas", "url": "https://oddsybet.vercel.app/#/mis-apuestas", "chosenIconUrl": "https://oddsybet.vercel.app/icons/icon-192.png" },
-    { "name": "En vivo", "shortName": "En vivo", "url": "https://oddsybet.vercel.app/#/nba/live", "chosenIconUrl": "https://oddsybet.vercel.app/icons/icon-192.png" }
+    {
+      "name": "Mejores apuestas",
+      "shortName": "Mejores",
+      "url": "https://oddsybet.vercel.app/#/nba/picks",
+      "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-picks.png"
+    },
+    {
+      "name": "Mis apuestas",
+      "shortName": "Mis apuestas",
+      "url": "https://oddsybet.vercel.app/#/mis-apuestas",
+      "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-bets.png"
+    },
+    {
+      "name": "En vivo",
+      "shortName": "En vivo",
+      "url": "https://oddsybet.vercel.app/#/nba/live",
+      "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-live.png"
+    }
   ],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://oddsybet.vercel.app/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
@@ -39,11 +59,24 @@
     "action": "/compartir-ticket",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": { "files": [{ "name": "ticket", "accept": ["image/*"] }] }
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "ticket",
+          "accept": [
+            "image/*"
+          ]
+        }
+      ]
+    }
   },
   "fingerprints": [],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "protocolHandlers": [],
-  "fileHandlers": []
+  "fileHandlers": [],
+  "monochromeIconUrl": "https://oddsybet.vercel.app/icons/icon-mono-512.png"
 }

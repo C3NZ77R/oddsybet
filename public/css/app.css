@@ -1,0 +1,90 @@
+/* Piezas de app en el celular (public/pwa.js, app.js): barra de estado, deslizar para recargar, +18, pausa, Ajustes,
+   Precisión, registro de lo apostado, compartir como imagen, tema claro, ahorro de datos y movimiento reducido. */
+.top-settings { width: 44px; height: 44px; color: var(--muted); text-decoration: none; }
+.top-settings svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.top-settings:hover, .top-settings[aria-current] { color: var(--text); }
+
+/* Barra de estado: versión nueva y sin conexión, arriba del botón del boleto. */
+.app-bar { position: fixed; z-index: 60; left: 12px; right: 12px; bottom: calc(148px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 14px; }
+#appOffline { bottom: calc(96px + env(safe-area-inset-bottom)); border-color: var(--warn); }
+@media (min-width: 768px) { .app-bar { left: auto; width: 380px; bottom: 24px; } #appOffline { bottom: 88px; } }
+
+/* Deslizar hacia abajo para recargar. */
+.ptr { position: fixed; z-index: 70; top: calc(64px + env(safe-area-inset-top)); left: 50%; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; pointer-events: none; opacity: var(--ptr, 0); transform: translateY(calc(var(--ptr, 0) * 24px - 24px)) rotate(calc(var(--ptr, 0) * 270deg)); }
+.ptr i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; }
+.ptr.ready i { border-color: var(--accent); border-top-color: transparent; }
+.ptr.busy { opacity: 1; transform: none; }
+.ptr.busy i { border-color: var(--accent); border-top-color: transparent; animation: ptr-spin .7s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+
+/* +18 la primera vez. */
+.age-gate { max-width: 420px; width: calc(100vw - 32px); border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--text); padding: 24px; }
+.age-gate::backdrop { background: rgba(0,0,0,.85); backdrop-filter: blur(6px); }
+.age-gate h2 { margin: 0 0 8px; font-size: 20px; }
+.age-gate p { color: var(--muted); }
+.age-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.age-btns .btn { flex: 1 1 140px; min-height: 48px; }
+.rg-pause { padding: 20px; }
+.rg-pause h1 { margin: 0 0 8px; font-size: 22px; }
+
+/* Ajustes. */
+.aj { display: grid; gap: 12px; }
+.aj-sec { padding: 16px; display: grid; gap: 4px; margin-bottom: 12px; }
+.aj .aj-sec { margin-bottom: 0; }
+.aj-sec h2 { margin: 0 0 6px; font-size: 16px; }
+.aj-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); padding: 6px 0; }
+.aj-sec h2 + .aj-row, .aj-note + .aj-row { border-top: 0; }
+.aj-row > span { display: grid; }
+.aj-row small, .aj-note { color: var(--muted); font-size: 13px; }
+.aj-note { margin: 0 0 6px; }
+.aj-row select, .aj-row input[type="number"] { min-height: 40px; max-width: 52%; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
+.aj-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--accent); }
+.aj-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+.aj-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.aj-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); }
+.aj-msg { padding: 12px 16px; border-color: var(--accent); }
+
+/* Precisión (calibración). */
+.pr-intro, .pr-lead { color: var(--muted); }
+.pr-pick { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 16px; }
+.pr-pick select { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
+.pr-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pr-row { padding: 14px 16px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.pr-head { display: flex; justify-content: space-between; gap: 8px; }
+.pr-head small, .pr-txt { color: var(--muted); }
+.pr-txt { margin: 6px 0 0; font-size: 14px; }
+.pr-bars { display: grid; gap: 4px; margin-top: 8px; }
+.pr-bars i { display: block; height: 8px; width: var(--w); border-radius: 4px; }
+.pr-pred, .pr-k.pr-pred { background: var(--muted); }
+.pr-real, .pr-k.pr-real { background: var(--grad); }
+.pr-legend { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+.pr-k { display: inline-block; width: 14px; height: 8px; border-radius: 4px; }
+
+/* Lo aposté (tope diario) y compartir como imagen. */
+.slip-stake { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: end; margin: 8px 0 12px; }
+.slip-stake label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.slip-stake input { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; }
+.slip-stake small { grid-column: 1 / -1; color: var(--muted); }
+.pk-share { margin-top: 8px; }
+
+/* Ahorro de datos: sin las imágenes que igual se pidan (escudos de los datos). */
+.saver img.headshot, .saver img.logo-img { display: none; }
+
+/* Movimiento reducido: sin animaciones ni transiciones en toda la app (las de las vistas ya lo respetan una a una). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+
+/* Tema claro (Ajustes): los mismos tokens con fondo claro. Los acentos se oscurecen para tener contraste AA sobre blanco. */
+:root[data-theme="light"] {
+  --bg: #f4f6f8; --panel: #ffffff; --panel-2: #eef1f4; --line: #d9dee3; --text: #0d1216; --muted: #56616c;
+  --teal: #0b8f7a; --mint: #3f8f2a; --peach: #c2562a; --pos: #0f8a4c; --warn: #9a6a00; --err: #c62828; --on-accent: #ffffff;
+  color-scheme: light;
+}
+:root[data-theme="light"] body { background: radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--sport) 14%, #fff) 0%, transparent 60%), var(--bg); }
+:root[data-theme="light"] .top { background: rgba(244,246,248,.85); }
+:root[data-theme="light"] .side { background: rgba(255,255,255,.94); }
+:root[data-theme="light"] .age-gate::backdrop { background: rgba(244,246,248,.85); }
+:root[data-theme="light"] body[data-sport="basketball"] { --sport: #c25e00; }
+:root[data-theme="light"] body[data-sport="soccer"] { --sport: #1d8a4b; }
+:root[data-theme="light"] body[data-sport="tennis"] { --sport: #6b7d00; }

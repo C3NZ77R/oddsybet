@@ -5,6 +5,7 @@ import { h, raw, empty, fmtOdds } from '../ui.js';
 import { STATS } from '../stats.js';
 import { store } from '../store.js';
 import { pushSupport, enablePush, shrinkImage, takeSharedTicket, trackApi } from '../track.js';
+import { setBadge, queueRequest, buzz } from '../pwa.js';
 
 const REFRESH_MS = 15_000;
 const MARKETS = { ml: 'Ganador', spread: 'Hándicap', total: 'Total de puntos', prop: 'Prop de jugador' };
@@ -79,6 +80,7 @@ export default {
 
     let rows = null, meta = { book: '', odds: '' }, games = [], busy = false, pushErr = '', addMsg = '';
     const rosters = new Map(); // teamId → atletas
+    const seen = new Map(); // id de la apuesta → último estado visto (para vibrar al ganar)
 
     el.innerHTML = h`<section class="card sg-push" data-push></section>
       <section class="card sg-add" data-add hidden></section>
@@ -155,6 +157,10 @@ export default {
       let bets;
       try {
         bets = (await trackApi.listBets()).bets ?? [];
+        setBadge(bets.filter((b) => b.status === 'pendiente' || b.status === 'en_juego').length); // número en el ícono de la app
+        // Vibración de festejo cuando una apuesta pasa a ganada con la lista abierta (no al abrirla por primera vez).
+        if (seen.size && bets.some((b) => b.status === 'ganada' && seen.get(b.id) && seen.get(b.id) !== 'ganada')) buzz('win');
+        for (const b of bets) seen.set(b.id, b.status);
       } catch (err) {
         listFailed(box, err);
         return;
@@ -206,7 +212,8 @@ export default {
     async function readShared() {
       if (!active() || busy) return;
       const file = await takeSharedTicket().catch(() => null);
-      if (file) await readImage(file);
+      if (typeof file === 'string') await read({ text: file }); // texto compartido desde la app de la casa
+      else if (file) await readImage(file);
     }
     const rowOf = (target) => rows?.find((r) => r.key === Number(target.closest('[data-row]')?.dataset.row));
 
@@ -244,7 +251,17 @@ export default {
       }
       const stop = t.closest('[data-stop]');
       if (stop && window.confirm('¿Dejar de seguir esta apuesta? Ya no te llegarán sus avisos.')) {
-        try { await trackApi.deleteBet(stop.dataset.stop); } catch (err) { window.alert(err.message); }
+        try {
+          await trackApi.deleteBet(stop.dataset.stop);
+          buzz('tap');
+        } catch (err) {
+          // Sin red (sin status): queda en la cola del service worker y se manda cuando vuelva la conexión.
+          const t = store.get('track');
+          if (!err.status && t) {
+            queueRequest({ url: `/api/track/bets?id=${encodeURIComponent(stop.dataset.stop)}`, method: 'DELETE', headers: { 'x-device-id': t.deviceId, 'x-device-secret': t.secret } });
+            window.alert('Sin conexión: la dejaremos de seguir en cuanto vuelva la red.');
+          } else window.alert(err.message);
+        }
         paintList();
       }
     });

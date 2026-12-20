@@ -99,7 +99,11 @@ test('pantallazo compartido: sw.js lo guarda, redirige a Mis apuestas y takeShar
   vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, caches, URL, Response, File });
 
   const fire = (request) => { let res; listeners.fetch({ request, respondWith: (p) => { res = p; } }); return res; };
-  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/games')), undefined); // el resto va a la red
+  // En vivo, el seguimiento y otros POST van directo a la red: el service worker no los toca.
+  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/live?league=nba')), undefined);
+  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/track/bets')), undefined);
+  assert.equal(fire(new Request('https://oddsybet.vercel.app/api/chat', { method: 'POST', body: '{}' })), undefined);
+  assert.equal(fire(new Request('https://cdn.example.com/x.png')), undefined);
 
   const body = new FormData();
   body.append('ticket', new File(['png'], 'boleto.png', { type: 'image/png' }));
@@ -113,5 +117,13 @@ test('pantallazo compartido: sw.js lo guarda, redirige a Mis apuestas y takeShar
   t.after(() => { delete globalThis.caches; if (!hadWindow) delete globalThis.window; });
   const blob = await takeSharedTicket();
   assert.equal(await blob.text(), 'png');
+  assert.equal(await takeSharedTicket(), null);
+
+  // Texto compartido (el resumen de la apuesta desde la app de la casa): llega como texto para leerlo sin foto.
+  const text = new FormData();
+  text.append('title', 'Mi apuesta');
+  text.append('text', 'LeBron James Más de 25.5 puntos @1.90');
+  assert.equal((await fire(new Request('https://oddsybet.vercel.app/compartir-ticket', { method: 'POST', body: text }))).status, 303);
+  assert.equal(await takeSharedTicket(), 'Mi apuesta\nLeBron James Más de 25.5 puntos @1.90');
   assert.equal(await takeSharedTicket(), null);
 });

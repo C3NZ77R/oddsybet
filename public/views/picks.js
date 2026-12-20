@@ -3,6 +3,7 @@
 // backtest (/api/picks). Arriba, plegado, el registro de Oddsy (/api/record): cómo le fue a cada pick del partido (★),
 // guardado antes de empezar y cerrado con ESPN.
 import { h, raw, fmtPct, fmtOdds, when, empty, ymd, hitBar, teamLogo, headshot, waIcon } from '../ui.js';
+import { settings, kellyStake, cop } from '../prefs.js';
 import { RG_LINE } from '../shell.js';
 
 import { pickText } from '../picktext.js';
@@ -39,7 +40,15 @@ const hex = (c) => (/^#?[0-9a-f]{6}$/i.test(c ?? '') ? `#${String(c).replace('#'
 // Escudo del equipo; en tenis, la foto del jugador (photo de /api/games) o sus iniciales.
 const crest = (t, tennis) => (tennis ? headshot({ headshot: t?.photo, name: t?.name }, { size: 44 }) : teamLogo(t, { size: 44 }));
 
+// Stake sugerido con el banco de Ajustes: Kelly fraccional con la p de Oddsy y la cuota de Betano, solo con ventaja.
+export function stakeText(p, s = settings()) {
+  if (!s.bankroll || p.suspect || p.betano == null) return '';
+  const k = kellyStake({ p: p.p, odds: p.betano, bankroll: s.bankroll, frac: s.kelly });
+  return k ? h`<div><dt title="Kelly fraccional con tu banco de Ajustes, con tope del 2 %">Stake sugerido</dt><dd><b>${cop(k.stake)}</b> <small>${(k.fraction * 100).toFixed(1)} % del banco</small></dd></div>` : '';
+}
+
 function pickRow(p, g, why) {
+  const card = { title: pickText(p, g), sub: g ? `${g.home?.name ?? ''} vs ${g.away?.name ?? ''}` : '', pct: fmtPct(p.p, 0), odds: fmtOdds(p.minOdds), when: g?.start ? when(g.start) : '' };
   return h`<li class="pk-pick tone-${toneOf(p.p)}${p.featured ? ' pk-top' : ''}">
     ${p.featured ? h`<span class="pk-badge" title="Mejor predicción del partido: la que cuenta en el registro de Oddsy"><span aria-hidden="true">★</span> Pick del partido</span>` : ''}
     <div class="pk-line"><span class="pk-name">${pickText(p, g)}</span><b class="pk-pct"><span class="sr-only">Probabilidad </span>${fmtPct(p.p, 0)}</b></div>
@@ -47,7 +56,9 @@ function pickRow(p, g, why) {
     <dl class="pk-facts">
       <div><dt title="Apuesta solo si tu casa paga esta cuota o más">Cuota mínima</dt><dd><b>${fmtOdds(p.minOdds)}</b>${betanoText(p)}</dd></div>
       <div><dt title="Cuántas veces se cumplió este tipo de pronóstico en el backtest">Acierto histórico</dt><dd>${recordText(p.record)}</dd></div>
+      ${stakeText(p)}
     </dl>${why ? h`<p class="pk-why">${why}</p>` : ''}
+    <button type="button" class="btn sm pk-share" data-share-card="${JSON.stringify(card)}">Compartir como imagen</button>
   </li>`;
 }
 

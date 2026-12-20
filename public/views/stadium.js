@@ -2,6 +2,8 @@
 // posiciones reales; entre jugadas espera. ESPN publica con ~6 min de atraso, así que es una repetición, no la transmisión.
 import { h, raw, esc, teamLogo, errorBox, empty } from '../ui.js';
 import { momentum, runs, heat, shotZones, newPlays, shooters, shotLine, attackNow } from '../estadio.js';
+import { keepAwake } from '../pwa.js';
+import { dataSaverOn } from '../prefs.js';
 
 const POLL_MS = 10_000;
 const STEP_MS = 1400; // una jugada de la cola por paso
@@ -463,6 +465,7 @@ export default async function stadium(el, { api, leagueInfo: lg, params }) {
   const poll = setInterval(() => {
     if (document.hidden || game?.status?.state === 'post') return; // un partido terminado ya no cambia
     load().then(paint);
-  }, POLL_MS);
-  return () => { stopped = true; clearInterval(poll); clearTimeout(pumpTimer); };
+  }, dataSaverOn() ? POLL_MS * 3 : POLL_MS);
+  const release = keepAwake(); // el estadio se mira sin tocar: la pantalla no se apaga
+  return () => { stopped = true; clearInterval(poll); clearTimeout(pumpTimer); release(); };
 }

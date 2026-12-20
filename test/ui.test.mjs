@@ -273,7 +273,13 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
     assert.ok(icon, `ícono de ${px}`);
     assert.deepEqual(size(icon.src), [px, px]);
   }
-  assert.ok(m.icons.some((i) => i.purpose?.includes('maskable')));
+  assert.ok(m.icons.some((i) => i.purpose === 'maskable'), 'maskable aparte del any');
+  assert.ok(!m.icons.some((i) => i.purpose === 'any maskable'), 'any maskable en un solo ícono está desaconsejado');
+  for (const i of m.icons) assert.equal(size(i.src)[0], Number(i.sizes.split('x')[0]), i.src);
+  const mono = m.icons.find((i) => i.purpose === 'monochrome');
+  assert.equal(readFileSync(pub(mono.src.slice(1)))[25], 6, 'monocromo con alfa (RGBA)');
+  for (const s of m.shortcuts) assert.deepEqual(size(s.icons[0].src), [96, 96]);
+  assert.equal(new Set(m.shortcuts.map((s) => s.icons[0].src)).size, m.shortcuts.length, 'un ícono distinto por atajo');
   const html = readFileSync(pub('index.html'), 'utf8');
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest"/);
   assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon\.png"/);
@@ -282,11 +288,16 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   const sw = readFileSync(pub('sw.js'), 'utf8');
   assert.match(sw, /addEventListener\('push'/);
   assert.match(sw, /addEventListener\('notificationclick'/);
-  assert.doesNotMatch(sw, /caches\.match\(event\.request/); // sin caché offline: el fetch solo atiende el pantallazo compartido
+  assert.match(sw, /badge: '\/icons\/badge-96\.png'/); // sin badge, Android pinta un cuadro blanco
+  assert.deepEqual(size('icons/badge-96.png'), [96, 96]);
+  assert.match(sw, /'\/offline\.html'/); // la página sin conexión va en el precache
+  assert.ok(readFileSync(pub('offline.html'), 'utf8').includes('offline.js'));
   assert.ok(sw.includes(`SHARE_PATH = '${m.share_target.action}'`), 'share_target apunta a la ruta que atiende sw.js');
   assert.equal(m.share_target.params.files[0].name, 'ticket');
   for (const s of m.shortcuts) assert.match(s.url, /^\/#\/(nba\/(picks|live)|mis-apuestas)$/);
-  assert.match(html, /serviceWorker\?\.register\('\/sw\.js'\)/); // al cargar: instalable y listo para recibir pantallazos
+  assert.match(html, /<script src="boot\.js"><\/script>/); // al cargar: instalable y listo para recibir pantallazos
+  assert.match(readFileSync(pub('boot.js'), 'utf8'), /serviceWorker\?\.register\('\/sw\.js'\)/);
+  assert.doesNotMatch(html, /<script>|onclick=/, 'sin scripts en línea: la CSP los bloquea');
   assert.match(sw, /clients\.claim\(\)/); // navigate() del clic necesita controlar la página abierta
 });
 

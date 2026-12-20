@@ -1,5 +1,5 @@
 // Estado del usuario en localStorage (con respaldo en memoria si el navegador lo bloquea).
-// Claves: picks, views, presets, league (última liga), heroSeen, track, betano.
+// Claves: picks, views, presets, league (última liga), heroSeen, track, betano, settings, rg.
 const PREFIX = 'oddsy.';
 const DEFAULTS = {
   picks: [], // [{ id, label, price (decimal), book, league, gameId, addedAt, shared? (vino de un enlace, sin verificar) }]
@@ -8,6 +8,8 @@ const DEFAULTS = {
   league: 'nba',
   track: null, // { deviceId, secret } del seguimiento de apuestas (avisos al celular)
   betano: null, // { at, lines: { 'jugador|stat': [línea, cuota Más, cuota Menos] } } (public/betano.js)
+  settings: {}, // ajustes de la persona (public/prefs.js normaliza y rellena lo que falte)
+  rg: {}, // juego responsable: { adult (fecha de la confirmación +18), pausedUntil, staked: { [día]: monto } } (public/prefs.js)
 };
 const MAX_VIEWS = 300;
 const mem = {};

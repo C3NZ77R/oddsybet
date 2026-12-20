@@ -42,6 +42,10 @@ export async function get(path, params = {}, { fresh = false } = {}) {
       clearTimeout(timer);
     }
     if (!res.ok) throw Object.assign(new Error(body?.error || `El servidor respondió ${res.status}.`), { status: res.status });
+    // sw.js marca la copia guardada que sirvió sin red: pwa.js lo avisa en la barra de estado.
+    const off = res.headers?.get?.('x-oddsy-offline');
+    if (typeof dispatchEvent === 'function' && typeof CustomEvent === 'function') dispatchEvent(new CustomEvent(off ? 'oddsy:offline' : 'oddsy:fresh', { detail: off && off !== '1' ? Date.parse(off) : null }));
+    if (off) return body; // la copia sin red no entra en la caché de 60 s: al volver la red se pide de nuevo
     cache.delete(url); // al final del Map: se saca primero la más vieja
     cache.set(url, { at: Date.now(), body });
     if (cache.size > MAX) cache.delete(cache.keys().next().value);
@@ -89,9 +93,11 @@ function flush(lg) {
 
 export const api = {
   get,
+  clear: () => cache.clear(), // deslizar para recargar: lo siguiente se pide de nuevo al servidor
   leagues: () => get('/api/leagues'),
   markets: (league, gameId, date, over = {}) => get('/api/markets', { league, game: gameId, date, ...over }),
   accuracy: () => get('/api/accuracy'),
+  calibration: (league) => get('/api/calibration', { league }),
   games: (league, date) => get('/api/games', { league, date }),
   game: (league, id) => get('/api/game', { league, id }),
   micro: (league, id) => get('/api/micro', { league, id }),

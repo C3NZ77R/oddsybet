@@ -1,26 +1,107 @@
-// Service worker de Oddsy: los avisos de las apuestas seguidas y recibir el pantallazo compartido desde otra app
-// (share_target del manifiesto). Sin caché offline: el único fetch que atiende es ese POST.
+// Service worker de Oddsy: caché sin conexión, avisos de las apuestas seguidas, el pantallazo o el texto compartido desde
+// otra app (share_target del manifiesto), avisos de versión nueva, reintentos sin red y precarga de los picks del día.
+//
+// Cachés por versión: scripts/build.mjs estampa VERSION (hash de public/) y PRECACHE en cada despliegue. Con VERSION
+// 'dev' (local, sin build) lo estático va primero a la red para no servir código viejo mientras se programa.
 // Los mismos nombres usa takeSharedTicket en track.js.
-const SHARE_PATH = '/compartir-ticket', SHARE_CACHE = 'oddsy-share', SHARED_TICKET = '/ticket-compartido';
+const VERSION = 'dev';
+const PRECACHE = ['/', '/offline.html'];
+const SHARE_PATH = '/compartir-ticket', SHARE_CACHE = 'oddsy-share', SHARED_TICKET = '/ticket-compartido', SHARED_TEXT = '/ticket-compartido-texto';
+const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api', API_MAX = 60;
+// Lo que nunca se guarda: en vivo cambia cada segundo, el chat y el seguimiento son personales.
+const NO_CACHE = /^\/api\/(live|plays|chat|track|picklog|betano|health|rum|errors)/;
+const KV_DB = 'oddsy-sw', OUTBOX = 'oddsy-outbox';
 
-self.addEventListener('install', () => self.skipWaiting());
-// Sin claim(), la página que activó los avisos no queda controlada hasta recargar y navigate() del clic falla.
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
-
-// Compartir un pantallazo a Oddsy: se guarda en Cache Storage y Mis apuestas lo lee al abrir (takeSharedTicket).
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'POST' || url.pathname !== SHARE_PATH) return;
-  event.respondWith((async () => {
-    const file = (await event.request.formData()).get('ticket');
-    if (file instanceof File && file.type.startsWith('image/')) {
-      const cache = await caches.open(SHARE_CACHE);
-      await cache.put(SHARED_TICKET, new Response(file, { headers: { 'content-type': file.type } }));
-    }
-    return Response.redirect(new URL('/#/mis-apuestas', self.location.origin).href, 303);
+self.addEventListener('install', (event) => {
+  // Sin skipWaiting en una versión nueva: la página muestra «Hay una versión nueva» y lo pide (message SKIP_WAITING),
+  // así nunca se mezclan módulos de dos despliegues. La primera instalación sí entra directo.
+  event.waitUntil((async () => {
+    const cache = await caches.open(STATIC_CACHE);
+    await cache.addAll(PRECACHE).catch(() => {}); // sin red al instalar: se llena con el uso
+    if (!self.registration?.active) await self.skipWaiting();
   })());
 });
+// Sin claim(), la página que activó los avisos no queda controlada hasta recargar y navigate() del clic falla.
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  const keep = new Set([STATIC_CACHE, API_CACHE, SHARE_CACHE]);
+  for (const k of await caches.keys()) if (!keep.has(k)) await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'kv') event.waitUntil(kvSet(event.data.key, event.data.value));
+  if (event.data?.type === 'outbox') event.waitUntil(queue(event.data.request));
+});
 
+// ---------- fetch ----------
+self.addEventListener('fetch', (event) => {
+  const req = event.request, url = new URL(req.url);
+  if (req.method === 'POST' && url.pathname === SHARE_PATH) return event.respondWith(shared(req));
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // POST, CDN de terceros: directo a la red
+  if (url.pathname.startsWith('/api/')) {
+    if (NO_CACHE.test(url.pathname)) return;
+    return event.respondWith(networkFirst(req, API_CACHE, API_MAX));
+  }
+  if (req.mode === 'navigate') return event.respondWith(page(req));
+  if (VERSION === 'dev') return event.respondWith(networkFirst(req, STATIC_CACHE));
+  event.respondWith(cacheFirst(req));
+});
+
+// Compartir un pantallazo (o el texto de la apuesta) a Oddsy: se guarda en Cache Storage y Mis apuestas lo lee al abrir.
+async function shared(req) {
+  const form = await req.formData();
+  const file = form.get('ticket');
+  const cache = await caches.open(SHARE_CACHE);
+  if (file instanceof File && file.type.startsWith('image/')) {
+    await cache.put(SHARED_TICKET, new Response(file, { headers: { 'content-type': file.type } }));
+  } else {
+    const text = [form.get('title'), form.get('text'), form.get('url')].filter((v) => typeof v === 'string' && v.trim()).join('\n').slice(0, 4000);
+    if (text) await cache.put(SHARED_TEXT, new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } }));
+  }
+  return Response.redirect(new URL('/#/mis-apuestas', self.location.origin).href, 303);
+}
+
+async function networkFirst(req, name, max) {
+  const cache = await caches.open(name);
+  try {
+    const res = await fetch(req);
+    if (res.ok) {
+      await cache.put(req, res.clone());
+      if (max) trim(cache, max);
+    }
+    return res;
+  } catch (err) {
+    const hit = await cache.match(req);
+    if (!hit) throw err;
+    // La página sabe que es una copia guardada (api.js lo avisa con «Sin conexión: datos de las HH:MM»).
+    const headers = new Headers(hit.headers);
+    headers.set('x-oddsy-offline', hit.headers.get('date') || '1');
+    return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
+  }
+}
+async function trim(cache, max) {
+  const keys = await cache.keys();
+  for (const k of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(k);
+}
+async function cacheFirst(req) {
+  const cache = await caches.open(STATIC_CACHE);
+  const hit = await cache.match(req, { ignoreSearch: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
+}
+// Navegación: red primero (index.html cambia con cada despliegue); sin red, el shell guardado o la página sin conexión.
+async function page(req) {
+  try {
+    return await fetch(req);
+  } catch {
+    const cache = await caches.open(STATIC_CACHE);
+    return (await cache.match('/')) ?? (await cache.match('/offline.html')) ?? new Response('Sin conexión', { status: 503 });
+  }
+}
+
+// ---------- avisos ----------
 self.addEventListener('push', (event) => {
   let msg = {};
   try {
@@ -28,18 +109,29 @@ self.addEventListener('push', (event) => {
   } catch {
     msg = { body: event.data?.text() ?? '' };
   }
-  event.waitUntil(self.registration.showNotification(msg.title || 'Oddsy', {
-    body: msg.body || '',
-    tag: msg.tag, // el aviso nuevo de una apuesta reemplaza al anterior en la bandeja
-    data: { url: msg.url || '/#/mis-apuestas' },
-    icon: '/icons/icon-192.png',
-    lang: 'es-CO',
-  }));
+  const tag = msg.tag;
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(msg.title || 'Oddsy', {
+      body: msg.body || '',
+      tag, // el aviso nuevo de una apuesta reemplaza al anterior en la bandeja
+      renotify: !!tag, // y aun así suena: si no, el reemplazo llega callado
+      timestamp: Date.now(),
+      data: { url: msg.url || '/#/mis-apuestas', bet: msg.bet ?? null },
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png', // sin esto, Android pinta un cuadro blanco en la barra de estado
+      // Silenciar solo existe mientras la apuesta sigue: un aviso final no tiene nada que callar.
+      actions: msg.bet && !msg.final ? [{ action: 'open', title: 'Ver apuesta' }, { action: 'mute', title: 'Silenciar' }] : [{ action: 'open', title: 'Ver apuesta' }],
+      lang: 'es-CO',
+    }),
+    // Número en el ícono: apuestas que siguen en juego en este celular (lo manda el tick).
+    Number.isInteger(msg.active) && self.navigator?.setAppBadge ? (msg.active ? self.navigator.setAppBadge(msg.active) : self.navigator.clearAppBadge()).catch(() => {}) : null,
+  ]));
 });
 
 // Tocar el aviso: enfoca una ventana de Oddsy abierta y la lleva a "Mis apuestas"; si no hay, abre una.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  if (event.action === 'mute') return event.waitUntil(mute(event.notification.data?.bet));
   const url = new URL(event.notification.data?.url || '/#/mis-apuestas', self.location.origin).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -51,3 +143,72 @@ self.addEventListener('notificationclick', (event) => {
     return self.clients.openWindow(url);
   })());
 });
+
+// Silenciar desde el aviso, sin abrir la app: con el id y el secreto que la página dejó en IndexedDB (track.js).
+async function mute(bet) {
+  const track = await kvGet('track');
+  if (!bet || !track) return;
+  const request = { url: '/api/track/mute', method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': track.deviceId, 'x-device-secret': track.secret }, body: JSON.stringify({ id: bet }) };
+  try {
+    const res = await fetch(request.url, request);
+    if (!res.ok && res.status >= 500) throw new Error(String(res.status));
+  } catch {
+    await queue(request); // sin red: se manda cuando vuelva (Background Sync)
+  }
+}
+
+// ---------- reintentos sin red (Background Sync) ----------
+// La página manda aquí lo que no pudo enviar (borrar una apuesta, silenciarla); el navegador dispara 'sync' al volver la red.
+async function queue(request) {
+  await idb('readwrite', (s) => s.add({ ...request, at: Date.now() }));
+  await self.registration.sync?.register(OUTBOX).catch(() => {});
+}
+self.addEventListener('sync', (event) => {
+  if (event.tag === OUTBOX) event.waitUntil(flush());
+});
+async function flush() {
+  const items = await idb('readonly', (s) => s.getAll());
+  for (const it of items ?? []) {
+    if (Date.now() - it.at > 3 * 86_400_000) { await idb('readwrite', (s) => s.delete(it.id)); continue; } // viejo: se descarta
+    const res = await fetch(it.url, { method: it.method, headers: it.headers, body: it.body }); // sin red lanza: el navegador reintenta
+    if (res.ok || res.status < 500) await idb('readwrite', (s) => s.delete(it.id));
+  }
+}
+
+// ---------- precarga de los picks del día (Periodic Background Sync, Android instalado) ----------
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag !== 'oddsy-picks') return;
+  event.waitUntil((async () => {
+    const leagues = [...new Set(['nba', (await kvGet('league')) || 'nba'])];
+    const cache = await caches.open(API_CACHE);
+    await Promise.all(leagues.map(async (lg) => {
+      const req = new Request(`/api/picks?league=${encodeURIComponent(lg)}`);
+      const res = await fetch(req).catch(() => null);
+      if (res?.ok) await cache.put(req, res);
+    }));
+  })());
+});
+
+// ---------- IndexedDB mínimo: un almacén de claves (kv) y la cola de reintentos (outbox) ----------
+function open() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(KV_DB, 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('kv');
+      r.result.createObjectStore('outbox', { keyPath: 'id', autoIncrement: true });
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function tx(store, mode, fn) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode), req = fn(t.objectStore(store));
+    t.oncomplete = () => { db.close(); resolve(req?.result); };
+    t.onerror = () => { db.close(); reject(t.error); };
+  });
+}
+const idb = (mode, fn) => tx('outbox', mode, fn);
+const kvGet = (key) => tx('kv', 'readonly', (s) => s.get(key)).catch(() => null);
+const kvSet = (key, value) => tx('kv', 'readwrite', (s) => s.put(value, key)).catch(() => {});

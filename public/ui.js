@@ -7,6 +7,7 @@
 // - Los helpers interactivos (dropdown, sortableTable) devuelven un HTMLElement:
 //   se insertan con append(), no dentro de h`...`.
 import { leagueById } from './leagues.js';
+import { settings, formatOdds, dataSaverOn } from './prefs.js';
 
 const SAFE = Symbol.for('oddsy.safe');
 class Safe {
@@ -33,10 +34,10 @@ const hexColor = (c) => (typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c) ? `
 const initials = (s) => String(s ?? '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
 // ---------- formato ----------
-// Oddsy solo muestra cuota decimal.
+// Las cuotas se guardan y se calculan en decimal; fmtOdds solo cambia cómo se muestran.
+// Formato elegido en Ajustes: decimal (por defecto) o americana. La cuenta siempre se hace en decimal.
 export function fmtOdds(decimal) {
-  const d = Number(decimal);
-  return d > 1 && Number.isFinite(d) ? d.toFixed(2) : '—';
+  return formatOdds(decimal, settings().oddsFormat);
 }
 export const fmtPct = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '—' : `${(Number(x) * 100).toFixed(d)}%`);
 
@@ -143,7 +144,8 @@ function avatar(url, ini, size, cls, color, photo = null) {
   const data = safeUrl(url);
   const u = data && !dead.has(data) ? data : next && photos.get(next) === 'ok' ? next : '';
   const more = next && next !== u ? raw(` data-photo="${esc(next)}"`) : '';
-  // Sin imagen aún: iniciales; si hay /api/photo por probar, se cambia por la foto cuando cargue (abajo).
+  // Sin imagen aún (o con ahorro de datos): iniciales; si hay /api/photo por probar, se cambia por la foto cuando cargue (abajo).
+  if (dataSaverOn()) return h`<span class="avatar ${cls}" style="--sz:${size}px;--av:${bg}" aria-hidden="true">${ini}</span>`;
   if (!u) return h`<span class="avatar ${cls}" style="--sz:${size}px;--av:${bg}" aria-hidden="true"${more}>${ini}</span>`;
   return h`<img class="${cls}" src="${u}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" data-fallback="${ini}" data-av="${bg}"${more}>`;
 }

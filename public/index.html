@@ -12,9 +12,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Oddsy" />
   <meta name="theme-color" content="#000000" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <!-- Inter servida desde Oddsy: sin conexiones a Google antes del primer texto. -->
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/fonts.css" />
   <!-- Módulos base: el navegador los pide en paralelo en vez de descubrirlos import por import. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="api.js" />
@@ -23,6 +23,8 @@
   <link rel="modulepreload" href="leagues.js" />
   <link rel="modulepreload" href="betmath.js" />
   <link rel="modulepreload" href="stats.js" />
+  <link rel="modulepreload" href="prefs.js" />
+  <link rel="modulepreload" href="pwa.js" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="css/shell.css" />
   <link rel="stylesheet" href="css/props.css" />
@@ -34,12 +36,14 @@
   <link rel="stylesheet" href="css/seguir.css" />
   <link rel="stylesheet" href="css/stadium.css" />
   <link rel="stylesheet" href="css/chat.css" />
+  <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
   <a class="skip" href="#view" data-skip>Saltar al contenido</a>
 
   <header class="top">
     <a class="brand" href="#/nba/picks" aria-label="Oddsy Bet, inicio"><span class="logo" aria-hidden="true"></span> oddsy<b>bet</b></a>
+    <a class="icon-btn top-settings" href="#/ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></a>
   </header>
 
   <div class="shell">
@@ -81,6 +85,6 @@
 
   <script type="module" src="app.js"></script>
   <!-- Al cargar y no solo al activar avisos: así el celular puede instalar Oddsy y recibir pantallazos compartidos. -->
-  <script>navigator.serviceWorker?.register('/sw.js').catch(() => {});</script>
+  <script src="boot.js"></script>
 </body>
 </html>

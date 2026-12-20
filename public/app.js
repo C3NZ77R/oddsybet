@@ -12,11 +12,17 @@ import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initFabs } from './fabs.js';
 import { initTips } from './tips.js';
 import { initScrollHints } from './scrollhint.js';
+import { initPwa, buzz } from './pwa.js';
+import { initShareCards } from './sharecard.js';
+import { settings, isAdult, confirmAdult, pausedFor, addStake, overLimit, stakedToday, cop } from './prefs.js';
+import { initVitals } from './vitals.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
 const DETAIL_VIEWS = ['props', 'games', 'live'];
-const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP' };
+const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP', ajustes: 'Ajustes', precision: 'Precisión' };
+// Con la pausa voluntaria (Ajustes) estas vistas no muestran pronósticos.
+const PAUSED_VIEWS = new Set(['picks', 'props', 'live', 'insights', 'popular']);
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
 // El tenis solo tiene Partidos y Mejores apuestas (sin props, insights ni populares).
 const viewsOf = (lg) => (isLite(lg) ? ['games', 'picks'] : LEAGUE_VIEWS);
@@ -37,6 +43,8 @@ function parse(hash) {
   // '#/nba/seguir' era el arranque de las instalaciones viejas: no abre el panel, cae en parse → null y va a los pronósticos.
   if (seg[0] === 'mis-apuestas' && seg.length === 1) return r('mis-apuestas');
   if (seg[0] === 'tennis-rankings' && seg.length === 1) return r('tennis-rankings');
+  if (seg[0] === 'ajustes' && seg.length === 1) return r('ajustes');
+  if (seg[0] === 'precision' && seg.length === 1) return r('precision');
   if (seg[0] === 'tennis-player' && seg.length === 2) return r('tennis-player', null, seg[1]);
   const lg = leagueById(seg[0]);
   if (lg && viewsOf(lg).includes(seg[1]) && (seg.length === 2 || (seg.length === 3 && DETAIL_VIEWS.includes(seg[1])))) return r(seg[1], lg, seg[2]);
@@ -96,6 +104,13 @@ async function route() {
   setTitle(NAMES[r.name], r.league);
 
   const ctx = { league: league.id, leagueInfo: league, route: r.name, params: r.params, query: r.query, api, store, ui, navigate };
+  const paused = pausedFor();
+  if (paused && PAUSED_VIEWS.has(r.name)) { // pausa voluntaria: ni pronósticos ni cuotas hasta que termine
+    const d = Math.ceil(paused / 86_400_000);
+    el.innerHTML = h`<section class="card rg-pause"><h1>Estás en pausa</h1><p>Elegiste no ver pronósticos por un tiempo. Faltan ${d} ${d === 1 ? 'día' : 'días'}.</p><p>Puedes cambiar esto en <a href="#/ajustes">Ajustes</a> cuando termine.</p></section>`;
+    main.removeAttribute('aria-busy');
+    return;
+  }
   try {
     const mod = (await import(`./views/${r.name}.js`).catch((err) => {
       throw new Error(`No se pudo cargar la vista «${NAMES[r.name]}». ${err.message}`);
@@ -134,7 +149,9 @@ function updateChrome(r, league) {
   const chips = $('#leagues');
   chips.hidden = !r.league;
   if (r.league) {
-    chips.innerHTML = h`${LEAGUES.map((l) => h`<a href="#/${l.id}/${viewsOf(l).includes(r.name) ? r.name : 'games'}"${l.id === r.league.id ? raw(' aria-current="page"') : ''}>${l.title}</a>`)}`;
+    const fav = settings().favorites; // las favoritas de Ajustes van primero
+    const ordered = [...LEAGUES].sort((a, b) => Number(fav.includes(b.id)) - Number(fav.includes(a.id)));
+    chips.innerHTML = h`${ordered.map((l) => h`<a href="#/${l.id}/${viewsOf(l).includes(r.name) ? r.name : 'games'}"${l.id === r.league.id ? raw(' aria-current="page"') : ''}>${l.title}</a>`)}`;
     const cur = chips.querySelector('[aria-current]');
     if (cur) chips.scrollLeft = cur.offsetLeft - chips.offsetLeft - 16; // solo horizontal: no mueve la página
   }
@@ -225,8 +242,19 @@ function renderSlip() {
     </dl>
     <div data-pairs></div>
     <p class="slip-note"><b>${RG_LINE}</b></p>
+    ${stakeForm()}
     <div class="slip-actions"><button type="button" class="btn btn-primary" data-share>Compartir</button><button type="button" class="btn btn-wa" data-share-wa>${waIcon}WhatsApp</button><button type="button" class="btn" data-clear>Vaciar</button></div>`;
   renderPairs(picks);
+}
+
+// «Lo aposté»: registra el monto del día para el tope diario de Ajustes (solo en este celular).
+function stakeForm() {
+  const { dailyLimit } = settings(), today = stakedToday();
+  return h`<form class="slip-stake" data-stake>
+    <label><span>¿Cuánto apostaste?</span><input type="number" name="amount" inputmode="numeric" min="0" step="1000" placeholder="COP" required></label>
+    <button type="submit" class="btn sm">Registrar</button>
+    <small>Hoy: ${cop(today)}${dailyLimit ? ` de ${cop(dailyLimit)} (tu tope)` : ''}</small>
+  </form>`;
 }
 
 // Props del mismo partido: cuánto acierta uno cuando acierta el otro, con los game logs de los dos jugadores.
@@ -326,9 +354,22 @@ $('#slip').addEventListener('click', (e) => {
   if (e.target.closest('[data-drop-shared]')) { store.set('picks', store.get('picks').filter((p) => !p.shared)); $('#slipTitle').focus(); return; }
   if (e.target.closest('[data-clear]') && window.confirm('¿Vaciar el boleto?')) store.set('picks', []);
 });
+$('#slip').addEventListener('submit', (e) => {
+  if (!e.target.matches('[data-stake]')) return;
+  e.preventDefault();
+  const amount = Number(new FormData(e.target).get('amount'));
+  if (!(amount > 0)) return;
+  if (overLimit(amount) && !window.confirm(`Con ${cop(amount)} pasas tu tope diario de ${cop(settings().dailyLimit)}. Detenerse ahora es lo más sano. ¿Registrarlo igual?`)) return;
+  addStake(amount);
+  toast(`Registrado: ${cop(amount)}. Hoy llevas ${cop(stakedToday())}.`);
+  renderSlip();
+});
 wide.addEventListener('change', syncSlip);
 
 store.on('picks', renderSlip);
+store.on('picks', (v, prev) => { if ((v?.length ?? 0) > (prev?.length ?? 0)) buzz('add'); });
+store.on('rg', renderSlip);
+store.on('settings', () => { renderSlip(); if (lastRoute) updateChrome(parse(lastRoute) ?? { league: null }, lastLeague()); });
 
 window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
 // Tocar un aviso con Oddsy abierto: el service worker pide abrir Mis apuestas (sin sacar a la persona de su vista).
@@ -337,10 +378,65 @@ navigator.serviceWorker?.addEventListener('message', (e) => {
   if (hash === BETS_HASH) openSlip('apuestas');
   else if (hash) location.hash = hash;
 });
+// ---------- deslizar entre ligas ----------
+// Un deslizamiento horizontal claro sobre la vista pasa a la liga vecina (en el orden de los chips), en la misma vista.
+// No cuenta si empieza sobre algo que ya se desliza de lado (tablas, chips, gráficos).
+function scrollsX(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && getComputedStyle(n).overflowX !== 'visible') return true;
+  return false;
+}
+function initSwipe() {
+  let x0 = null, y0 = 0, t0 = 0;
+  $('#view').addEventListener('touchstart', (e) => {
+    x0 = e.touches.length === 1 && !scrollsX(e.target) && !e.target.closest('input, select, textarea, [data-no-swipe]') ? e.touches[0].clientX : null;
+    y0 = e.touches[0]?.clientY ?? 0; t0 = Date.now();
+  }, { passive: true });
+  $('#view').addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 90 || Math.abs(dy) > 45 || Date.now() - t0 > 600) return;
+    const r = parse(location.hash);
+    if (!r?.league || r.params.id) return; // solo en las listas de una liga, no en un detalle
+    const chips = [...document.querySelectorAll('#leagues a')];
+    const i = chips.findIndex((a) => a.getAttribute('aria-current'));
+    const next = chips[i + (dx < 0 ? 1 : -1)];
+    if (!next) return;
+    buzz('tap');
+    location.hash = next.getAttribute('href');
+  }, { passive: true });
+}
+
+// ---------- mayoría de edad ----------
+// Oddsy habla de apuestas: la primera vez pide confirmar +18 (política de Google Play y ley colombiana). Se guarda en el
+// navegador; sin confirmar, no se monta ninguna vista.
+function ageGate() {
+  if (isAdult()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'age-gate';
+    d.setAttribute('aria-labelledby', 'ageTitle');
+    d.innerHTML = String(h`<h2 id="ageTitle">Oddsy es solo para mayores de 18 años</h2>
+      <p>Aquí hay estadísticas y probabilidades de apuestas deportivas. Ninguna apuesta es segura: juega solo lo que puedas perder.</p>
+      <div class="age-btns"><button type="button" class="btn btn-primary" data-adult>Soy mayor de 18</button><button type="button" class="btn" data-minor>Soy menor</button></div>`);
+    document.body.append(d);
+    d.addEventListener('cancel', (e) => e.preventDefault()); // Escape no lo salta
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('[data-adult]')) { confirmAdult(); d.close(); d.remove(); resolve(); }
+      if (e.target.closest('[data-minor]')) d.innerHTML = String(h`<h2 id="ageTitle">Vuelve cuando seas mayor de edad</h2><p>Oddsy no está disponible para menores de 18 años.</p>`);
+    });
+    d.showModal();
+  });
+}
+
 syncSlip();
 renderSlip();
 initChat();
 initFabs();
 initTips();
 initScrollHints();
-route();
+initSwipe();
+initShareCards(toast);
+initPwa({ toast, refresh: () => { api.clear?.(); return route(); } });
+initVitals();
+ageGate().then(route);

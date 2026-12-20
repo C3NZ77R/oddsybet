@@ -21,6 +21,7 @@ import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
+import { getCalibration } from './lib/calibration.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -96,6 +97,8 @@ const ROUTES = {
     return short(await getPicks(league, { date, model, book }), book?.failed || modelDegraded());
   },
   '/api/accuracy': async () => ({ source: 'oddsy', data: getAccuracy() }),
+  // «Cuando Oddsy dice X %, acertó Y %»: deciles del backtest publicado (docs/accuracy-bins.json); null sin datos de la liga.
+  '/api/calibration': async (url) => ({ source: 'oddsy', data: await getCalibration(leagueParam(url)) }),
   // Registro de picks de la liga (lib/picklog.mjs); sin Supabase, data null y la vista no lo muestra.
   '/api/record': async (url) => {
     const league = leagueParam(url);
@@ -151,7 +154,7 @@ const ROUTES = {
 };
 
 // Caché compartida en la CDN de Vercel (la memoria de cada instancia no se comparte): los ratings piden un calendario por equipo.
-const EDGE_S = { '/api/live': 10, '/api/plays': 10, '/api/games': 15, '/api/game': 15, '/api/markets': 1800, '/api/picks': 1800, '/api/record': 300, '/api/props': 1800, '/api/accuracy': 86400, '/api/tennis/rankings': 3600, '/api/tennis/player': 1800, '/api/micro': 1800 };
+const EDGE_S = { '/api/live': 10, '/api/plays': 10, '/api/games': 15, '/api/game': 15, '/api/markets': 1800, '/api/picks': 1800, '/api/record': 300, '/api/props': 1800, '/api/accuracy': 86400, '/api/calibration': 86400, '/api/tennis/rankings': 3600, '/api/tennis/player': 1800, '/api/micro': 1800 };
 const json = (res, status, body, edge = 0) => res.writeHead(status, {
   'content-type': 'application/json; charset=utf-8',
   'x-content-type-options': 'nosniff',
