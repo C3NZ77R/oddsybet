@@ -1,7 +1,7 @@
 // Ficha de jugador ATP (#/tennis-player/{id}) o WTA (…?tour=wta): ranking, puntos y Elo (general y por superficie), % de "más de X" en
 // L5/L10/L20 para games totales, games ganados y sets ganados, y tabla de los últimos partidos con filtro de superficie.
 // Datos de /api/tennis/player.
-import { h, hitBar, dropdown, sortableTable, teamLogo, sourceBadge } from '../ui.js';
+import { h, hitBar, dropdown, sortableTable, teamLogo } from '../ui.js';
 import { STATS } from '../stats.js';
 import { keyMoments, MOMENTS } from '../tennis-micro.js';
 
@@ -65,7 +65,7 @@ export function momentsHtml(matches, id) {
   return h`<ul class="tn-hits tn-moments">${MOMENTS.map(([key, label, note]) => {
     const { k, n } = km[key];
     return h`<li><b title="${note}">${label}</b>${hitBar(n ? k / n : null, { label: true })}<small>${n ? `${k} de ${n}` : 'sin casos'}${n && n < MIN_N ? ' · muestra pequeña' : ''}</small></li>`;
-  })}</ul><p class="tn-muted">En ${km.n} partidos terminados, sin retiros. ESPN no publica el punto a punto: el detalle llega hasta el set.</p>`;
+  })}</ul><p class="tn-muted">En ${km.n} partidos terminados, sin retiros.</p>`;
 }
 
 const columns = (q = '') => [
@@ -90,7 +90,7 @@ export default {
     const state = { surface: '', stat: 'total_games', line: LINES.total_games[0] };
     el.innerHTML = h`<a class="gm-back" href="#/tennis-rankings${q}">← Ranking ${wta ? 'WTA' : 'ATP'}</a>
       ${headHtml(data)}
-      <div class="toolbar" data-bar><span class="tn-muted">${sourceBadge('espn')} Elo: nivel del jugador según Oddsy, con sus partidos desde 2018</span></div>
+      <div class="toolbar" data-bar></div>
       <section class="card tn-sec"><h2 data-title></h2><div data-hits></div></section>
       <section class="card tn-sec"><h2>Momentos clave</h2><div data-moments></div></section>
       <section class="tn-sec"><h2>Últimos partidos</h2><div data-table></div></section>`;

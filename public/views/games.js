@@ -15,7 +15,7 @@ const SURF = { hard: 'Dura', clay: 'Arcilla', grass: 'Hierba' };
 const REFRESH_MS = 60_000;
 const REC_ORDER = ['overall', 'home', 'road', 'vsconf', 'vsdiv'];
 const REC_LABEL = { overall: 'Total', home: 'Local', road: 'Visita', vsconf: 'Conferencia', vsdiv: 'División' };
-const NO_PUBLISH = 'Aún no mostramos cuotas en esta liga: Oddsy todavía no supera a los resultados de la temporada pasada';
+const NO_PUBLISH = 'Sin cuotas en esta liga';
 const SOON_H = [3, 12, 24]; // «Empiezan en»: ventanas en horas
 const SPORT_ES = { soccer: 'Fútbol', basketball: 'Básquet', tennis: 'Tenis' };
 
@@ -27,9 +27,6 @@ const signed = (x) => (x == null ? '' : x > 0 ? `+${x}` : x === 0 ? 'PK' : Strin
 const lineTxt = (m, s) => (m.key.startsWith('ou') ? s.line : signed(s.line)); // totales sin signo
 // Mercado principal de la tarjeta: 1X2 en fútbol, ganador en el resto.
 export const mainMarket = (markets) => markets?.find((m) => m.key === '1x2') ?? markets?.find((m) => m.key === 'ml') ?? null;
-export const accText = (acc) => (acc?.brier != null
-  ? `Precisión de Oddsy: Brier ${acc.brier.toFixed(3)} en ${acc.n} partidos jugados (menos es mejor). Con solo los resultados de la temporada pasada: ${acc.baseline?.brier?.toFixed(3) ?? '—'}.`
-  : 'Precisión de Oddsy: aún sin medir en esta liga.');
 // items = [{ g, l, date }]: los que siguen sin empezar y arrancan en las próximas `hours` horas, sin repetidos y por hora.
 export const startingSoon = (items, hours, now = Date.now()) => [...new Map(items
   .filter(({ g }) => g.status?.state === 'pre' && Date.parse(g.start) > now && Date.parse(g.start) <= now + hours * 3_600_000)
@@ -107,14 +104,13 @@ export function mainParts(g, mk, ctx) {
   const cell = (s) => `<span class="gm-pct${s === top ? ' gm-fav1' : ''}">${esc(ui.fmtPct(s.p, 0))}</span>${selBtn(g, m, s, ctx)}`;
   const [first, last] = sidesOf(ctx.tennis);
   const rows = [sel[first], sel.draw, sel[last]].filter(Boolean);
-  const a = mk.accuracy;
   return {
     mkh: `<span>${esc(m.label)}</span><span class="gm-odds" aria-hidden="true"><span class="gm-pct">Prob.</span><span class="gm-colb">Oddsy</span></span>`,
     home: cell(sel.home),
     away: cell(sel.away),
     draw: sel.draw ? `<div class="gm-team"><span class="gm-xicon" aria-hidden="true">X</span><span class="gm-tname"><b>Empate</b></span><span class="gm-odds">${cell(sel.draw)}</span></div>` : '',
     main: `<div class="gm-split" aria-hidden="true">${rows.map((s) => `<i${s === top ? ' class="gm-fav1"' : ''} style="flex-grow:${(s.p * 100).toFixed(1)}"></i>`).join('')}</div>`,
-    acc: a?.brier != null ? `<small class="gm-acc-chip" title="${esc(accText(a))}">Brier ${a.brier.toFixed(3)} vs ${a.baseline?.brier?.toFixed(3) ?? '—'}</small>` : '',
+    acc: '',
   };
 }
 // Llegaron las cuotas: llena los huecos de la tarjeta ya pintada (sin redibujarla, así no se pierden las tendencias).
@@ -171,12 +167,11 @@ export const refocus = (list, spot) => {
 async function renderList(root, ctx, lg, state) {
   const { api } = ctx;
   const tennis = lg.sport === 'tennis';
-  root.innerHTML = `<header class="gm-header"><h1>Partidos · ${esc(lg.title)}</h1>${lg.id === 'atp' ? '<a class="gm-more" href="#/tennis-rankings">Ranking ATP →</a>' : ''}<span class="gm-badges" data-badges></span></header>
+  root.innerHTML = `<header class="gm-header"><h1>Partidos · ${esc(lg.title)}</h1>${lg.id === 'atp' ? '<a class="gm-more" href="#/tennis-rankings">Ranking ATP →</a>' : ''}</header>
     <nav class="gm-dates gm-soon" aria-label="Empiezan pronto" data-soonbar></nav>
     <nav class="gm-dates" aria-label="Fechas" data-dates></nav>
     <p class="gm-livebar" data-livebar hidden><button type="button" class="btn sm" data-pause aria-pressed="false">Pausar actualización</button></p>
-    <div class="gm-list" data-list>${ui.loading()}</div>
-    <p class="gm-src" data-note hidden></p>`;
+    <div class="gm-list" data-list>${ui.loading()}</div>`;
 
   const q = ctx.query;
   state.soon = SOON_H.find((h) => String(h) === q?.get('soon')) ?? 0; // 0: lista por fecha
@@ -190,7 +185,6 @@ async function renderList(root, ctx, lg, state) {
     if (r.status === 'fulfilled' && r.value?.length) byDate.set(ymd(days[i]), r.value);
   });
 
-  root.querySelector('[data-badges]').innerHTML = ui.sourceBadge(lg.id === 'challenger' ? 'livescore' : 'espn') + ui.sourceBadge('oddsy');
   const pc = { league: lg.id, store: ctx.store, picks: [], tennis };
   state.cleanups.push(syncPicks(root, pc));
   // Cuotas del modelo por liga y fecha: se piden al dibujar y quedan en caché.
@@ -269,15 +263,12 @@ async function renderList(root, ctx, lg, state) {
     pc.picks = [];
     list.innerHTML = games.map((g) => cardHtml(g, lg.id, { mk: null, ctx: pc, date })).join('');
     watchTrends(list);
-    const note = root.querySelector('[data-note]');
     marketsOf(date).then((mk) => {
       if (state.dead || my !== state.draw) return;
       for (const g of games) {
         const card = list.querySelector(`.gm-card[data-id="${CSS.escape(String(g.id))}"]`);
         if (card) fillMain(card, g, mk, pc);
       }
-      note.textContent = mk.error || mk.accuracy?.publish === false ? '' : accText(mk.accuracy);
-      note.hidden = !note.textContent;
       // Con las cuotas ya puestas la tarjeta queda como estaba; si el usuario no movió el foco, vuelve a su sitio.
       if (!document.activeElement || document.activeElement === document.body) refocus(list, spot);
     });
@@ -291,7 +282,6 @@ async function renderList(root, ctx, lg, state) {
     const list = root.querySelector('[data-list]');
     list.innerHTML = ui.loading();
     root.querySelector('[data-livebar]').hidden = true;
-    root.querySelector('[data-note]').hidden = true;
     const pairs = LEAGUES.filter((l) => l.sport === sport).flatMap((l) => days.slice(0, 2).map((d) => [l, ymd(d)]));
     const got = await Promise.allSettled(pairs.map(([l, date]) => api.games(l.id, date).then(dataOf)));
     if (state.dead || my !== state.draw) return;
@@ -407,27 +397,20 @@ export function marketTables(d, mk, ctx, trends = {}) {
     // suspect: ventaja de más de 25 %, casi siempre un mal emparejamiento; se muestra la cuota sin prometer la ventaja.
     return `<td>${esc(ui.fmtOdds(price))} <small class="${!s.suspect && e > 0 ? 'pos' : 'pp-na'}">${s.suspect ? 'por verificar' : `${e > 0 ? '+' : ''}${Math.round(e * 100)} %`}</small></td>`;
   };
-  const agoOf = (at) => ui.ago(new Date(at).toISOString());
   // Qué tan confirmadas están las líneas: lectura fresca del servidor, cuotas del marcador, lectura vieja o ninguna.
-  const note = read?.fresh ? `<p class="gm-src" data-betano="ok">Líneas confirmadas en Betano ${esc(agoOf(read.at))}</p>`
-    : bt ? `<p class="gm-src" data-betano="marcador">Cuotas de Betano de tu marcador, de ${esc(agoOf(saved.at))}</p>`
-    : read ? `<p class="gm-note" data-betano="vieja">Lectura de Betano de ${esc(agoOf(read.at))}: líneas estimadas</p>`
-    : '<p class="gm-note" data-betano="no">Líneas estimadas: sin lectura de Betano</p>';
   const head = `<thead><tr><th scope="col">Opción</th><th scope="col">Probabilidad</th><th scope="col">Justa</th><th scope="col">Oddsy</th>${col ? '<th scope="col">Betano</th>' : ''}</tr></thead>`;
   const row = (m, s, top) => `<tr${s === top ? ' class="gm-top1"' : ''}><th scope="row">${esc(selName(d, s))}${s.line != null ? ` <span class="gm-line">${esc(lineTxt(m, s))}</span>` : ''}${s === top ? ' <small class="gm-tag">Más probable</small>' : ''}</th>
     <td><span class="gm-pc"><span class="gm-pbar" aria-hidden="true"><i style="width:${(s.p * 100).toFixed(1)}%"></i></span>${esc(ui.fmtPct(s.p))}</span></td><td>${esc(ui.fmtOdds(s.fair))}</td><td>${selBtn(d, m, s, ctx)}</td>${col ? btCell(m, s) : ''}</tr>`;
   const seen = new Set(), main = mainTotal(mk.data.markets);
   // x.mkt: cotizado con la línea del mercado (lib/book.mjs); la línea misma no se muestra.
-  return `${note}<p class="gm-src">${ui.sourceBadge('oddsy')}${mk.data.x?.mkt ? ' <small title="Con la línea del mercado: en el backtest acierta más que el modelo solo">línea del mercado</small>' : ''}</p>`
-    + mk.data.markets.map((m, i) => {
+  return mk.data.markets.map((m, i) => {
       // La tendencia del total va en la línea principal (fútbol tiene 0.5 a 5.5), no en la primera.
       const t = !seen.has(m.key) && (m.key !== 'ou' || m.selections[0].line === main) && trends[m.key];
       if (t) seen.add(m.key);
       const top = m.selections.reduce((a, b) => (b.p > a.p ? b : a));
       return `<details class="gm-mk gm-acc"${i ? '' : ' open'}><summary><h3>${esc(m.label)}</h3><span class="gm-fav" title="Opción más probable">${esc(selLabel(d, m, top))} · ${esc(ui.fmtPct(top.p))}</span></summary>
         <div class="scroll"><table class="gm-mt">${head}<tbody>${m.selections.map((s) => row(m, s, top)).join('')}</tbody></table></div>${t || ''}</details>`;
-    }).join('')
-    + `<p class="gm-src">${esc(accText(mk.accuracy))}</p>`;
+    }).join('');
 }
 
 // Detalle de un partido de tenis: jugadores (enlace a su ficha), torneo y todos los mercados del modelo.
@@ -571,7 +554,7 @@ export function microHtml(d, m) {
   // Una celda es un texto o [texto, nota]: la nota va debajo para que la tabla quepa en 375 px.
   const cell = (v) => (Array.isArray(v) ? `${esc(v[0])}<br><small class="gm-rank">${esc(v[1])}</small>` : esc(v));
   const plain = head.replace(/<th scope="col">[^<]*<\/th>/, '<th scope="col">Situación</th>');
-  const sample = `<p class="gm-src">Últimos partidos de cada equipo: ${sides.map((s, i) => `${esc(d[s].abbr || d[s].name)} ${n[i]}`).join(' · ')}. Son conteos, no probabilidades de Oddsy.</p>`;
+  const sample = `<p class="gm-src">Últimos partidos de cada equipo: ${sides.map((s, i) => `${esc(d[s].abbr || d[s].name)} ${n[i]}`).join(' · ')}..</p>`;
   if (m.sport === 'soccer') {
     const rec = (r) => (r.n ? [`${r.w}G ${r.d}E ${r.l}P`, `en ${r.n}`] : 'ninguno');
     return sample
@@ -646,7 +629,7 @@ async function renderDetail(root, ctx, lg, id, state) {
     try {
       const r = await propsP;
       if (state.dead) return;
-      slot.innerHTML = (r.source ? `<p class="gm-src">${ui.sourceBadge(r.source)}</p>` : '') + propsHtml(dataOf(r) ?? [], lg.id, id, lg.sport, slot.dataset.props);
+      slot.innerHTML = propsHtml(dataOf(r) ?? [], lg.id, id, lg.sport, slot.dataset.props);
     } catch (err) {
       if (!state.dead) slot.innerHTML = ui.errorBox(err);
       delete slot.dataset.done;

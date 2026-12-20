@@ -6,23 +6,20 @@ import { calcText, keepOrder, sigSort } from '../public/views/live.js';
 // Con la línea ya superada el modelo da «Más de» al 100 %: el valor esperado queda fijo por la cuota.
 const sig = (side) => ({ kind: 'normal', current: 70, rem: { mean: 10, variance: 20 }, side });
 
-test('calcText: habla del modelo, avisa del atraso y no promete ganancias', () => {
+test('calcText: probabilidades y valor esperado, sin promesas', () => {
   assert.match(calcText(sig('Over'), {}), /Escribe la línea/);
   const plain = calcText(sig('Over'), { line: '68.5' });
-  assert.match(plain, /^Según el modelo de Oddsy/);
-  assert.doesNotMatch(plain, /valor esperado/);
+  assert.match(plain, /^Más de 68\.5/);
+  assert.doesNotMatch(plain, /Valor esperado/);
 
   const up = calcText(sig('Over'), { line: '68.5', odds: '2' });
-  assert.match(up, /valor esperado con esa cuota es de \+100 %/);
-  assert.match(up, /atrasados y el modelo se puede equivocar/);
+  assert.match(up, /Valor esperado: \+100 %/);
   assert.doesNotMatch(up, /colchón/);
 
   const down = calcText(sig('Under'), { line: '68.5', odds: '2' });
-  assert.match(down, /es de -100 %/);
+  assert.match(down, /Valor esperado: -100 %/);
   for (const t of [up, down]) assert.doesNotMatch(t, /ganarías|perderías|no conviene/);
 
-  // Entre 0 y 5 % queda dentro del colchón que usa Mejores apuestas.
-  assert.match(calcText(sig('Over'), { line: '68.5', odds: '1.03' }), /\+3 %\. Es menos que el colchón del 5 %/);
 });
 
 test('keepOrder: lo que ya estaba no se mueve; lo nuevo entra al final según la regla', () => {

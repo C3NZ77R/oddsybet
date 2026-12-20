@@ -38,5 +38,4 @@ export function formTable(side) {
 
 // Sección del detalle con los dos jugadores (home = jugador A, primero).
 export const formSection = (g) => h`<section class="tf-sec" aria-labelledby="tf-title"><h2 id="tf-title">Últimos 5 partidos</h2>
-  <div class="tf-grid">${formTable(g.home)}${formTable(g.away)}</div>
-  <p class="tf-foot">Individuales primero; si no alcanzan, se completa con dobles. No incluye el circuito ITF.</p></section>`;
+  <div class="tf-grid">${formTable(g.home)}${formTable(g.away)}</div></section>`;

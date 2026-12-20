@@ -88,7 +88,7 @@ export function slipModel(picks) {
 // Texto para WhatsApp del boleto.
 export function slipText(picks, url, fmt) {
   const lines = picks.slice(0, 10).map((p) => `• ${p.label} @ ${fmt(p.price)}`);
-  return `Mis picks en Oddsy Bet (cuotas del modelo):\n${lines.join('\n')}\n${url}\n${RG_LINE}`;
+  return `Mis picks en Oddsy Bet:\n${lines.join('\n')}\n${url}\n${RG_LINE}`;
 }
 
 // Mínimo 7 s y más para textos largos (~60 ms por carácter).

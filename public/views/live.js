@@ -35,16 +35,14 @@ function paceText(sig, sport) {
 // Probabilidades con la línea que escribió el usuario y, con cuota, el valor esperado según el modelo (no una promesa).
 export function calcText(sig, v) {
   const line = parseLine(v.line);
-  if (line == null) return 'Escribe la línea que muestra tu casa ahora para ver qué tan probable es.';
+  if (line == null) return 'Escribe la línea.';
   const over = liveOver(sig.kind, sig.current, sig.rem, line);
   const p = sig.side === 'Over' ? over : 1 - over;
   const odds = parseOdds(v.odds);
-  const head = `Según el modelo de Oddsy: ${SIDE.Over} ${line}: ${fmtPct(over, 0)} · ${SIDE.Under} ${line}: ${fmtPct(1 - over, 0)}. Cuota justa para «${SIDE[sig.side]}»: ${p > 0.01 ? fmtOdds(1 / p) : '—'}.`;
+  const head = `${SIDE.Over} ${line}: ${fmtPct(over, 0)} · ${SIDE.Under} ${line}: ${fmtPct(1 - over, 0)}. Cuota justa para «${SIDE[sig.side]}»: ${p > 0.01 ? fmtOdds(1 / p) : '—'}.`;
   if (!odds) return head;
   const ev = Math.round(expectedValue(p, odds) * 100);
-  // Mejores apuestas pide 5 % sobre la justa por el error del modelo: aquí se dice lo mismo.
-  const cushion = ev > 0 && ev < 5 ? ' Es menos que el colchón del 5 % que Oddsy usa por el error del modelo.' : '';
-  return `${head} El valor esperado con esa cuota es de ${ev > 0 ? '+' : ''}${ev} %.${cushion} Los datos de ESPN van atrasados y el modelo se puede equivocar.`;
+  return `${head} Valor esperado: ${ev > 0 ? '+' : ''}${ev} %.`;
 }
 
 function sigCard(sig, sport, inputs) {
@@ -98,8 +96,7 @@ export default {
     const open = new Set(); // partidos con todas las señales a la vista
     let games = [], err = null, typedAt = 0, okAt = 0, paused = false, last = '', lastNote = '', order = [], sigOrder = [];
 
-    el.innerHTML = h`<header class="view-head"><div><h1>En vivo · ${lg.title}</h1>
-      <p class="hint"><small>ESPN publica las jugadas unos 6 minutos tarde: revisa el precio en tu casa antes de apostar.</small></p></div></header>
+    el.innerHTML = h`<header class="view-head"><div><h1>En vivo · ${lg.title}</h1></div></header>
       <div class="lv-bar"><span class="hint" data-age></span><button type="button" class="btn sm" data-pause aria-pressed="false">Pausar actualización</button></div>
       <p class="lv-note" role="status" data-note></p>
       <div data-body></div>`;

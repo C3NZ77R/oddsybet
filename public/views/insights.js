@@ -233,10 +233,9 @@ export default {
         ? shown.slice(0, page).map((it, i) => card(it, i, inSlip)).join('') + (rest > 0 ? `<button type="button" class="ins-more">Mostrar más (${rest})</button>` : '')
         : prog.loading ? '' : H(ui.empty(items.length ? 'Ninguna tendencia cumple los filtros.' : 'No hay tendencias para los próximos partidos.'));
       // Sin props de jugador (solo cubren los próximos 3 partidos de hoy) quedan solo los insights de equipo.
-      if (!prog.loading && !prog.props) listEl.insertAdjacentHTML('afterbegin', `<p class="hint">Por ahora solo hay tendencias de equipos.</p>`);
       root.querySelector('.ins-progress').innerHTML = prog.loading
         ? `Analizando ${prog.done} de ${prog.total || '…'} (partidos y jugadores)…`
-        : `${prog.games} partidos y ${prog.players} jugadores analizados${prog.failed ? ` · ${prog.failed} sin datos` : ''}. ${prog.source ? H(ui.sourceBadge(prog.source)) : ''}`;
+        : `${prog.games} partidos y ${prog.players} jugadores analizados${prog.failed ? ` · ${prog.failed} sin datos` : ''}.`;
       refreshOpts();
     }
     let pending = false;

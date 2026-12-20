@@ -135,8 +135,7 @@ export default {
           </div>
           <div class="sg-paste" data-pastebox hidden><label>Texto del ticket <textarea rows="5" maxlength="4000" data-text></textarea></label>
             <button type="button" class="btn" data-read-text>Leer el ticket</button></div>
-          ${busy ? h`<p class="sg-msg" role="status">Leyendo el ticket…</p>` : msg}
-          <p class="sg-note"><small>La foto la lee Gemini de Google, que puede revisar lo que se envía: antes de subirla, tapa tu usuario, el saldo y el número de ticket. Oddsy no guarda la foto ni el texto.</small></p>`;
+          ${busy ? h`<p class="sg-msg" role="status">Leyendo el ticket…</p>` : msg}`;
         return;
       }
       box.innerHTML = h`<h2>Revisa tu apuesta</h2>

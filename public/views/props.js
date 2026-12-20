@@ -167,7 +167,6 @@ function mount(el) {
 
 // --- líneas de Betano ---
 const BIG_EDGE = 0.15;
-const BT_NOTE = 'Betano: su cuota y la ventaja (probabilidad Oddsy × cuota − 1). Arriba de 15 % suele ser algo que Oddsy no sabe (lesiones, minutos): revísalo antes de apostar.';
 const edgeHtml = (e, tag = 'small') => `<${tag} class="${e > BIG_EDGE ? 'pp-ev-big' : e > 0 ? 'pos' : 'pp-na'}">${e > 0 ? '+' : ''}${Math.round(e * 100)} %</${tag}>`;
 function btCell(p) {
   const e = B.edge(p.p, p.betano);
@@ -299,12 +298,12 @@ async function renderList(el, ctx) {
     const vis = sorted(visible());
     root.querySelector('[data-count]').textContent = `${vis.length}/${rows.length} props`;
     if (!rows.length) {
-      box.innerHTML = `${pr.error ? str(ui.errorBox(pr.error)) : `${str(ui.empty('Abre un partido para ver sus props.'))}<p class="pp-muted">Aquí solo salen los próximos 3 partidos de hoy. <a href="#/${esc(league)}/games">Ver partidos</a></p>`}<p class="pp-muted">También puedes buscar cualquier jugador y revisar su historial con la línea que quieras.</p>${searchBox()}`;
+      box.innerHTML = `${pr.error ? str(ui.errorBox(pr.error)) : `${str(ui.empty('Abre un partido para ver sus props.'))}`}${searchBox()}`;
       return;
     }
     const page = vis.slice(0, shown);
     box.innerHTML = vis.length
-      ? `<div class="pp-scroll"><table class="pp-table"><thead>${head()}</thead><tbody>${page.map(rowHtml).join('')}</tbody></table></div>${vis.length > shown ? `<button type="button" class="pp-more" data-act="more">Ver más (${vis.length - shown} restantes)</button>` : ''}${hasBt ? `<p class="pp-muted">${BT_NOTE}</p>` : ''}`
+      ? `<div class="pp-scroll"><table class="pp-table"><thead>${head()}</thead><tbody>${page.map(rowHtml).join('')}</tbody></table></div>${vis.length > shown ? `<button type="button" class="pp-more" data-act="more">Ver más (${vis.length - shown} restantes)</button>` : ''}`
       : str(ui.empty('Ningún prop cumple estos filtros.'));
     // Primero los partidos (rival y defensa), luego los historiales de las filas visibles y después el resto.
     const ids = (list, pick) => [...new Set(list.map(pick).filter((x) => x != null))];
@@ -379,7 +378,7 @@ async function renderList(el, ctx) {
       ${dd('side', 'Más/Menos', `${radio('all', 'Ambos')}${radio('Over', 'Más de (Over)')}${radio('Under', 'Menos de (Under)')}`)}
       ${dd('odds', 'Cuotas', `<div class="pp-row"><label class="pp-field">Mínima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="1.50"></label><label class="pp-field">Máxima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="2.50"></label></div>`)}
       ${dd('hit', 'Acierto', `<div class="pp-row"><label class="pp-field">Mínimo % <input type="number" min="0" max="100" step="5" data-f="minHit" value="${esc(f.minHit)}" placeholder="60"></label><label class="pp-field">Periodo <select data-f="hitWin">${winOpts}</select></label></div>`)}
-      ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.</p>`)}
+      ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}`)}
       ${league === 'nba' ? dd('betano', 'Betano', betanoHtml(store), 'pp-wide') : ''}
       </div>
       <button type="button" class="pp-link" data-act="reset">Limpiar</button>
@@ -390,7 +389,7 @@ async function renderList(el, ctx) {
   const refresh = () => { shown = PAGE; badges(); paintTable(); };
 
   el.innerHTML = `<div class="pp">
-    <header class="pp-top"><h1>Props</h1>${pr.source ? str(ui.sourceBadge(pr.source)) : ''}<p class="pp-muted" data-progress aria-live="polite"></p></header>
+    <header class="pp-top"><h1>Props</h1><p class="pp-muted" data-progress aria-live="polite"></p></header>
     <div data-bar></div><div data-table></div></div>`;
   const root = el.firstElementChild;
   paintBar();
@@ -557,7 +556,7 @@ async function renderDetail(el, ctx) {
     if (!b) return '';
     const e = b[0] === s.line ? B.edge(sel?.p, s.side === 'Over' ? b[1] : b[2]) : null;
     return `<p class="pp-avg">Línea Betano <b>${esc(fmtLine(b[0]))}</b> · Más ${esc(ui.fmtOdds(b[1]))} · Menos ${esc(ui.fmtOdds(b[2]))}${b[0] !== s.line ? ` <button type="button" class="pp-link" data-act="btline">Usar la línea de Betano</button>`
-      : e != null ? ` · Ventaja ${edgeHtml(e, 'b')}` : ''}</p>${e > BIG_EDGE ? `<p class="pp-muted">${BT_NOTE}</p>` : ''}`;
+      : e != null ? ` · Ventaja ${edgeHtml(e, 'b')}` : ''}</p>`;
   }
   function hctl() {
     const d = def(), over = propFor(s.stat, s.line, 'Over'), under = propFor(s.stat, s.line, 'Under');
@@ -571,7 +570,7 @@ async function renderDetail(el, ctx) {
       ${ours == null ? `<p class="pp-muted">${esc(why)}</p>`
         : `<p class="pp-avg">Línea Oddsy <b>${esc(fmtLine(ours))}</b>${ours !== s.line ? ` <button type="button" class="pp-link" data-act="ourline">Volver a la línea Oddsy</button>` : ''}</p>`}
       ${btLine(sel)}
-      ${sel ? `<p class="pp-avg">Prob. <b>${esc(ui.fmtPct(sel.p, 1))}</b> · Justa <b>${esc(ui.fmtOdds(sel.fair))}</b> · Oddsy <b>${esc(ui.fmtOdds(oddsy(sel).price))}</b> ${str(ui.sourceBadge('oddsy'))}</p>
+      ${sel ? `<p class="pp-avg">Prob. <b>${esc(ui.fmtPct(sel.p, 1))}</b> · Justa <b>${esc(ui.fmtOdds(sel.fair))}</b> · Oddsy <b>${esc(ui.fmtOdds(oddsy(sel).price))}</b></p>
         <div class="pp-addbox"><button type="button" class="pp-btn" data-act="addbest" aria-pressed="${on}">${esc(addText(on, sel))}</button></div>`
         : ''}`;
   }
@@ -623,8 +622,7 @@ async function renderDetail(el, ctx) {
       return `<li>${head}<small>Sin él: ${part(r.without)} · Con él: ${part(r.with)}${r.without.n < 5 ? ' · muestra pequeña' : ''}</small>
         <button type="button" class="pp-link" data-act="without" data-id="${esc(i.athlete.id)}">Ver esos partidos</button></li>`;
     };
-    return `<h2 class="pp-h">Lesiones de su equipo</h2><ul class="pp-inj">${hurt.map(row).join('')}</ul>
-      <p class="pp-muted">Solo cuenta las temporadas en que jugaron juntos. Si uno llegó a mitad de temporada, los partidos anteriores cuentan como "sin él".</p>`;
+    return `<h2 class="pp-h">Lesiones de su equipo</h2><ul class="pp-inj">${hurt.map(row).join('')}</ul>`;
   }
 
   function matchupPanel() {
@@ -634,7 +632,6 @@ async function renderDetail(el, ctx) {
     const defense = sd ? `<h3>Defensa de ${esc(sd.oppTeam.abbr)} en ${esc(statName(d, s.stat).toLowerCase())}</h3>${al
       ? `<p>Permite <b>${esc(al.stat.display ?? fmt1(al.stat.value))}</b> por partido${al.rank != null ? ` · <span class="pp-rank pp-${al.cls}">${al.rank}°</span> (${MATCHUP[al.cls].toLowerCase()} para ${SIDE[s.side].toLowerCase()})` : ' · ESPN no da su puesto'}</p>`
       : `<p class="pp-muted">ESPN no publica cuántos ${esc(statName(d, s.stat).toLowerCase())} permite cada equipo.</p>`}
-      <p class="pp-muted">Por posición del jugador: no hay una fuente gratuita con este dato.</p>
       <p class="pp-legend">${Object.entries(MATCHUP).map(([c, text]) => `<span><i class="pp-dot pp-${c}"></i>${text}</span>`).join('')}</p>` : '';
     const table = (title, A, B, cell) => {
       const keys = [...new Map([...(A ?? []), ...(B ?? [])].map((x) => [x.key, x.label ?? x.key]))];

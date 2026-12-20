@@ -6,7 +6,7 @@ import { LEAGUES, leagueById, isLite } from './leagues.js';
 import { pairHits } from './betmath.js';
 import { statOf } from './stats.js';
 import { decodeAll as decodeBetano, save as saveBetano } from './betano.js';
-import { RG_LINE, importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
+import { importPicks, slipModel, combinedOdds, slipText, toastMs } from './shell.js';
 import { initChat } from './chat.js';
 import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initFabs } from './fabs.js';
@@ -215,7 +215,6 @@ function renderSlip() {
       <ul>${list.map(pickLi)}</ul></section>`)}
     ${shared.length ? h`<section class="slip-group slip-shared" aria-labelledby="slipSharedTitle">
       <header class="slip-ghead"><h3 id="slipSharedTitle">Picks que te compartieron</h3><span class="slip-n">${shared.length}/${picks.length}</span></header>
-      <p class="slip-gnote">Cuota del enlace, sin verificar: no entra en la combinada.</p>
       <ul>${shared.map(pickLi)}</ul>
       <p class="slip-gnote"><button type="button" class="btn sm" data-drop-shared>Descartar los compartidos</button></p></section>` : ''}`;
   foot.innerHTML = h`<dl class="slip-total">
@@ -224,7 +223,6 @@ function renderSlip() {
       <div><dt title="Probabilidad implícita en la cuota combinada, con el margen de Oddsy">Probabilidad</dt><dd>${fmtPct(total ? 1 / total : null, 1)}</dd></div>
     </dl>
     <div data-pairs></div>
-    <p class="slip-note"><b>${RG_LINE}</b></p>
     <div class="slip-actions"><button type="button" class="btn btn-primary" data-share>Compartir</button><button type="button" class="btn btn-wa" data-share-wa>${waIcon}WhatsApp</button><button type="button" class="btn" data-clear>Vaciar</button></div>`;
   renderPairs(picks);
 }

@@ -94,7 +94,6 @@ export default async function stadium(el, { api, leagueInfo: lg, params }) {
         <div class="st-board">${side('away')}<span class="st-score"><b data-s="away">0</b><i>–</i><b data-s="home">0</b></span>${side('home')}</div>
         <p class="st-status" data-status></p>
       </header>
-      <p class="hint st-delay">ESPN publica cada jugada con unos minutos de atraso.</p>
       <div data-err></div>
       <section class="card st-arena" style="--home:${col.home};--away:${col.away}">
         <div class="st-stage" data-sport="${sport}">

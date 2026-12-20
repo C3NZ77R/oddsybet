@@ -1,6 +1,6 @@
 // Ranking ATP (#/tennis-rankings) o WTA (#/tennis-rankings?tour=wta): top 150 de ESPN con puntos, tendencia semanal y Elo
 // de Oddsy. Cada fila abre la ficha del jugador.
-import { h, sortableTable, teamLogo, sourceBadge } from '../ui.js';
+import { h, sortableTable, teamLogo } from '../ui.js';
 
 const trend = (r) => (r.prev == null || r.rank == null ? null : r.prev - r.rank); // > 0: subió
 const trendHtml = (d) => (d == null ? '—' : d === 0 ? h`<span class="tn-muted" aria-label="Sin cambios">=</span>`
@@ -21,8 +21,7 @@ export default {
   async render(el, { api, navigate, query }) {
     const tour = query?.get('tour') === 'wta' ? 'wta' : 'atp', t = TOURS[tour], other = tour === 'wta' ? 'atp' : 'wta';
     const { data } = await (tour === 'wta' ? api.get('/api/tennis/rankings', { tour }) : api.tennisRankings());
-    el.innerHTML = h`<header class="view-head"><div><h1>Ranking ${t.name}</h1>
-      <p class="hint">Top 150 en individuales, con el Elo de Oddsy.</p></div>${sourceBadge('espn')}</header>
+    el.innerHTML = h`<header class="view-head"><div><h1>Ranking ${t.name}</h1></div></header>
       <p class="tn-links"><a class="gm-more" href="#/${tour}/games">Partidos ${t.name} →</a><a class="gm-more" href="#/tennis-rankings${TOURS[other].q}">Ranking ${TOURS[other].name} →</a></p>`;
     el.append(sortableTable({ columns: columns(t), rows: data, sortKey: 'rank', sortDir: 'asc', caption: `Ranking ${t.name}`, onRowClick: (r) => navigate(`#/tennis-player/${encodeURIComponent(r.player.id)}${t.q}`) }));
   },

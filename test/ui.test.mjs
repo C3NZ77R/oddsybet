@@ -181,13 +181,11 @@ test('Partidos: la tabla de mercados muestra probabilidad, Justa y Oddsy de cada
   assert.match(html, /Oddsy/);
   const [home] = markets.find((m) => m.key === 'ml').selections;
   assert.ok(html.includes(`DET`) && html.includes(fmtOdds(home.fair)) && html.includes(fmtOdds(home.oddsy)));
-  assert.match(html, /Brier 0\.216 en 616 partidos/);
   // Cada mercado marca la opción más probable.
   assert.equal(html.match(/Más probable/g).length, markets.length);
   assert.equal(ctx.picks.length, markets.flatMap((m) => m.selections).length);
   assert.ok(ctx.picks.every((p) => p.book === 'oddsy'));
   assert.doesNotMatch(html, /línea del mercado/);
-  assert.match(marketTables(d, { data: { markets, x: { mkt: 1 } }, accuracy: null }, { ...ctx, picks: [] }), /Con la línea del mercado/);
 });
 
 test('Mejores apuestas: si falla un día se muestran los otros; si falla todo, error', async () => {
@@ -430,7 +428,7 @@ test('Partidos «Empiezan en»: solo los que no empezaron y arrancan dentro de l
   assert.deepEqual(ids(24), ['nba:b', 'wnba:b', 'nba:a', 'nba:e']);
 });
 
-test('Partidos: el aviso de Betano dice si las líneas están confirmadas, son de una lectura vieja o estimadas', async () => {
+test('Partidos: la columna Betano sale solo con cuotas, sin avisos de lectura', async () => {
   const { marketTables } = await import('../public/views/games.js');
   const { marketsFor } = await import('../lib/markets.mjs');
   const markets = marketsFor('basketball', { kind: 'normal', mu: 3, sigma: 14, total: 220, sigmaT: 19.4 });
@@ -438,11 +436,9 @@ test('Partidos: el aviso de Betano dice si las líneas están confirmadas, son d
   const noStore = { get: () => null, hasPick: () => false }; // sin cuotas del marcador
   const render = (data) => marketTables(d, { data: { markets, ...data }, accuracy: null }, { picks: [], store: noStore, league: 'nba' });
   const at = Date.now() - 20 * 60000;
-  assert.match(render({ betano: { at, fresh: true } }), /Líneas confirmadas en Betano hace 20 minutos/);
-  assert.match(render({ betano: { at: Date.now() - 7 * 3600e3, fresh: false } }), /Lectura de Betano de hace 7 horas: líneas estimadas/);
-  for (const data of [{ betano: null }, {}]) {
+  for (const data of [{ betano: { at, fresh: true } }, { betano: null }, {}]) {
     const html = render(data);
-    assert.match(html, /Líneas estimadas: sin lectura de Betano/);
+    assert.doesNotMatch(html, /Líneas (confirmadas|estimadas)|Lectura de Betano/);
     assert.doesNotMatch(html, /<th scope="col">Betano/); // sin cuotas no hay columna
   }
   // Con lectura fresca, la selección trae cuota y ventaja del servidor; la sospechosa muestra la cuota sin la ventaja.
@@ -478,7 +474,7 @@ test('Mejores apuestas: con cuota de Betano, la ventaja con signo; "sin valor" s
 test('Mejores apuestas: los errores de cuota de Betano van arriba, de mayor a menor ventaja; con lectura y sin ninguno se dice; sin lectura, nada', async () => {
   const { default: view, valueHtml } = await import('../public/views/picks.js');
   assert.equal(String(valueHtml([], false)), '');
-  assert.match(String(valueHtml([], true)), /Errores de cuota en Betano.*ninguna cuota de Betano se sale/s);
+  assert.match(String(valueHtml([], true)), /Errores de cuota en Betano.*Ninguno ahora/s);
   const game = (id, home) => ({ id, start: '2099-01-01T00:00:00Z', status: { state: 'pre' }, home: { name: home }, away: { name: 'Nacional' } });
   const v = (edge, betano) => ({ market: '1x2', name: 'Empate', p: 0.25, minOdds: 4.2, betano, edge, value: true });
   const data = [{ gameId: 'g1', picks: [], value: [v(0.06, 4.24)] }, { gameId: 'g2', picks: [], value: [v(0.12, 4.48)] }, { gameId: 'ya-empezó', picks: [], value: [v(0.2, 4.8)] }];

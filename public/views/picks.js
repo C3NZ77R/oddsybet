@@ -69,9 +69,8 @@ function gameCard(g, picks, x, lg, day) {
 // fresca de Betano; con ella y sin filas se dice que no hay ninguno, y sin lectura no sale nada.
 export function valueHtml(rows, read) {
   if (!rows.length && !read) return '';
-  return h`<section class="card pk-value"><h2>Errores de cuota en Betano</h2>${!rows.length ? h`<p class="hint">Ahora ninguna cuota de Betano se sale de la línea del mercado.</p>`
-    : h`<p class="hint" title="Betano paga la cuota mínima o más en partidos cotizados con la línea del mercado: su precio se sale de ella">Revisa la cuota en Betano antes de apostar: puede haber cambiado.</p>
-    <div class="scroll"><table class="tbl"><caption class="sr-only">Apuestas que Betano paga por encima de la cuota mínima</caption>
+  return h`<section class="card pk-value"><h2>Errores de cuota en Betano</h2>${!rows.length ? h`<p class="hint">Ninguno ahora.</p>`
+    : h`<div class="scroll"><table class="tbl"><caption class="sr-only">Apuestas que Betano paga por encima de la cuota mínima</caption>
       <thead><tr><th scope="col">Apuesta</th><th scope="col">Probabilidad</th><th scope="col">Cuota mínima</th><th scope="col">Betano</th></tr></thead>
       <tbody>${rows.map(([g, p]) => h`<tr><td>${pickText(p, g)}<br><small>${g.home?.name} vs ${g.away?.name} · ${when(g.start)}</small></td><td>${fmtPct(p.p, 0)}</td><td>${fmtOdds(p.minOdds)}</td><td><b>${fmtOdds(p.betano)}</b> <small class="pos">+${Math.round(p.edge * 100)} %</small></td></tr>`)}</tbody>
     </table></div>`}</section>`;
@@ -126,7 +125,7 @@ export function dayText(title, rows, max = 8, record = null, url = '') {
   const lines = top.map(({ g, p }) => `• ${p.featured ? '★ ' : ''}${g.home?.name} vs ${g.away?.name}: ${pickText(p, g)} (${fmtPct(p.p, 0)}, cuota mínima ${fmtOdds(p.minOdds)})`);
   const month = record?.windows?.[1];
   const past = record?.day ? `${dayTitle(record.day).replace(' · ', ': ')}${month?.won + month?.lost ? ` · últimos 30 días: ${fmtPct(month.hit, 0)}` : ''}\n` : '';
-  return `Picks de Oddsy Bet · ${title}\n${past}${lines.join('\n')}\nCuotas del modelo propio, con precisión publicada.${url ? `\n${url}` : ''}\n${RG_LINE}`;
+  return `Picks de Oddsy Bet · ${title}\n${past}${lines.join('\n')}${url ? `\n${url}` : ''}\n${RG_LINE}`;
 }
 
 export default {

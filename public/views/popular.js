@@ -40,7 +40,6 @@ export default {
       <div class="pop-tabs" role="tablist" aria-label="Ranking">
         ${Object.entries(TABS).map(([k, l]) => `<button type="button" role="tab" id="pop-tab-${k}" data-tab="${k}" aria-controls="pop-panel" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${l}</button>`).join('')}
       </div>
-      <p class="pop-note"></p>
       <p class="pop-progress" role="status"></p>
       <div class="pop-list" id="pop-panel" role="tabpanel" aria-labelledby="pop-tab-${tab}"></div>
     </section>`;
@@ -158,16 +157,13 @@ export default {
         rows = data.props.map((p) => ({ prop: p, hit: l10(p) })).filter((r) => r.hit);
         rows = rows.sort((a, b) => b.hit.pct - a.hit.pct || b.hit.n - a.hit.n).slice(0, TOP);
       }
-      root.querySelector('.pop-note').innerHTML = mode === 'act'
-        ? 'Lo que más abriste o agregaste al boleto en este dispositivo.'
-        : `Aún no has ${tab === 'view' ? 'abierto' : 'agregado al boleto'} props de esta liga: van los que más se cumplieron en los últimos 10 partidos.`;
       root.querySelector('.pop-progress').innerHTML = loadingLogs
         ? `Calculando aciertos: faltan ${loadingLogs} jugadores…`
-        : data.source ? H(ui.sourceBadge(data.source)) : '';
+        : '';
       listEl.innerHTML = rows.length
         ? rows.map(card).join('')
         : loadingLogs ? '' : data.props.length ? H(ui.empty('No hay historial de jugadores para calcular rachas.'))
-          : `${H(ui.empty('Abre un partido para ver sus props.'))}<p class="pop-note">Aquí solo salen los próximos 3 partidos de hoy. <a href="#/${esc(league)}/games">Ver partidos</a></p>`;
+          : `${H(ui.empty('Abre un partido para ver sus props.'))}`;
     }
 
     // Al cambiar de pestaña o de modo, se cargan los game logs que falten para lo que se va a mostrar.
