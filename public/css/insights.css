@@ -33,6 +33,13 @@
 .ins-who small, .ins-ent time { color: var(--muted); font-size: 12px; font-weight: 600; }
 .ins-ent time { flex: none; text-align: right; }
 .ins-text { margin: 0; flex: 1; font-size: 14px; }
+/* Defensa rival (Opp Rank): mismos colores que la columna de Props. */
+.ins-opp { margin: 0; font-size: 13px; }
+.ins-opp small { color: var(--muted); }
+.ins-rank { display: inline-block; padding: 1px 8px; border-radius: 8px; font-weight: 700; }
+.ins-favorable { color: var(--pos); background: color-mix(in srgb, var(--pos) 14%, transparent); }
+.ins-neutral { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.ins-desfavorable { color: var(--err); background: color-mix(in srgb, var(--err) 14%, transparent); }
 .ins-out { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .ins-pick { flex: 1 1 100%; font-weight: 700; font-size: 14px; }
 .ins-hit, .ins-odds { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }

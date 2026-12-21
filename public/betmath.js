@@ -26,6 +26,10 @@ export function hitRate(values, line, side = 'Over') {
   return { hits, pushes, n: xs.length, pct: xs.length > pushes ? hits / (xs.length - pushes) : null };
 }
 
+// Resultado de cada partido en el mismo orden de values: true = acierto, false = fallo, null = push (igual a la línea),
+// como lo espera ui.hitBar (que lo quiere del más viejo al más reciente: invertir si values va del más reciente).
+export const hitSeq = (values, line, side = 'Over') => fin(values).map((v) => (v === line ? null : beats(v, line, side)));
+
 // Aciertos seguidos desde el más reciente (values[0]); un push corta la racha.
 export function streak(values, line, side = 'Over') {
   let n = 0;
@@ -156,6 +160,20 @@ export function insightsFor({ athlete, gamelog, prop, statDef } = {}) {
   }
   const rank = { streak: 2, kofn: 1, avg: 0 };
   return out.sort((a, b) => rank[b.type] - rank[a.type] || b.pct - a.pct || b.n - a.n);
+}
+
+// ---------- Defensa rival (Opp Rank) ----------
+
+// Favorabilidad de la defensa rival por tercios del rango [1..of] (1 = la que menos permite), según el lado: para Más,
+// la defensa generosa (rank alto) es FAVORABLE y la tacaña UNFAVORABLE; para Menos, al revés. of < 3 → NEUTRAL (muy
+// pocos equipos). La comparten el servidor (lib/opp-rank.mjs) y la vista de props, para que nunca den cosas distintas.
+/** @returns {'FAVORABLE' | 'NEUTRAL' | 'UNFAVORABLE'} */
+export function oppFavorability(rank, of, side) {
+  if (!Number.isFinite(rank) || !Number.isFinite(of) || of < 3) return 'NEUTRAL';
+  const frac = (rank - 1) / (of - 1); // 0 = la más tacaña, 1 = la más generosa
+  const tier = frac >= 2 / 3 ? 'FAVORABLE' : frac <= 1 / 3 ? 'UNFAVORABLE' : 'NEUTRAL';
+  if (!isUnder(side) || tier === 'NEUTRAL') return tier;
+  return tier === 'FAVORABLE' ? 'UNFAVORABLE' : 'FAVORABLE';
 }
 
 const parseRec = (s) => {

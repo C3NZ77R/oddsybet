@@ -66,6 +66,10 @@
 .pp-pl b { display: block; font-size: 14px; }
 .pp-pl > span > span { display: block; font-size: 13px; color: var(--mint); font-weight: 600; }
 .pp-pl:hover b { color: var(--teal); }
+/* Barra de los últimos 10 bajo el prop (ui.hitBar), más baja que la de otras vistas para no estirar la fila. */
+.pp-pl > span > .pp-l10 { display: block; margin-top: 4px; line-height: 0; }
+.pp-l10 .hb-segs { gap: 2px; }
+.pp-l10 .hb-segs i { width: 6px; height: 8px; }
 .pp-num { text-align: right; font-variant-numeric: tabular-nums; }
 .pp-table td.pp-num { text-align: center; }
 .pp-na { color: var(--muted); }
@@ -121,6 +125,21 @@
 .pp-h { margin: 6px 0 0; font-size: 15px; }
 .pp-ins { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
 .pp-ins li::marker { color: var(--teal); }
+/* A favor y en contra (public/propcase.js): dos columnas si caben (240 px cada una); si no, una debajo de la otra. */
+.pp-case { display: grid; gap: 8px; }
+.pp-case-lean { margin: 0; font-size: 14px; font-weight: 700; }
+.pp-lean-pro { color: var(--pos); }
+.pp-lean-con { color: var(--err); }
+.pp-lean-split, .pp-lean-none { color: var(--muted); }
+.pp-case-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.pp-case-cols > div { min-width: 0; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; }
+.pp-case-cols h3 { margin: 0 0 6px; font-size: 13px; }
+.pp-case-cols h3 small { margin-left: 4px; color: var(--muted); }
+.pp-case-cols .pp-muted { margin: 0; font-size: 13px; }
+.pp-case-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; line-height: 1.35; }
+.pp-case-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; }
+.pp-case-pro > span:first-child { color: var(--pos); font-weight: 800; }
+.pp-case-con > span:first-child { color: var(--err); font-weight: 800; }
 .pp-ptabs { display: flex; gap: 4px; padding: 3px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
 .pp-ptabs [role="tab"] { flex: 1; }
 .pp-panel { display: grid; gap: 8px; align-content: start; min-width: 0; }

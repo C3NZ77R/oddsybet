@@ -2,7 +2,7 @@
 // cruzadas con las cuotas propias de /api/props (modelo Oddsy). Las de equipo van sin cuota (ESPN solo trae líneas de casas).
 import { leagueById } from '../leagues.js';
 import { STATS, statForMarket } from '../stats.js';
-import { insightsFor, teamInsights } from '../betmath.js';
+import { insightsFor, teamInsights, oppFavorability } from '../betmath.js';
 import { dataOf, propKey, ymd } from '../ui.js';
 
 // --- Utilidades compartidas con popular.js (mismo dueño, fuera del contrato público) ---
@@ -100,8 +100,17 @@ const SORTS = {
   time: (a, b) => new Date(a.start || 8.64e15) - new Date(b.start || 8.64e15) || b.pct - a.pct,
 };
 
+// Defensa rival (Opp Rank de lib/opp-rank.mjs, el mismo de Props) con la favorabilidad del lado de la tendencia.
+const OPP = { FAVORABLE: ['favorable', 'Favorable'], NEUTRAL: ['neutral', 'Neutral'], UNFAVORABLE: ['desfavorable', 'Desfavorable'] };
+function oppOf(ps, stat, side) {
+  const o = ps.find((q) => q.stat === stat && Number.isFinite(q.oppRank?.rank))?.oppRank;
+  if (!o) return null;
+  const [cls, label] = OPP[oppFavorability(o.rank, o.of, side)];
+  return { rank: o.rank, of: o.of, ratio: o.ratio, cls, label };
+}
+
 const PAGE = 20; // 60 tarjetas eran 2.100 nodos y 16.700 px de alto en un celular; el resto sale con «Mostrar más»
-const fresh = () => ({ cat: new Set(), game: new Set(), player: new Set(), team: new Set(), stat: new Set(), oMin: null, oMax: null, minPct: 0, split: 'all', side: 'all', sort: 'pct' });
+const fresh = () => ({ cat: new Set(), game: new Set(), player: new Set(), team: new Set(), stat: new Set(), oMin: null, oMax: null, minPct: 0, split: 'all', side: 'all', opp: 'all', sort: 'pct' });
 
 export default {
   title: 'Tendencias',
@@ -134,6 +143,7 @@ export default {
         ${sel('minPct', 'Acierto mínimo', [['0', 'Cualquiera'], ['50', '50 %'], ['60', '60 %'], ['70', '70 %'], ['80', '80 %'], ['90', '90 %'], ['100', '100 %']])}
         ${sel('split', 'Local o visita', [['all', 'Todos'], ['home', 'Local'], ['away', 'Visita']])}
         ${sel('side', 'Más/Menos', [['all', 'Ambos'], ['Over', 'Más de'], ['Under', 'Menos de']])}
+        ${sel('opp', 'Defensa rival', [['all', 'Cualquiera'], ...Object.values(OPP)])}
         ${sel('sort', 'Orden', [['pct', 'Acierto'], ['odds', 'Cuota'], ['time', 'Hora']])}
         <button type="button" class="ins-reset">Limpiar</button>
         <output class="ins-count" aria-live="polite"></output>
@@ -174,7 +184,7 @@ export default {
       const fd = new FormData(form);
       const num = (k) => (fd.get(k) === '' || fd.get(k) == null ? null : Number(fd.get(k)));
       for (const k of Object.keys(optLists)) f[k] = new Set(fd.getAll(k));
-      Object.assign(f, { oMin: oddsIn(fd.get('oMin')), oMax: oddsIn(fd.get('oMax')), minPct: num('minPct') ?? 0, split: fd.get('split'), side: fd.get('side'), sort: fd.get('sort') });
+      Object.assign(f, { oMin: oddsIn(fd.get('oMin')), oMax: oddsIn(fd.get('oMax')), minPct: num('minPct') ?? 0, split: fd.get('split'), side: fd.get('side'), opp: fd.get('opp') ?? 'all', sort: fd.get('sort') });
     }
     const pass = (it) => {
       if (f.cat.size && !f.cat.has(it.cat)) return false;
@@ -185,6 +195,7 @@ export default {
       if (it.pct * 100 < f.minPct - 1e-9) return false;
       if (f.split !== 'all' && it.split !== f.split) return false;
       if (f.side !== 'all' && it.side !== f.side) return false;
+      if (f.opp !== 'all' && it.opp?.cls !== f.opp) return false;
       if (f.oMin != null || f.oMax != null) {
         if (!it.price) return false;
         if ((f.oMin != null && it.price < f.oMin) || (f.oMax != null && it.price > f.oMax)) return false;
@@ -215,6 +226,7 @@ export default {
         ${it.start ? `<time datetime="${esc(it.start)}">${esc(ui.when(it.start))}</time>` : ''}
       </header>
       <p class="ins-text">${esc(it.text)}</p>
+      ${it.opp ? `<p class="ins-opp"><span class="ins-rank ins-${it.opp.cls}" title="Puesto de la defensa rival en esta estadística (1 = la que menos permite)">Defensa ${esc(it.oppAbbr ?? 'rival')}: ${it.opp.rank}° de ${it.opp.of}</span> <small>${esc(it.opp.label.toLowerCase())} para ${esc((SIDE[it.side] ?? it.side ?? '').toLowerCase())}</small></p>` : ''}
       <div class="ins-out">
         <span class="ins-pick">${esc(it.outcome)}</span>
         <span class="ins-hit">${H(ui.hitBar(it.pct))}${it.n ? `<small>${it.k}/${it.n}</small>` : ''}</span>
@@ -297,12 +309,14 @@ export default {
           const split = splitOf(ins);
           const sName = statName(def, p);
           const teamAbbr = a.teamAbbr ?? p.team ?? '';
+          const opp = oppOf(ps, p.stat, side);
           items.push({
             kind: 'player', cat: playerCat(ins, split), split, text: ins.text, side, pct: pctOf(ins), k: ins.k, n: ins.n ?? 0,
             price: top?.price ?? null, fair: top?.fair ?? null, book: top?.book ?? null, start: g?.start ?? p.start ?? null, gameId: p.gameId ?? null,
             gameLabel: matchup(g, p), player: p.player, teams: teamAbbr ? [teamAbbr] : [], teamAbbr, statKey: p.stat, statLabel: sName,
             name: a.name ?? p.player, img: H(ui.headshot(a, { league })), href: `#/${league}/props/${propKey(kp)}`, propKey: propKey(kp),
             outcome: `${SIDE[side] ?? side} ${line} ${sName}`, pickId: propKey(kp), pickLabel: `${p.player} ${SIDE[side] ?? side} ${line} ${sName}`,
+            opp, oppAbbr: typeof p.opp === 'string' ? p.opp : p.opp?.abbr ?? null, // el servidor manda la abreviatura del rival
           });
         }
       }

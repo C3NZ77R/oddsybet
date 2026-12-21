@@ -156,3 +156,24 @@ test('normCdf y poissonPmf: precisión y valores extremos', () => {
   assert.ok(big > 0.02 && big < 0.03);
   assert.ok(Number.isFinite(m.poissonPmf(1000, 200)));
 });
+
+test('hitSeq: acierto, fallo y push en el orden de los valores (lo que espera ui.hitBar)', () => {
+  assert.deepEqual(m.hitSeq([30, 25, 27.5, null, 31], 27.5), [true, false, null, true]);
+  assert.deepEqual(m.hitSeq([20, 26, 25.5], 25.5, 'Under'), [true, false, null]);
+  assert.deepEqual(m.hitSeq([], 1.5), []);
+});
+
+test('oppFavorability: tercios del rango, invertidos para Menos (misma regla en servidor y vista)', () => {
+  // 30 equipos: 1–10 la tercia tacaña, 11–20 la del medio, 21–30 la generosa.
+  assert.equal(m.oppFavorability(30, 30, 'Over'), 'FAVORABLE');
+  assert.equal(m.oppFavorability(21, 30, 'Over'), 'FAVORABLE');
+  assert.equal(m.oppFavorability(20, 30, 'Over'), 'NEUTRAL');
+  assert.equal(m.oppFavorability(11, 30, 'Over'), 'NEUTRAL');
+  assert.equal(m.oppFavorability(10, 30, 'Over'), 'UNFAVORABLE');
+  assert.equal(m.oppFavorability(1, 30, 'Over'), 'UNFAVORABLE');
+  assert.equal(m.oppFavorability(1, 30, 'Under'), 'FAVORABLE');
+  assert.equal(m.oppFavorability(30, 30, 'Under'), 'UNFAVORABLE');
+  assert.equal(m.oppFavorability(15, 30, 'Under'), 'NEUTRAL');
+  assert.equal(m.oppFavorability(1, 2, 'Over'), 'NEUTRAL'); // muy pocos equipos
+  assert.equal(m.oppFavorability(null, 30, 'Over'), 'NEUTRAL');
+});

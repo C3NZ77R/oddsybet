@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "files": ["public/betmath.js", "public/prefs.js", "public/quiet.js", "public/vitals.js", "public/store.js"]
+  "files": ["public/betmath.js", "public/propcase.js", "public/prefs.js", "public/quiet.js", "public/vitals.js", "public/store.js"]
 }

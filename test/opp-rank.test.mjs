@@ -66,3 +66,30 @@ test('snapshot real data/opp-nba.json: 30 equipos rankeados en cada estadística
     assert.equal(ranks[ranks.length - 1], 30);
   }
 });
+
+test('combinadas: el ranking suma las partes (Σv/Σe) y sin alguna parte no hay ranking', async () => {
+  const { COMBOS, rankStats } = await import('../lib/opp-rank.mjs');
+  assert.deepEqual(rankStats(['pts', 'reb', 'ast', '3pm']), ['pts', 'reb', 'ast', '3pm', 'pra', 'pr', 'pa', 'ra']);
+  assert.deepEqual(rankStats(['pts', 'reb']), ['pts', 'reb', 'pr']); // sin asistencias no hay PRA, PA ni RA
+  assert.deepEqual(COMBOS.pra, ['pts', 'reb', 'ast']);
+  const snap = {
+    A: { pts: { v: 100, e: 100 }, reb: { v: 50, e: 40 } }, // PR = 150/140: generosa
+    B: { pts: { v: 90, e: 100 }, reb: { v: 40, e: 40 } }, // PR = 130/140: tacaña
+    C: { pts: { v: 100, e: 100 } }, // sin rebotes: fuera de PR
+  };
+  const t = buildOppRankTable(snap, rankStats(['pts', 'reb']));
+  assert.equal(t.pr.of, 2);
+  assert.equal(t.pr.ranks.get('B').rank, 1);
+  assert.equal(t.pr.ranks.get('A').rank, 2);
+  assert.ok(Math.abs(t.pr.ranks.get('A').ratio - 150 / 140) < 1e-12);
+  assert.equal(t.pr.ranks.get('C'), undefined);
+});
+
+test('combinadas con el snapshot real: los 30 equipos tienen PRA, PR, PA y RA', () => {
+  const snap = JSON.parse(readFileSync(new URL('../data/opp-nba.json', import.meta.url), 'utf8')).teams;
+  const t = buildOppRankTable(snap, ['pra', 'pr', 'pa', 'ra']);
+  for (const s of ['pra', 'pr', 'pa', 'ra']) {
+    assert.equal(t[s].of, 30, s);
+    assert.deepEqual([...t[s].ranks.values()].map((x) => x.rank).sort((a, b) => a - b), Array.from({ length: 30 }, (_, i) => i + 1));
+  }
+});

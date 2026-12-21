@@ -6,6 +6,7 @@ import * as S from '../stats.js';
 import { leagueById } from '../leagues.js';
 import * as ui from '../ui.js';
 import * as B from '../betano.js';
+import { propCase } from '../propcase.js';
 
 const PAGE = 50;
 const CONCURRENCY = 4;
@@ -96,14 +97,13 @@ function allowedStat(teamStats, stat) {
 }
 function matchupFrom(st, league, side) {
   if (!st) return null;
-  const rank = Number.isFinite(st.rank) ? st.rank : null, n = TEAMS[league] ?? 30;
-  let cls = null;
-  if (rank != null) {
-    const t = rank > (2 * n) / 3 ? 'favorable' : rank <= n / 3 ? 'desfavorable' : 'neutral';
-    cls = side === 'Under' ? ({ favorable: 'desfavorable', desfavorable: 'favorable', neutral: 'neutral' })[t] : t;
-  }
-  return { stat: st, rank, cls };
+  const rank = Number.isFinite(st.rank) ? st.rank : null;
+  // La misma regla de tercios que el Opp Rank de Oddsy (bm.oppFavorability), sobre los equipos de la liga.
+  return { stat: st, rank, cls: rank == null ? null : FAV_CLS[bm.oppFavorability(rank, TEAMS[league] ?? 30, side)] };
 }
+// Opp Rank de Oddsy de un prop del servidor (lib/opp-rank.mjs), con la favorabilidad del lado pedido: no depende de
+// la línea, y B.atLine copia el oppRank del prop base aunque cambie el lado, así que se recalcula aquí.
+const oppRankFor = (o, side) => (o && Number.isFinite(o.rank) ? { rank: o.rank, of: o.of, ratio: o.ratio, cls: FAV_CLS[bm.oppFavorability(o.rank, o.of, side)], server: true } : null);
 
 const hrCls = (pct) => (pct == null ? 'pp-na' : pct >= 0.8 ? 'pp-h4' : pct >= 0.65 ? 'pp-h3' : pct >= 0.5 ? 'pp-h2' : pct >= 0.35 ? 'pp-h1' : 'pp-h0');
 const hrCell = (h) => (h === undefined ? skel : h?.pct == null ? '<span class="pp-na">—</span>' : `<span class="pp-hr ${hrCls(h.pct)}" title="${h.hits} de ${h.n}">${pctTxt(h.pct)}</span>`);
@@ -233,19 +233,26 @@ async function renderList(el, ctx) {
   // Opp Rank del servidor (lib/opp-rank.mjs, snapshot permitido/esperado) si viene en el prop; si no, el
   // matchup del cliente con las estadísticas de ESPN del detalle del partido. El del servidor ya es por lado.
   function matchupOf(r) {
-    const o = r.p.oppRank;
-    if (o && Number.isFinite(o.rank)) return { rank: o.rank, of: o.of, ratio: o.ratio, cls: FAV_CLS[o.favorability] ?? 'neutral', server: true };
+    const own = oppRankFor(r.p.oppRank, r.p.side);
+    if (own) return own;
     const s = sides(r), gd = detailOf(r);
     return s && gd?.teamStats ? matchupFrom(allowedStat(gd.teamStats[s.opp], r.p.stat), league, r.p.side) : null;
   }
-  // % de acierto por ventana; undefined = historial cargando, null = sin historial.
+  // % de acierto por ventana y, en bar, cada uno de los últimos 10 (del más viejo al más reciente, para ui.hitBar);
+  // undefined = historial cargando, null = sin historial.
   function hits(r) {
     const log = logOf(r);
     if (!log) return log;
     const oppId = sides(r)?.oppTeam?.id ?? null;
     if (r.h && r.hLog === log && r.hOpp === oppId) return r.h;
     Object.assign(r, { hLog: log, hOpp: oppId });
-    return (r.h = Object.fromEntries(WINS.map((w) => [w, rate(valsOf(bm.splitGames(log.games, { window: w, oppId }), sport, r.p.stat), r.p.line, r.p.side)])));
+    const h = {};
+    for (const w of WINS) {
+      const vals = valsOf(bm.splitGames(log.games, { window: w, oppId }), sport, r.p.stat);
+      h[w] = rate(vals, r.p.line, r.p.side);
+      if (w === 'l10') h.bar = bm.hitSeq(vals, r.p.line, r.p.side).reverse();
+    }
+    return (r.h = h);
   }
 
   function visible() {
@@ -274,10 +281,13 @@ async function renderList(el, ctx) {
   }
 
   function propCell(r) {
-    const log = logOf(r), g = gameOf(r), s = sides(r);
+    const log = logOf(r), g = gameOf(r), s = sides(r), h = hits(r);
     const team = s?.team?.abbr ?? log?.athlete?.teamAbbr ?? (typeof r.p.team === 'string' ? r.p.team : r.p.team?.abbr) ?? '';
     const match = g?.home ? `${g.away.abbr} @ ${g.home.abbr}` : '';
-    return `<a class="pp-pl" href="#/${esc(league)}/props/${esc(r.key)}">${str(ui.headshot(log?.athlete ?? { id: r.p.athleteId, name: r.p.player }, { size: 36, league }))}<span><b>${esc(r.p.player)}</b><small>${esc([team, match].filter(Boolean).join(' · '))}</small><span>${esc(propText(r.p.side, r.p.line, r.def, r.p.stat))}</span></span></a>`;
+    // Los últimos 10 partidos, uno por segmento (verde acierto, rojo fallo, gris push), como la barra de Outlier.
+    // aria-hidden: el mismo dato va con número en la columna «Últ. 10».
+    const bar = h?.bar?.length ? `<span class="pp-l10" aria-hidden="true" title="Últimos ${h.bar.length}: ${h.l10.hits} de ${h.l10.n}">${str(ui.hitBar(h.bar))}</span>` : '';
+    return `<a class="pp-pl" href="#/${esc(league)}/props/${esc(r.key)}">${str(ui.headshot(log?.athlete ?? { id: r.p.athleteId, name: r.p.player }, { size: 36, league }))}<span><b>${esc(r.p.player)}</b><small>${esc([team, match].filter(Boolean).join(' · '))}</small><span>${esc(propText(r.p.side, r.p.line, r.def, r.p.stat))}</span>${bar}</span></a>`;
   }
   function oppCell(r) {
     const m = matchupOf(r);
@@ -392,7 +402,7 @@ async function renderList(el, ctx) {
       ${dd('side', 'Más/Menos', `${radio('all', 'Ambos')}${radio('Over', 'Más de (Over)')}${radio('Under', 'Menos de (Under)')}`)}
       ${dd('odds', 'Cuotas', `<div class="pp-row"><label class="pp-field">Mínima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="1.50"></label><label class="pp-field">Máxima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="2.50"></label></div>`)}
       ${dd('hit', 'Acierto', `<div class="pp-row"><label class="pp-field">Mínimo % <input type="number" min="0" max="100" step="5" data-f="minHit" value="${esc(f.minHit)}" placeholder="60"></label><label class="pp-field">Periodo <select data-f="hitWin">${winOpts}</select></label></div>`)}
-      ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.</p>`)}
+      ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">${rows.some((r) => r.p.oppRank) ? 'Según el ranking de Oddsy: lo que la defensa rival permite frente a lo que sus rivales suelen hacer. Sin ese dato, el puesto que publique ESPN.' : 'Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.'}</p>`)}
       ${league === 'nba' ? dd('betano', 'Betano', betanoHtml(store), 'pp-wide') : ''}
       </div>
       <button type="button" class="pp-link" data-act="reset">Limpiar</button>
@@ -513,6 +523,8 @@ async function renderDetail(el, ctx) {
     return base && Number.isFinite(line) ? B.atLine(base, line, side) : null;
   };
   const lineOf = (stat) => mine.find((p) => p.stat === stat)?.line ?? null;
+  // Opp Rank de Oddsy para la estadística (el mismo de la lista): sale de cualquier prop del servidor de esa estadística.
+  const rankOf = (stat, side) => oppRankFor(mine.find((p) => p.stat === stat && p.oppRank)?.oppRank, side);
   const bt = league === 'nba' ? B.saved(store) : null;
   const btOf = (stat) => B.lineFor(bt, pk.player, stat); // [línea, cuota Más, cuota Menos] de Betano
   const defaultLine = (stat) => btOf(stat)?.[0] ?? lineOf(stat) ?? (S.STATS[sport]?.find((d) => d.key === stat)?.binary ? 0.5 : medianLine(valsOf(games, sport, stat), stat, sport)); // 0/1 por partido
@@ -615,11 +627,39 @@ async function renderDetail(el, ctx) {
         <p class="pp-avg">Promedio <b>${fmt1(sm.avg)}</b> · Mediana <b>${fmt1(sm.median)}</b> · Línea <b>${esc(fmtLine(s.line))}</b></p>
       </div>
       <figure class="pp-chart">${chart}</figure>
+      ${caseHtml()}
       <h2 class="pp-h">Minutos jugados</h2>
       ${mins.length ? `<p class="pp-avg">Minutos: promedio <b>${fmt1(ms.avg)}</b> · mediana <b>${fmt1(ms.median)}</b></p><figure class="pp-chart">${str(ui.barChart({ values: mins.map((x) => x.g.minutes), labels: mins.map((x) => gameLabel(x.g)), line: Math.round(ms.avg * 10) / 10, title: 'Minutos por partido', colorFn: () => 'var(--teal)' }))}</figure>` : '<p class="pp-muted">ESPN no publica minutos para estos partidos.</p>'}
       ${injuryCard()}
       <h2 class="pp-h">Tendencias</h2>
       ${ins.length ? `<ul class="pp-ins">${ins.slice(0, 8).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>` : '<p class="pp-muted">No hay tendencias claras para esta línea.</p>'}`;
+  }
+
+  // A favor y en contra (public/propcase.js): las señales del detalle juntas para el lado y la línea elegidos, con todo
+  // su historial y sin los filtros, como el «AI Analysis» de Outlier pero sin LLM y con cada razón a la vista.
+  function caseHtml() {
+    const d = def(), at = (opts) => valsOf(bm.splitGames(games, opts), sport, s.stat), valueOf = (g) => S.statOf(sport, s.stat, g.stats);
+    const own = sd ? rankOf(s.stat, s.side) : null;
+    const al = sd && !own ? matchupFrom(allowedStat(gd?.teamStats?.[sd.opp], s.stat), league, s.side) : null;
+    const opp = own ? { ...own, abbr: sd.oppTeam.abbr } : al?.rank != null ? { rank: al.rank, of: TEAMS[league] ?? 30, cls: al.cls, abbr: sd.oppTeam.abbr, src: 'ESPN' } : undefined;
+    const mates = hurt.map((i) => {
+      const m = done.get(logKey(league, i.athlete.id)), r = m && bm.onOff(games, m, valueOf, s.line, s.side);
+      return r ? { name: i.athlete.name ?? '', status: i.status, label: ui.INJURY[i.status] ?? i.status, with: r.with, without: r.without } : null;
+    }).filter(Boolean);
+    const c = propCase({
+      vals: valsOf(games, sport, s.stat), line: s.line, side: s.side, stat: statName(d, s.stat).toLowerCase(), season: at({ window: 'season' }),
+      h2h: oppId != null ? { abbr: sd?.oppTeam?.abbr, vals: at({ window: 'h2h', oppId }) } : undefined,
+      loc: sd ? { where: sd.mine, vals: at({ location: sd.mine }) } : undefined,
+      minutes: games.map((g) => g.minutes), opp, p: propFor(s.stat, s.line, s.side)?.p, mates,
+    });
+    const prop = propText(s.side, s.line, d, s.stat);
+    const lean = { pro: `Los datos se inclinan a favor de ${prop}.`, con: `Los datos se inclinan en contra de ${prop}.`, split: 'Los datos están divididos: hay razones de los dos lados.', none: 'No hay señales claras para esta línea.' }[c.lean];
+    const list = (xs, cls, mark) => (xs.length ? `<ul class="pp-case-list">${xs.map((x) => `<li class="pp-case-${cls}"><span aria-hidden="true">${mark}</span><span>${esc(x.text)}</span></li>`).join('')}</ul>` : '<p class="pp-muted">Ninguna.</p>');
+    return `<section class="pp-case" aria-labelledby="pp-case-h"><h2 class="pp-h" id="pp-case-h">A favor y en contra</h2>
+      <p class="pp-case-lean pp-lean-${c.lean}">${esc(lean)}</p>
+      ${c.lean === 'none' ? '' : `<div class="pp-case-cols"><div><h3>A favor <small>${c.pro.length}</small></h3>${list(c.pro, 'pro', '✓')}</div><div><h3>En contra <small>${c.con.length}</small></h3>${list(c.con, 'con', '✕')}</div></div>`}
+      ${c.notes.map((n) => `<p class="pp-muted">${esc(n)}</p>`).join('')}
+      <p class="pp-muted">Con todo su historial, sin los filtros de arriba. Es una lectura de las señales de Oddsy, no una garantía: no cambia la probabilidad ni la cuota.</p></section>`;
   }
 
   // Con y sin cada compañero lesionado, para la estadística y la línea elegidas (todo su historial, sin los filtros).
@@ -644,8 +684,13 @@ async function renderDetail(el, ctx) {
     if (!gd?.home) return '<p class="pp-muted">No encontramos su partido: no hay datos del rival.</p>';
     const d = def(), a = gd.away, hm = gd.home;
     const al = sd ? matchupFrom(allowedStat(gd.teamStats?.[sd.opp], s.stat), league, s.side) : null;
-    const defense = sd ? `<h3>Defensa de ${esc(sd.oppTeam.abbr)} en ${esc(statName(d, s.stat).toLowerCase())}</h3>${al
-      ? `<p>Permite <b>${esc(al.stat.display ?? fmt1(al.stat.value))}</b> por partido${al.rank != null ? ` · <span class="pp-rank pp-${al.cls}">${al.rank}°</span> (${MATCHUP[al.cls].toLowerCase()} para ${SIDE[s.side].toLowerCase()})` : ' · ESPN no da su puesto'}</p>`
+    const own = sd ? rankOf(s.stat, s.side) : null, sideTxt = SIDE[s.side].toLowerCase();
+    const per = al ? `<b>${esc(al.stat.display ?? fmt1(al.stat.value))}</b> por partido` : '';
+    const defense = sd ? `<h3>Defensa de ${esc(sd.oppTeam.abbr)} en ${esc(statName(d, s.stat).toLowerCase())}</h3>${own
+      ? `<p><span class="pp-rank pp-${own.cls}">${own.rank}° de ${own.of}</span> · ${MATCHUP[own.cls].toLowerCase()} para ${sideTxt} · ${relPct(own.ratio)}</p>
+        ${al ? `<p class="pp-muted">Según ESPN permite ${per}.</p>` : ''}
+        <p class="pp-muted">Ranking de Oddsy: compara lo que permitió esta defensa con lo que esos mismos rivales hacen contra todos. 1 = la que menos permite.</p>`
+      : al ? `<p>Permite ${per}${al.rank != null ? ` · <span class="pp-rank pp-${al.cls}">${al.rank}°</span> (${MATCHUP[al.cls].toLowerCase()} para ${sideTxt})` : ' · ESPN no da su puesto'}</p>`
       : `<p class="pp-muted">ESPN no publica cuántos ${esc(statName(d, s.stat).toLowerCase())} permite cada equipo.</p>`}
       <p class="pp-muted">Por posición del jugador: no hay una fuente gratuita con este dato.</p>
       <p class="pp-legend">${Object.entries(MATCHUP).map(([c, text]) => `<span><i class="pp-dot pp-${c}"></i>${text}</span>`).join('')}</p>` : '';

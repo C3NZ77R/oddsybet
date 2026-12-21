@@ -203,7 +203,7 @@ Line, Opp Rank, Start time, Variation, Width** (orden por defecto L10 desc.).
    dos o más fuentes de línea, aplicarlos del lado servidor es directo.
 5. **El AI Analysis es un LLM por prop, de pago.** Oddsy puede ofrecer un
    explicador equivalente con sus propios insights (`lib/*` ya genera plantillas),
-   sin tokens.
+   sin tokens. **Implementado** como «A favor y en contra» (ver abajo).
 
 ## Implementado en Oddsy: Opp Rank del lado servidor
 
@@ -218,18 +218,43 @@ que descuenta ritmo y calendario — más robusto que el total crudo de ESPN.
     datos; empates por ranking de competición.
   - `favorabilityOf(rank, of, side)` → `FAVORABLE/NEUTRAL/UNFAVORABLE` por tercios,
     relativo al lado: Over favorece a la defensa generosa (rank alto), Under al revés.
+    Es `oppFavorability` de `public/betmath.js`: la misma función en el servidor, la
+    lista, el detalle e Insights, así nunca muestran cosas distintas.
+  - Combinadas (`COMBOS`, `rankStats`): PTS+REB+AST, PTS+REB, PTS+AST y REB+AST
+    suman sus partes (`Σv/Σe`; `v` y `e` son sumas sobre los mismos partidos).
   - `oppRankOf(table, oppId, stat, side)` → `{ rank, of, ratio, favorability }`.
 - `lib/props.mjs` adjunta `oppRank` a cada fila de prop en `getProps` (campo nuevo,
   no toca la proyección; `oppFactor` sigue ajustando la media como antes). La tabla
-  se arma una vez por tablero. `oppRank: null` cuando no hay datos (combos u otras
-  ligas), para que `pack()` mantenga columnas uniformes.
+  se arma una vez por tablero. `oppRank: null` cuando no hay datos (robos, tapones,
+  pérdidas u otras ligas), para que `pack()` mantenga columnas uniformes.
 - `public/views/props.js`: la columna "Defensa rival" usa el Opp Rank del servidor
   cuando viene (inmediato, sin cargar el detalle del partido) y cae al matchup del
   cliente (stats de ESPN) si no. Ordena y filtra por favorabilidad igual que antes.
+  El panel **Enfrentamiento** del detalle muestra el mismo puesto («3° de 30 ·
+  favorable para menos de · permite 8% menos de lo esperado»), con lo que publica
+  ESPN como apoyo, y se invierte al cambiar de lado.
+- `public/views/insights.js`: cada tendencia de jugador lleva su defensa rival y hay
+  un filtro **Defensa rival** (el `OPP_RANK_FAVORABILITY` de Outlier).
 
-Hoy cubre la NBA en `pts, reb, ast, 3pm` (lo que trae el snapshot). Verificado en
-vivo contra ESPN: de ~1480 props, ~378 con Opp Rank, repartidos ~1/3
-favorable / 1/3 neutral / 1/3 desfavorable por lado.
+Hoy cubre la NBA en `pts, reb, ast, 3pm` y sus combinadas. Verificado en vivo contra
+ESPN: de ~1480 props, ~762 con Opp Rank (~378 antes de las combinadas), repartidos
+~1/3 favorable / 1/3 neutral / 1/3 desfavorable por lado.
+
+## Implementado en Oddsy: barra de los últimos 10 y «A favor y en contra»
+
+- **Barra L10 en la lista** (la firma visual de Outlier): bajo cada prop, un segmento
+  por partido de los últimos 10 (verde acierto, rojo fallo, gris push) con
+  `ui.hitBar` y `betmath.hitSeq`. Sale del mismo game log que el % de «Últ. 10», así
+  que siempre coinciden.
+- **A favor y en contra** en el detalle (`public/propcase.js`, tests en
+  `test/propcase.test.mjs`): el equivalente del *AI Analysis* de Outlier, pero
+  determinista, sin LLM ni tokens y con cada razón a la vista. Junta forma (últimos
+  10, promedio y racha), temporada, contra este rival, local/visita, defensa rival,
+  minutos (últimos 5 contra los 15 anteriores), compañeros fuera (con y sin él) y la
+  probabilidad del modelo; una razón por señal, con un peso por lo lejos que está del
+  50 % y por su muestra, y dice hacia dónde se inclinan los datos. Usa todo el
+  historial, sin los filtros del detalle. Es una lectura de los datos: no cambia la
+  probabilidad ni la cuota.
 
 ## Límites de esta ingeniería inversa
 
