@@ -2,6 +2,8 @@
 
 Fuentes: recorrido en vivo de app.outlier.bet con la sesión del usuario (prueba Pro) el 2026-10-18, y el inventario de rutas del bundle público obtenido con REA (`analyze-web-bundle`). Solo describe el comportamiento; no se copia código ni se usan datos ni la API privada de Outlier (robots.txt bloquea /api/).
 
+> **Modelos y cómo arma sus props:** ver `docs/outlier-models.md` (ingeniería inversa del bundle con REA el 2026-12-21) y la taxonomía de ≈237 proposiciones en `docs/outlier-props-taxonomy.txt`. Resumen: el cliente solo presenta; proyecciones, tasas de acierto, Opp Rank, devig (7 métodos), EV, Kelly, ancho y variación llegan ya calculados del servidor.
+
 Rutas del bundle: `/:leagueId` → props, games, games/:gameId, insights, trending, picks/:pickId; `/pro` → ev, boosts, arbitrage, middle-bets; además login, onboarding, upgrade.
 Ligas: NBA, NFL, MLB, NCAAFB, WNBA, Soccer, NHL, NCAAMB.
 
