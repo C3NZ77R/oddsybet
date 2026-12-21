@@ -357,7 +357,7 @@
       }
     },
     "se": 0.0022,
-    "at": "2026-12-19"
+    "at": "2026-12-21"
   },
   "colombia": {
     "season": 2025,
@@ -8115,13 +8115,13 @@
   "challenger": {
     "season": 2026,
     "from": "2026-05-01",
-    "n": 4908,
-    "brier": 0.2281,
-    "logloss": 0.6479,
+    "n": 5227,
+    "brier": 0.2274,
+    "logloss": 0.6463,
     "slope": 0.66,
     "baseline": {
-      "brier": 0.2447,
-      "logloss": 0.6824
+      "brier": 0.2446,
+      "logloss": 0.6823
     },
     "publish": true,
     "measured": true,
@@ -8261,8 +8261,8 @@
         }
       }
     },
-    "se": 0.0016,
-    "at": "2026-12-19"
+    "se": 0.0015,
+    "at": "2026-12-21"
   },
   "wta": {
     "season": 2026,
@@ -8276,7 +8276,7 @@
     },
     "publish": true,
     "tour": {
-      "n": 4982,
+      "n": 4980,
       "brier": 0.2119,
       "logloss": 0.6106
     },
@@ -8420,13 +8420,13 @@
   "wta125": {
     "season": 2026,
     "from": "2026-05-01",
-    "slope": 1.22,
-    "n": 1020,
-    "brier": 0.2146,
-    "logloss": 0.6183,
+    "slope": 1.18,
+    "n": 1056,
+    "brier": 0.214,
+    "logloss": 0.6173,
     "baseline": {
-      "brier": 0.2448,
-      "logloss": 0.6827
+      "brier": 0.245,
+      "logloss": 0.6831
     },
     "publish": true,
     "note": "Partidos del WTA 125 desde mayo de 2026. La referencia es la forma: victorias de cada jugadora en las 52 semanas previas.",
