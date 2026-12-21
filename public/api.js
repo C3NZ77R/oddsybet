@@ -1,6 +1,7 @@
 // Cliente del API de server.mjs. Cada función devuelve el cuerpo completo { source, data, remaining? }.
 // Caché en memoria de 60 s por URL y deduplicación de peticiones simultáneas.
 import { unpack, unpackLog } from './stats.js';
+import { authFetch } from './session.js';
 
 const TTL = 60_000;
 const TIMEOUT = 15_000; // sin límite, una petición colgada dejaba «Cargando…» para siempre
@@ -42,9 +43,11 @@ export async function get(path, params = {}, { fresh = false } = {}) {
     try {
       try {
         const early = fresh || Date.now() < bypassUntil ? null : takeEarly(url);
-        res = await (early ? Promise.race([early, new Promise((_, no) => ctrl.signal.addEventListener('abort', no))])
-          : fetch(url, fresh || Date.now() < bypassUntil ? { signal: ctrl.signal, cache: 'no-cache' } : { signal: ctrl.signal }));
-        if (!res) throw new Error('sin respuesta');
+        if (early) res = await Promise.race([early, new Promise((_, no) => ctrl.signal.addEventListener('abort', no))]);
+        // Sin la adelantada, o si pedía sesión (con REQUIRE_LOGIN, boot.js no renueva el token): authFetch renueva y repite.
+        if (!res || res.status === 401 || res.status === 403) {
+          res = await authFetch(url, fresh || Date.now() < bypassUntil ? { signal: ctrl.signal, cache: 'no-cache' } : { signal: ctrl.signal });
+        }
       } catch {
         throw new Error(ctrl.signal.aborted ? SLOW : 'No se pudo conectar con el servidor. Revisa tu conexión.');
       }

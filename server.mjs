@@ -24,6 +24,8 @@ import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
 import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
+import { authFromEnv } from './lib/auth.mjs';
+import { createGate, SECURITY_HEADERS } from './lib/gate.mjs';
 import { getCalibration } from './lib/calibration.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -376,6 +378,23 @@ async function betanoRoute(req, res, url) {
 }
 
 const SLOW_REQ_MS = 3000;
+// Cuentas (lib/auth.mjs): siempre no-store; las cookies de sesión van en set-cookie. Sin configurar: 503 con
+// code 'sin-auth', y la app esconde «Mi cuenta» (session.js).
+const clientIp = (req) => String(req.headers?.['x-real-ip'] ?? req.headers?.['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim();
+async function authRoute(req, res, url) {
+  const auth = authFromEnv();
+  if (!auth) throw Object.assign(espn.httpError(503, 'El inicio de sesión no está configurado'), { code: 'sin-auth' });
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
+  const r = await auth.handle({ method: req.method, path: url.pathname.slice('/api/auth/'.length), query: url.searchParams, headers: req.headers ?? {}, body: await readBody(req), ip: clientIp(req) });
+  const head = { 'cache-control': 'no-store', ...(r.cookies?.length && { 'set-cookie': r.cookies }) };
+  if (r.location) return res.writeHead(r.status, { ...head, location: r.location }).end();
+  res.writeHead(r.status, {
+    ...head,
+    'content-type': 'application/json; charset=utf-8',
+    ...(r.download && { 'content-disposition': `attachment; filename="${r.download}"` }),
+  }).end(JSON.stringify(r.body));
+}
+
 export async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const t0 = Date.now();
@@ -387,6 +406,7 @@ export async function handler(req, res) {
     if (!url.searchParams.has('pack')) url.searchParams.set('pack', '1');
   }
   try {
+    if (url.pathname.startsWith('/api/auth/')) return await authRoute(req, res, url);
     if (url.pathname === '/api/rum' || url.pathname === '/api/errors') return await telemetryRoute(req, res, url);
     if (url.pathname === '/api/health') { const h = await health(); return json(res, h.status === 'ok' ? 200 : 503, h); }
     // Lo que la app necesita saber de los flags remotos (sin exponer los demás).
@@ -431,12 +451,27 @@ export async function handler(req, res) {
     }).end(content);
   } catch (err) {
     const status = err.status || (err instanceof URIError ? 400 : 502);
-    json(res, status, { error: err.status ? err.message : status === 400 ? 'Ruta inválida' : 'Error al consultar los datos' });
+    json(res, status, { error: err.status ? err.message : status === 400 ? 'Ruta inválida' : 'Error al consultar los datos', ...(err.status && typeof err.code === 'string' && { code: err.code }) });
     if (status >= 500) console.error(`${url.pathname} → ${status}:`, err.status ? err.message : err); // sin la query: solo ruta y mensaje
   }
 }
 
-// En Vercel solo se importa el handler (api/[...path].mjs); en local se levanta el servidor.
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) http.createServer(handler).listen(PORT, '127.0.0.1', () => {
+// Lo que sirve Vercel (api/**) y el servidor local: el candado (lib/gate.mjs: control de origen de los POST siempre; la
+// sesión solo con REQUIRE_LOGIN=1) delante de handler, y las cabeceras de seguridad en toda respuesta. Los tests
+// llaman a handler directo.
+let gate;
+const toHeaders = (h = {}) => new Headers(Object.entries(h).filter(([, v]) => v != null).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : String(v)]));
+export async function app(req, res) {
+  const writeHead = res.writeHead.bind(res);
+  res.writeHead = (status, headers = {}) => writeHead(status, { ...SECURITY_HEADERS, ...headers });
+  gate ??= createGate();
+  const url = new URL(req.url, 'http://localhost');
+  const denied = await gate({ method: req.method, pathname: url.pathname, headers: toHeaders(req.headers) });
+  if (denied) return res.writeHead(denied.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(denied.body));
+  return handler(req, res);
+}
+
+// En Vercel solo se importa app (api/[...path].mjs); en local se levanta el servidor.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) http.createServer(app).listen(PORT, '127.0.0.1', () => {
   console.log(`Oddsy Bet en http://localhost:${PORT} — partidos y estadísticas: ESPN · cuotas y props: modelo propio`);
 });

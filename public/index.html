@@ -27,6 +27,7 @@
   <!-- Módulos base: el navegador los pide en paralelo en vez de descubrirlos import por import. -->
   <link rel="modulepreload" href="app.js" />
   <link rel="modulepreload" href="api.js" />
+  <link rel="modulepreload" href="session.js" />
   <link rel="modulepreload" href="store.js" />
   <link rel="modulepreload" href="ui.js" />
   <link rel="modulepreload" href="leagues.js" />
@@ -48,13 +49,16 @@
   <link rel="stylesheet" href="css/seguir.css" />
   <link rel="stylesheet" href="css/stadium.css" />
   <link rel="stylesheet" href="css/chat.css" />
+  <link rel="stylesheet" href="css/auth.css" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
-<body>
+<body data-auth="off">
   <a class="skip" href="#view" data-skip>Saltar al contenido</a>
 
   <header class="top">
     <a class="brand" href="#/nba/picks" aria-label="Oddsy Bet, inicio"><span class="logo" aria-hidden="true"></span> oddsy<b>bet</b></a>
+    <!-- Cuentas: ocultas hasta que app.js sabe que el inicio de sesión está configurado (data-auth). -->
+    <a class="acct-link" href="#/entrar" aria-label="Entrar" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Entrar</span></a>
     <a class="icon-btn top-settings" href="#/ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></a>
   </header>
 
@@ -71,7 +75,9 @@
     <div class="content">
       <nav class="chips league-chips" id="leagues" aria-label="Ligas" hidden></nav>
       <main id="view" tabindex="-1"></main>
-      <footer>+18. Ninguna apuesta es segura: juega con responsabilidad. Datos de ESPN; cuotas calculadas por Oddsy.</footer>
+      <footer>+18. Ninguna apuesta es segura: juega con responsabilidad. Datos de ESPN; cuotas calculadas por Oddsy.
+        <nav class="legal-links" aria-label="Información legal" hidden><a href="/legal/terminos.html">Términos</a> · <a href="/legal/privacidad.html">Privacidad</a> · <a href="/legal/juego-responsable.html">Juego responsable</a> · <a href="/legal/cookies.html">Cookies</a></nav>
+      </footer>
     </div>
 
     <aside class="slip" id="slip" aria-labelledby="slipTitle">

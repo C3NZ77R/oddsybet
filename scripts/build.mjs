@@ -16,7 +16,7 @@ const LINK = /^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm;
 // Lo que no va al precache: el propio sw.js, archivos de verificación y el texto de la licencia.
 const SKIP = /^(sw\.js|\.well-known\/|fonts\/OFL\.txt$)/;
 // Hojas que solo usan las vistas (y el chat, que carga después): van en la hoja que no bloquea.
-export const VIEW_SHEETS = new Set(['css/props.css', 'css/games.css', 'css/live.css', 'css/insights.css', 'css/popular.css', 'css/tennis.css', 'css/seguir.css', 'css/stadium.css', 'css/chat.css']);
+export const VIEW_SHEETS = new Set(['css/props.css', 'css/games.css', 'css/live.css', 'css/insights.css', 'css/popular.css', 'css/tennis.css', 'css/seguir.css', 'css/stadium.css', 'css/chat.css', 'css/auth.css']);
 
 async function walk(dir, base = '') {
   const out = [];
