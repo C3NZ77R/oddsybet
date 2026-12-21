@@ -2,9 +2,10 @@
 # - opp, cada día (también el lunes): regenera data/opp-nba.json (lo que permite cada rival en los props de la NBA, con
 #   vida media de 45 días: scripts/opp-snapshot.mjs); la foto del día rinde mejor que la del lunes
 #   (scripts/props-outlier-backtest.mjs). Si ESPN falla, el archivo queda como estaba y el trabajo sale en rojo.
-# - snapshot, los lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana (LiveScore guarda ~1 año;
-#   lo más viejo solo vive en el repo), recalcula la precisión publicada y la pendiente móvil de las cuatro ligas de tenis
-#   (docs/accuracy.json → atp, challenger, wta, wta125 con su slope; sin red, solo lee data/) y lo sube si los tests pasan.
+# - snapshot, los lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana y a data/wta125-elo.json
+#   los del WTA 125 (LiveScore guarda ~1 año; lo más viejo solo vive en el repo), recalcula la precisión publicada y la
+#   pendiente móvil de las cuatro ligas de tenis (docs/accuracy.json → atp, challenger, wta, wta125 con su slope; sin red,
+#   solo lee data/) y lo sube si los tests pasan.
 #   Corre aunque opp falle, y un torneo nuevo sin superficie (test/surfaces.test.mjs) no frena el factor del rival.
 #   Si deja de correr, la app pide en vivo hasta 60 días (MAX_LIVE_DAYS).
 name: Historial del Challenger
@@ -55,10 +56,10 @@ jobs:
       - run: node --test
       - name: Subir a main
         run: |
-          git diff --quiet -- data/challenger-elo.json docs/accuracy.json && exit 0
+          git diff --quiet -- data/challenger-elo.json data/wta125-elo.json docs/accuracy.json && exit 0
           git config user.name "Camilo"
           git config user.email "c4milopsd@gmail.com"
-          git add data/challenger-elo.json docs/accuracy.json
+          git add data/challenger-elo.json data/wta125-elo.json docs/accuracy.json
           git commit -m "Challenger: historial y precisión de la semana"
           git pull --rebase origin main
           git push origin HEAD:main

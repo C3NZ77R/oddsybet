@@ -72,5 +72,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       + `${a.tour ? `, solo circuito grande ${a.tour.n} partidos con Brier ${a.tour.brier}` : ''} → ${a.publish ? 'se publica' : 'NO se publica'}`);
   }
   const old = JSON.parse(await readFile(OUT, 'utf8'));
-  await writeFile(OUT, `${JSON.stringify({ ...old, ...fresh }, null, 2)}\n`);
+  // Como scripts/backtest.mjs: cada liga se mezcla con lo que ya tenía (wta.markets es de scripts/tennis-markets-backtest.mjs).
+  const merged = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, { ...old[k], ...v }]));
+  await writeFile(OUT, `${JSON.stringify({ ...old, ...merged }, null, 2)}\n`);
 }
