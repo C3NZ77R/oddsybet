@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { propLine, playerProps, getProps, oppEvents, oppTotals, oppFactor, withOpp, OPP } from '../lib/props.mjs';
 import { normGamelog, buildGameLog, normRoster } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
-import { propOver, bookLine } from '../public/betmath.js';
+import { propOver, bookLine, propMean, PROP_MIX, PROP_BIAS } from '../public/betmath.js';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 // Copia del game log con otros eventId y un año antes: hace de temporada anterior (el fixture trae solo 6 partidos).
@@ -32,13 +32,15 @@ test('propLine: mínimo de 8 partidos, línea = el .5 con Más más cerca del 50
 test('pts usa la normal; los conteos, la binomial negativa', () => {
   const log = nbaLog();
   const vals = log.games.map((g) => g.stats.pts);
-  const r = propLine(vals, 'normal');
-  const m = 0.5 * avg(vals.slice(0, 10)) + 0.3 * avg(vals) + 0.2 * avg(vals.slice(0, 5));
+  const r = propLine(vals, 'normal', 'basketball');
+  const [w5, w10, w20, wall] = PROP_MIX.basketball.normal;
+  const m = (w5 * avg(vals.slice(0, 5)) + w10 * avg(vals.slice(0, 10)) + w20 * avg(vals.slice(0, 20)) + wall * avg(vals)) * PROP_BIAS.basketball.normal;
   const sd = Math.sqrt(vals.reduce((s, x) => s + (x - avg(vals)) ** 2, 0) / (vals.length - 1));
-  assert.equal(r.pOver, Math.min(0.99, Math.max(0.01, normalOver(m, Math.max(sd, 1), r.line))));
+  assert.ok(Math.abs(r.mean - m) < 1e-12);
+  assert.equal(r.pOver, Math.min(0.99, Math.max(0.01, normalOver(r.mean, Math.max(sd, 1), r.line))));
   const over = playerProps(log, 'basketball', ctx).find((p) => p.stat === 'pts' && p.side === 'Over');
   assert.equal(over.p, r.pOver);
-  assert.notEqual(over.p, propLine(vals, 'count').pOver);
+  assert.notEqual(over.p, propLine(vals, 'count', 'basketball').pOver);
 });
 const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 
@@ -201,7 +203,14 @@ test('rival: oppEvents/oppTotals suman lo permitido contra la media previa; el f
   assert.deepEqual(oppTotals(ev)['7'].pts, { v: 20, e: 10 });
   const cfg = OPP.nba;
   const f = oppFactor({ v: 20, e: 10 }, 10, cfg);
-  assert.ok(Math.abs(f - (420 / 410) ** cfg.w) < 1e-12); // k·m20 = 40·10
+  assert.ok(Math.abs(f - ((20 + cfg.k * 10) / (10 + cfg.k * 10)) ** cfg.w) < 1e-12); // (v + k·m20) / (e + k·m20)
+  // Con vida media h, un partido de hace h días pesa la mitad que uno de hoy.
+  const at = Date.parse('2026-03-01T00:00:00Z'), ago = (d) => new Date(at - d * 86_400_000).toISOString();
+  const decayed = oppTotals([{ opp: '7', stat: 'pts', date: ago(0), v: 10, e: 8 }, { opp: '7', stat: 'pts', date: ago(45), v: 20, e: 16 }], { at, h: 45 });
+  assert.ok(Math.abs(decayed['7'].pts.v - 20) < 1e-9 && Math.abs(decayed['7'].pts.e - 16) < 1e-9);
+  assert.deepEqual(oppTotals([{ opp: '7', stat: 'pts', date: ago(45), v: 20, e: 16 }])['7'].pts, { v: 20, e: 16 }); // sin h, todo igual
+  assert.equal(cfg.h, 45);
+  assert.ok(['pts', 'pra', 'stl', 'to', 'fta'].every((s) => cfg.stats.includes(s)), 'el rival ajusta también combos, robos, pérdidas y tiros libres');
   assert.equal(oppFactor(null, 10, cfg), 1);
   const r = propLine(Array(20).fill(10), 'count');
   const up = withOpp(r, 'count', 1.2);
@@ -254,7 +263,7 @@ test('propLine: la varianza de los conteos del baloncesto lleva su factor medido
   const vals = [3, 7, 4, 9, 2, 8, 5, 11, 6, 4, 10, 3];
   const [plain, nba] = [propLine(vals, 'count'), propLine(vals, 'count', 'basketball')];
   assert.ok(Math.abs(nba.variance - PROP_VAR.basketball.count * plain.variance) < 1e-12);
-  assert.equal(nba.mean, plain.mean);
+  assert.equal(nba.mean, propMean(vals, 'count', 'basketball')); // la media lleva los pesos y el sesgo del baloncesto
   assert.equal(propLine(vals, 'count', 'soccer').variance, plain.variance);
   assert.equal(propLine(vals, 'normal', 'basketball').variance, PROP_VAR.basketball.normal * propLine(vals, 'normal').variance);
   assert.equal(PROP_CENTER, 'all'); // alrededor de la media de todos: centrar en la mezcla perdió en el backtest
@@ -262,6 +271,23 @@ test('propLine: la varianza de los conteos del baloncesto lleva su factor medido
   assert.ok(Math.abs(plain.variance - vals.reduce((s, x) => s + (x - m) ** 2, 0) / (vals.length - 1)) < 1e-12);
   const over = playerProps(nbaLog(), 'basketball', ctx).find((p) => p.stat === 'reb' && p.side === 'Over');
   assert.ok(Math.abs(over.variance - propLine(nbaLog().games.map((g) => g.stats.reb), 'count', 'basketball').variance) < 1e-12);
+});
+
+test('propMean: pesos y sesgo medidos en el baloncesto; los de siempre en los demás deportes y en los binarios', () => {
+  const vals = [30, 10, 20, 25, 15, 5, 35, 12, 18, 22, 8, 28, 14, 16, 26, 9, 21, 19, 11, 24, 40, 2];
+  const a = (n) => avg(vals.slice(0, n));
+  const old = 0.5 * a(10) + 0.3 * avg(vals) + 0.2 * a(5);
+  assert.equal(propMean(vals, 'count', 'soccer'), old);
+  assert.equal(propMean(vals, 'binary', 'basketball'), old);
+  assert.equal(propMean(vals, 'count'), old);
+  for (const kind of ['normal', 'count']) {
+    const [w5, w10, w20, wall] = PROP_MIX.basketball[kind];
+    assert.ok(Math.abs(w5 + w10 + w20 + wall - 1) < 1e-12, `los pesos de ${kind} suman 1`);
+    const want = (w5 * a(5) + w10 * a(10) + w20 * a(20) + wall * avg(vals)) * PROP_BIAS.basketball[kind];
+    assert.ok(Math.abs(propMean(vals, kind, 'basketball') - want) < 1e-12, kind);
+  }
+  assert.ok(PROP_BIAS.basketball.normal < 1 && PROP_BIAS.basketball.count < 1); // el Más salía menos de lo prometido
+  assert.equal(propMean([3, 3, 3, 3, 3, 3, 3, 3], 'count', 'soccer'), 3);
 });
 
 test('modelo de minutos: minutos recientes × tasa por minuto; apagado por defecto y mezclado con ctx.minutesMix', async () => {

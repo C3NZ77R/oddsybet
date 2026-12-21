@@ -1,7 +1,7 @@
 // Genera data/opp-<liga>.json: por equipo y estadística, lo que permitió (v) frente a lo que esperaban los jugadores que lo
 // enfrentaron (e, la media de sus 20 previos), con los game logs de todas las plantillas (temporada vigente y anterior,
-// como getGamelog en producción). Uso: node scripts/opp-snapshot.mjs [nba]
-// Lo corre cada lunes .github/workflows/challenger.yml (unas 1100 peticiones a ESPN, de a 2 y con espera ante 403/429:
+// como getGamelog en producción) y cada partido con el peso de la vida media de OPP (h días). Uso: node scripts/opp-snapshot.mjs [nba]
+// Lo corre cada día .github/workflows/challenger.yml (unas 1100 peticiones a ESPN, de a 2 y con espera ante 403/429:
 // politeFetch). ESPN_CACHE=carpeta reusa lo ya bajado (p. ej. .cache/espn tras scripts/props-context-backtest.mjs --red).
 // Si ESPN falla o devuelve menos del 90 % de plantillas, game logs o equipos, sale con error y no toca el archivo.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -33,9 +33,10 @@ if (rosters.filter(Boolean).length < teams.length * 0.9) throw new Error('ESPN n
 const athletes = rosters.flat().filter(Boolean);
 const logs = await mapLimit(athletes, 2, (a) => getGamelog(league, a.id, null, { athlete: a }).catch(() => null));
 if (logs.filter(Boolean).length < athletes.length * 0.9) throw new Error('ESPN no devolvió los game logs');
-const totals = oppTotals(logs.filter(Boolean).flatMap((l) => oppEvents(l.games, cfg.stats)));
+const at = Date.now(); // la vida media de OPP (h) cuenta hasta hoy
+const totals = oppTotals(logs.filter(Boolean).flatMap((l) => oppEvents(l.games, cfg.stats)), { at, h: cfg.h });
 if (Object.keys(totals).length < teams.length * 0.9) throw new Error('Faltan rivales en los game logs');
 const r1 = (x) => Math.round(x * 10) / 10;
 const out = Object.fromEntries(Object.entries(totals).map(([id, st]) => [id, Object.fromEntries(Object.entries(st).map(([s, t]) => [s, { v: r1(t.v), e: r1(t.e) }]))]));
-writeFileSync(new URL(`../data/opp-${league}.json`, import.meta.url), `${JSON.stringify({ at: new Date().toISOString(), teams: out })}\n`);
+writeFileSync(new URL(`../data/opp-${league}.json`, import.meta.url), `${JSON.stringify({ at: new Date(at).toISOString(), h: cfg.h ?? null, teams: out })}\n`);
 console.log(`${league}: ${athletes.length} jugadores, ${Object.keys(out).length} rivales`);

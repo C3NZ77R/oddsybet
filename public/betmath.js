@@ -331,12 +331,30 @@ export function bookLine(kind, mean, variance) {
 export const PROP_VAR = { basketball: { normal: 1, count: 0.7 } };
 export const PROP_CENTER = /** @type {'all' | 'blend'} */ ('all');
 
+// Pesos de la media por deporte y forma: [últimos 5, últimos 10, últimos 20, todos]. Sin pesos medidos (fútbol, los
+// binarios), los de siempre: 0.2 de los últimos 5, 0.5 de los 10 y 0.3 de todos. Baloncesto: scripts/props-outlier-backtest.mjs
+// (NBA 2025-26 para ajustar, 2026-27 hasta el 2026-12-20 para medir, log-loss pareado por partido contra producción en su
+// línea, docs/accuracy.json → props.nbaOutlier): la forma reciente pesaba de más; con más peso a los 20 y a todos, −0.00447
+// ± 0.00064 en la prueba (−0.00470 ± 0.00039 en el ajuste), parecido en las dos mitades. Los conteos (rebotes, robos,
+// tapones, tiros libres) ganan más. La WNBA usa los mismos, sin medir aparte (como PROP_VAR).
+export const PROP_MIX = { basketball: { normal: [0.2, 0.2, 0.3, 0.3], count: [0.1, 0.2, 0.2, 0.5] } };
+// Sesgo de la media: en la línea que el modelo ponía al 50 % el Más salía menos (NBA 2025-26: 47.1 % en la normal; 2026-27:
+// 43.6 % en los puntos). Media × este factor: −0.00049 ± 0.00020 en la prueba y −0.00045 ± 0.00015 en el ajuste (casi todo
+// en la primera mitad de la temporada: en la segunda, −0.00002 ± 0.00025).
+export const PROP_BIAS = { basketball: { normal: 0.98, count: 0.99 } };
+// La media del prop. values: del más reciente al más viejo.
+export function propMean(values, kind, sport) {
+  const avg = (xs) => sum(xs) / xs.length, w = PROP_MIX[sport]?.[kind], bias = PROP_BIAS[sport]?.[kind] ?? 1;
+  if (!w) return (0.5 * avg(values.slice(0, 10)) + 0.3 * avg(values) + 0.2 * avg(values.slice(0, 5))) * bias;
+  return (w[0] * avg(values.slice(0, 5)) + w[1] * avg(values.slice(0, 10)) + w[2] * avg(values.slice(0, 20)) + w[3] * avg(values)) * bias;
+}
+
 // values: del más reciente al más viejo. null con menos de MIN_GAMES partidos. kind 'binary': la media es P(Más 0.5).
-// sport: para el factor de la varianza (sin él, o en un deporte sin medir, ×1).
+// sport: para los pesos de la media y el factor de la varianza (sin él, o en un deporte sin medir, los de siempre y ×1).
 export function propLine(values, kind = 'count', sport) {
   if (values.length < MIN_GAMES) return null;
   const avg = (xs) => sum(xs) / xs.length;
-  const m = 0.5 * avg(values.slice(0, 10)) + 0.3 * avg(values) + 0.2 * avg(values.slice(0, 5));
+  const m = propMean(values, kind, sport);
   const c = PROP_CENTER === 'blend' ? m : avg(values);
   const variance = (PROP_VAR[sport]?.[kind] ?? 1) * values.reduce((s, x) => s + (x - c) ** 2, 0) / (values.length - 1);
   const line = kind === 'binary' ? 0.5 : bookLine(kind, m, variance);

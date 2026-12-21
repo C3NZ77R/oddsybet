@@ -10,7 +10,7 @@
 // reanuda y, con todo en la caché, no usa la red). Escribe docs/accuracy.json → props.nba (conserva .opp y .share).
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { propOver, bookLine, MIN_GAMES, NORMAL, PROP_VAR, PROP_CENTER } from '../public/betmath.js';
+import { propOver, bookLine, propMean, MIN_GAMES, NORMAL, PROP_VAR, PROP_CENTER } from '../public/betmath.js';
 import { STATS, statOf } from '../public/stats.js';
 import { getGamelog } from '../lib/espn.mjs';
 import { played, minutesMean } from '../lib/props.mjs';
@@ -25,7 +25,6 @@ const sum = (xs) => xs.reduce((s, x) => s + x, 0);
 const avg = (xs) => sum(xs) / xs.length;
 const loss = (p, won) => -Math.log(Math.max(won ? p : 1 - p, EPS));
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
-const blend = (v) => 0.5 * avg(v.slice(0, 10)) + 0.3 * avg(v) + 0.2 * avg(v.slice(0, 5));
 
 export const KEYS = ['pts', 'pra', 'reb', 'ast', '3pm', 'stl', 'blk', 'to'];
 export const kindOf = (stat) => (NORMAL.has(stat) ? 'normal' : 'count');
@@ -51,7 +50,7 @@ export function base(games, stat, zero) {
   const gs = zero ? games : games.filter(played);
   const values = gs.map((g) => statOf('basketball', stat, g.stats)).filter((v) => v != null);
   if (values.length < MIN_GAMES || !values.some((v) => v > 0)) return null;
-  const all = avg(values), mix = blend(values), ss = (c) => sum(values.map((x) => (x - c) ** 2)) / (values.length - 1);
+  const all = avg(values), mix = propMean(values, kindOf(stat), 'basketball'), ss = (c) => sum(values.map((x) => (x - c) ** 2)) / (values.length - 1);
   const ps = gs.map((g) => [statOf('basketball', stat, g.stats), g.minutes]).filter((p) => p[0] != null && p[1] > 0);
   const out = { blend: mix, all: ss(all), mix: ss(mix) };
   for (const [k, f] of Object.entries(MINUTES)) out[k] = ps.length >= MIN_GAMES ? f(ps) : mix;

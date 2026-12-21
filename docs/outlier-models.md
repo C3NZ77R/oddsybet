@@ -224,9 +224,9 @@ que descuenta ritmo y calendario — más robusto que el total crudo de ESPN.
     suman sus partes (`Σv/Σe`; `v` y `e` son sumas sobre los mismos partidos).
   - `oppRankOf(table, oppId, stat, side)` → `{ rank, of, ratio, favorability }`.
 - `lib/props.mjs` adjunta `oppRank` a cada fila de prop en `getProps` (campo nuevo,
-  no toca la proyección; `oppFactor` sigue ajustando la media como antes). La tabla
-  se arma una vez por tablero. `oppRank: null` cuando no hay datos (robos, tapones,
-  pérdidas u otras ligas), para que `pack()` mantenga columnas uniformes.
+  no toca la proyección; la media la ajusta `oppFactor`). La tabla se arma una vez
+  por tablero. `oppRank: null` cuando no hay datos (otras ligas, doble y triple-doble),
+  para que `pack()` mantenga columnas uniformes.
 - `public/views/props.js`: la columna "Defensa rival" usa el Opp Rank del servidor
   cuando viene (inmediato, sin cargar el detalle del partido) y cae al matchup del
   cliente (stats de ESPN) si no. Ordena y filtra por favorabilidad igual que antes.
@@ -236,9 +236,11 @@ que descuenta ritmo y calendario — más robusto que el total crudo de ESPN.
 - `public/views/insights.js`: cada tendencia de jugador lleva su defensa rival y hay
   un filtro **Defensa rival** (el `OPP_RANK_FAVORABILITY` de Outlier).
 
-Hoy cubre la NBA en `pts, reb, ast, 3pm` y sus combinadas. Verificado en vivo contra
-ESPN: de ~1480 props, ~762 con Opp Rank (~378 antes de las combinadas), repartidos
-~1/3 favorable / 1/3 neutral / 1/3 desfavorable por lado.
+Al principio cubría la NBA en `pts, reb, ast, 3pm` y sus combinadas (verificado en vivo
+contra ESPN: de ~1480 props, ~762 con Opp Rank, ~1/3 favorable / 1/3 neutral / 1/3
+desfavorable por lado). Desde el 2026-12-21 cubre las 15 estadísticas de `OPP.nba.stats`:
+también robos, tapones, robos+tapones, pérdidas, tiros de campo anotados y tiros libres
+anotados e intentados (ver abajo).
 
 ## Implementado en Oddsy: barra de los últimos 10 y «A favor y en contra»
 
@@ -255,6 +257,48 @@ ESPN: de ~1480 props, ~762 con Opp Rank (~378 antes de las combinadas), repartid
   50 % y por su muestra, y dice hacia dónde se inclinan los datos. Usa todo el
   historial, sin los filtros del detalle. Es una lectura de los datos: no cambia la
   probabilidad ni la cuota.
+
+## Reentrenamiento con las señales de Outlier (2026-12-21)
+
+`scripts/props-outlier-backtest.mjs` (tests en `test/props-outlier.test.mjs`; resultado en
+`docs/accuracy.json` → `props.nbaOutlier`) reconstruye cada partido de la NBA sin fuga con
+la línea y la P(Más) de producción y prueba cada señal que Outlier muestra en un prop.
+Datos: los game logs de ESPN de los 528 jugadores de las plantillas, 2025-26 y 2026-27;
+jugadores de rotación (≥ 10 partidos previos y ≥ 20 min en los últimos 10), 15
+estadísticas. Se ajusta en la 2025-26 (218 718 líneas) y se mide una sola vez en la
+2026-27 hasta los partidos del 20 de diciembre (82 439 líneas, 424 partidos), con log-loss
+pareado por partido. Entra solo lo que mejora en la prueba por más de 2 errores estándar y
+en el ajuste por más de 1.
+
+Adoptado, en cadena (cada paso contra el anterior; negativo = mejor):
+
+| Paso | Qué cambia | Ajuste | Prueba | 1.ª / 2.ª mitad |
+|---|---|---|---|---|
+| Rival | lo permitido con vida media de 45 días (w 1.25, k 160) y en las 15 estadísticas | −0.00159 ± 0.00021 | −0.00185 ± 0.00040 | −0.00202 / −0.00168 |
+| Ventanas | pesos de L5 / L10 / L20 / todo: normal 0.2 / 0.2 / 0.3 / 0.3, conteos 0.1 / 0.2 / 0.2 / 0.5 (antes 0.2 / 0.5 / 0 / 0.3) | −0.00470 ± 0.00039 | −0.00447 ± 0.00064 | −0.00472 / −0.00421 |
+| Sesgo | la media × 0.98 en la normal y × 0.99 en los conteos | −0.00045 ± 0.00015 | −0.00049 ± 0.00020 | −0.00096 / −0.00002 |
+
+Producción nueva (`OPP`, `PROP_MIX`, `PROP_BIAS`) contra la de antes: −0.0068 ± 0.0009 en
+la prueba (−0.0077 y −0.0059 en cada mitad) y −0.0067 ± 0.0005 en el ajuste. Mejora en las
+15 estadísticas; lo que más, robos, tapones, tiros libres y triples (−0.007 a −0.014), y en
+PRA y REB+AST la mejora queda dentro del ruido. El rival de antes (dos temporadas por igual)
+ya no servía en la 2026-27: quitarlo daba −0.00025 ± 0.00052.
+
+En su propia línea, la prueba dice ~50 % y el Más sale (antes → ahora): puntos 43.6 →
+46.5 %, PRA 44.2 → 48.5 %, rebotes 47.4 → 49.1 %, asistencias 48.5 → 49.8 %. Queda
+sesgo hacia el Más en puntos y tiros libres (FTA: dice 49.0 %, sale 46.0 %).
+
+Probado y descartado:
+
+- **H2H** (lo que hizo contra este rival, encogido): +0.00015 en la prueba.
+- **Local / visita**: +0.00121, peor.
+- **Defensa contra la posición (DvP)**: −0.00004 ± 0.00005 en el ajuste, bajo 1 error estándar.
+- **Tasa de acierto de la línea** (la barra L10 mezclada con la p): sola mejora, pero tras
+  los pesos de las ventanas aporta −0.00002 ± 0.00010; esa información ya está en la media.
+  La barra sigue en la lista como lectura, no entra al modelo.
+- **Varianza** (× 0.9 en la normal): +0.00006; `PROP_VAR` queda igual.
+- **Foto semanal del rival**: rinde 0.00051 ± 0.00021 menos que la diaria, así que
+  `data/opp-nba.json` se regenera cada día (`.github/workflows/challenger.yml`).
 
 ## Límites de esta ingeniería inversa
 

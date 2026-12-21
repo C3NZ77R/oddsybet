@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CONTEXT, SHRINK, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
+import { CONTEXT, SHRINK, OPP, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
 import { gamesFrom, contextRows, paired, fitShrink, pWith, GRID } from '../scripts/props-context-backtest.mjs';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -150,11 +150,15 @@ test('backtest: fitShrink elige k en train y lo evalúa en test; la rejilla cubr
   assert.deepEqual(Object.keys(GRID).sort(), ['b2b', 'blowout', 'home', 'pace', 'usage']);
 });
 
-test('el workflow semanal regenera data/opp-nba.json y lo sube; el snapshot tiene los 30 equipos', () => {
+test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot tiene los 30 equipos en las 15 estadísticas', () => {
   const yml = readFileSync(new URL('../.github/workflows/challenger.yml', import.meta.url), 'utf8');
   assert.match(yml, /node scripts\/opp-snapshot\.mjs nba/);
   assert.match(yml, /git add [^\n]*data\/opp-nba\.json/);
+  const crons = [...yml.matchAll(/cron: '([^']+)'/g)].map((m) => m[1].split(' ')[4]);
+  assert.deepEqual(crons.sort(), ['0,2-6', '1'], 'el lunes todo y los demás días el rival: los siete días');
   const snap = JSON.parse(readFileSync(new URL('../data/opp-nba.json', import.meta.url), 'utf8'));
+  assert.equal(snap.h, OPP.nba.h, 'la vida media del archivo es la de OPP');
+  assert.ok(Date.parse(snap.at) > Date.parse('2026-12-01'));
   assert.equal(Object.keys(snap.teams).length, 30);
-  assert.ok(Object.values(snap.teams).every((t) => ['pts', 'reb', 'ast', '3pm'].every((s) => t[s].v > 0 && t[s].e > 0)));
+  assert.ok(Object.values(snap.teams).every((t) => OPP.nba.stats.every((s) => t[s].v > 0 && t[s].e > 0)));
 });
