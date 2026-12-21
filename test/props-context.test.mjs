@@ -156,6 +156,11 @@ test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot ti
   assert.match(yml, /git add [^\n]*data\/opp-nba\.json/);
   const crons = [...yml.matchAll(/cron: '([^']+)'/g)].map((m) => m[1].split(' ')[4]);
   assert.deepEqual(crons.sort(), ['0,2-6', '1'], 'el lunes todo y los demás días el rival: los siete días');
+  // El rival va en su propio trabajo: los datos del tenis (un torneo sin superficie) no frenan su commit.
+  const [opp, tennis] = yml.split(/\n  snapshot:\n/);
+  assert.match(opp, /\n  opp:\n[\s\S]*opp-snapshot\.mjs nba[\s\S]*node --test[\s\S]*git add data\/opp-nba\.json\n/);
+  assert.doesNotMatch(opp, /challenger-snapshot|tennis-backtest/);
+  assert.match(tennis, /needs: opp\n\s+if: \$\{\{ always\(\) && github\.event\.schedule != '47 10 \* \* 0,2-6' \}\}/);
   const snap = JSON.parse(readFileSync(new URL('../data/opp-nba.json', import.meta.url), 'utf8'));
   assert.equal(snap.h, OPP.nba.h, 'la vida media del archivo es la de OPP');
   assert.ok(Date.parse(snap.at) > Date.parse('2026-12-01'));
