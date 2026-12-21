@@ -13,6 +13,10 @@ const TTL = 10 * 60 * 1000;
 const WINS = ['l5', 'l10', 'l20', 'h2h', 'season', 'prev'];
 const SIDE = { Over: 'Más de', Under: 'Menos de' };
 const MATCHUP = { favorable: 'Favorable', neutral: 'Neutral', desfavorable: 'Desfavorable' };
+// Favorabilidad del Opp Rank del servidor (lib/opp-rank.mjs) → clase de la vista.
+const FAV_CLS = { FAVORABLE: 'favorable', NEUTRAL: 'neutral', UNFAVORABLE: 'desfavorable' };
+// Cociente permitido/esperado en texto: 1.08 → "permite 8% más de lo esperado".
+const relPct = (ratio) => { const d = Math.round((ratio - 1) * 100); return d === 0 ? 'permite lo esperado' : `permite ${Math.abs(d)}% ${d > 0 ? 'más' : 'menos'} de lo esperado`; };
 // Equipos por liga, para saber si un ranking defensivo está en el tercio alto o bajo.
 const TEAMS = { nba: 30, wnba: 15, laliga: 20, epl: 20, ucl: 36, libertadores: 32, colombia: 20 };
 // Palabra de las claves de ESPN (en inglés) con la que se busca "lo que permite" la defensa rival.
@@ -226,7 +230,11 @@ async function renderList(el, ctx) {
   const detailOf = (r) => (r.p.gameId == null ? null : done.get(gameKey(league, r.p.gameId)));
   const gameOf = (r) => detailOf(r) || gamesById.get(String(r.p.gameId));
   const sides = (r) => sidesOf(gameOf(r), logOf(r)?.athlete?.teamId, r.p);
+  // Opp Rank del servidor (lib/opp-rank.mjs, snapshot permitido/esperado) si viene en el prop; si no, el
+  // matchup del cliente con las estadísticas de ESPN del detalle del partido. El del servidor ya es por lado.
   function matchupOf(r) {
+    const o = r.p.oppRank;
+    if (o && Number.isFinite(o.rank)) return { rank: o.rank, of: o.of, ratio: o.ratio, cls: FAV_CLS[o.favorability] ?? 'neutral', server: true };
     const s = sides(r), gd = detailOf(r);
     return s && gd?.teamStats ? matchupFrom(allowedStat(gd.teamStats[s.opp], r.p.stat), league, r.p.side) : null;
   }
@@ -272,11 +280,16 @@ async function renderList(el, ctx) {
     return `<a class="pp-pl" href="#/${esc(league)}/props/${esc(r.key)}">${str(ui.headshot(log?.athlete ?? { id: r.p.athleteId, name: r.p.player }, { size: 36, league }))}<span><b>${esc(r.p.player)}</b><small>${esc([team, match].filter(Boolean).join(' · '))}</small><span>${esc(propText(r.p.side, r.p.line, r.def, r.p.stat))}</span></span></a>`;
   }
   function oppCell(r) {
+    const m = matchupOf(r);
+    const abbr = esc(sides(r)?.oppTeam?.abbr ?? (typeof r.p.opp === 'string' ? r.p.opp : r.p.opp?.abbr) ?? '');
+    if (m?.rank != null) {
+      const title = m.server ? `${MATCHUP[m.cls]} para ${SIDE[r.p.side].toLowerCase()}: ${m.rank}° de ${m.of} (${relPct(m.ratio)})`
+        : `${MATCHUP[m.cls]}: ${esc(m.stat.label ?? '')} ${esc(m.stat.display ?? '')}`;
+      return `<span class="pp-rank pp-${m.cls}" title="${title}">${m.rank}° ${abbr || '—'}</span>`;
+    }
     const s = sides(r);
-    if (!s) return r.p.gameId != null && detailOf(r) === undefined ? skel : '<span class="pp-na">—</span>';
-    const m = matchupOf(r), abbr = esc(s.oppTeam.abbr);
-    if (m?.rank == null) return `<span class="pp-na" title="${m ? `Permite ${esc(m.stat.display ?? fmt1(m.stat.value))} por partido (ESPN no da el ranking)` : 'Ranking defensivo no disponible'}">— ${abbr}</span>`;
-    return `<span class="pp-rank pp-${m.cls}" title="${MATCHUP[m.cls]}: ${esc(m.stat.label ?? '')} ${esc(m.stat.display ?? '')}">${m.rank}° ${abbr}</span>`;
+    if (!s) return r.p.gameId != null && detailOf(r) === undefined ? skel : (abbr ? `<span class="pp-na">— ${abbr}</span>` : '<span class="pp-na">—</span>');
+    return `<span class="pp-na" title="${m ? `Permite ${esc(m.stat.display ?? fmt1(m.stat.value))} por partido (ESPN no da el ranking)` : 'Ranking defensivo no disponible'}">— ${abbr}</span>`;
   }
   function rowInner(r) {
     const h = hits(r), on = inSlip(store, r.key);

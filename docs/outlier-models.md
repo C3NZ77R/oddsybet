@@ -197,13 +197,39 @@ Line, Opp Rank, Start time, Variation, Width** (orden por defecto L10 desc.).
 3. **Opp Rank (defensa del rival por estadística) sí es replicable** con datos
    gratis: ranking de la defensa rival en la estadística del prop, con bandera
    favorable/neutral/desfavorable. Es de las señales más accionables y no depende
-   de casas.
+   de casas. **Implementado** (ver abajo).
 4. **Los 7 métodos de devig (Multiplicative, Additive, Shin, Power, Probit,
    Average, Worst-case)** son estándar de la industria; si Oddsy algún día tiene
    dos o más fuentes de línea, aplicarlos del lado servidor es directo.
 5. **El AI Analysis es un LLM por prop, de pago.** Oddsy puede ofrecer un
    explicador equivalente con sus propios insights (`lib/*` ya genera plantillas),
    sin tokens.
+
+## Implementado en Oddsy: Opp Rank del lado servidor
+
+Oddsy ya trae `data/opp-<liga>.json` (`scripts/opp-snapshot.mjs`): por equipo y
+estadística, `{ v: lo que permitió, e: lo que se esperaba }`. Con eso se añadió un
+**Opp Rank** al estilo Outlier, pero con el cociente `v/e` (permitido/esperado),
+que descuenta ritmo y calendario — más robusto que el total crudo de ESPN.
+
+- `lib/opp-rank.mjs` (módulo puro, con tests en `test/opp-rank.test.mjs`):
+  - `buildOppRankTable(snapshot, stats)` → por estadística, ranking de las defensas
+    por `v/e`. **rank 1 = la que menos permite** (mejor defensa), `of` = equipos con
+    datos; empates por ranking de competición.
+  - `favorabilityOf(rank, of, side)` → `FAVORABLE/NEUTRAL/UNFAVORABLE` por tercios,
+    relativo al lado: Over favorece a la defensa generosa (rank alto), Under al revés.
+  - `oppRankOf(table, oppId, stat, side)` → `{ rank, of, ratio, favorability }`.
+- `lib/props.mjs` adjunta `oppRank` a cada fila de prop en `getProps` (campo nuevo,
+  no toca la proyección; `oppFactor` sigue ajustando la media como antes). La tabla
+  se arma una vez por tablero. `oppRank: null` cuando no hay datos (combos u otras
+  ligas), para que `pack()` mantenga columnas uniformes.
+- `public/views/props.js`: la columna "Defensa rival" usa el Opp Rank del servidor
+  cuando viene (inmediato, sin cargar el detalle del partido) y cae al matchup del
+  cliente (stats de ESPN) si no. Ordena y filtra por favorabilidad igual que antes.
+
+Hoy cubre la NBA en `pts, reb, ast, 3pm` (lo que trae el snapshot). Verificado en
+vivo contra ESPN: de ~1480 props, ~378 con Opp Rank, repartidos ~1/3
+favorable / 1/3 neutral / 1/3 desfavorable por lado.
 
 ## Límites de esta ingeniería inversa
 
