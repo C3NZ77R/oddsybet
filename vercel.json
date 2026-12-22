@@ -2,7 +2,13 @@
   "buildCommand": "node scripts/build.mjs && node --test",
   "outputDirectory": "public",
   "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,docs/accuracy-bins.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js,public/quiet.js}" } },
-  "rewrites": [{ "source": "/p/:path*", "destination": "/api/og?path=:path*" }],
+  "rewrites": [
+    { "source": "/p/:path*", "destination": "/api/og?path=:path*" },
+    { "source": "/pronosticos", "destination": "/api/seo?path=pronosticos" },
+    { "source": "/pronosticos/:path*", "destination": "/api/seo?path=pronosticos/:path*" },
+    { "source": "/sitemap.xml", "destination": "/api/seo?path=sitemap.xml" },
+    { "source": "/robots.txt", "destination": "/api/seo?path=robots.txt" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

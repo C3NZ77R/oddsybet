@@ -131,6 +131,15 @@ Curva de los jugadores (`playerShare` en `public/live.js`, `PLAYER_CURVE`): 26.8
 - Estilos: `public/styles.css` = tokens y layout globales (se conserva la estética actual: fondo negro, degradado teal/mint/peach); cada vista tiene su propio `public/css/{vista}.css` y el shell los enlaza todos.
 - Vistas en `public/views/`: `props.js` (lista + detalle; la lista lleva la barra de los últimos 10 y el Opp Rank de `lib/opp-rank.mjs`, y el detalle el bloque «A favor y en contra» de `public/propcase.js`, ver `docs/outlier-models.md`), `games.js` (lista + detalle), `live.js` (En vivo), `picks.js` (Mejores apuestas, con la tarjeta del registro de Oddsy y la ★ del pick del partido), `insights.js`, `popular.js`, `tennis-rankings.js`, `tennis-player.js`, `seguir.js` (Mis apuestas: activar avisos, leer el ticket, confirmarlo y ver cómo va; su cliente es `public/track.js`). EV+, Arbitraje, Middles, Boosts, Comparador y Calculadoras se quitaron (sin cuotas de casas no tienen fuente).
 
+## Páginas para buscadores (`/pronosticos`)
+`lib/seo.mjs` arma en el servidor, sin JavaScript, las páginas que Google sí puede leer (la app vive detrás de un `#`): `/pronosticos`, `/pronosticos/<liga>`, `/pronosticos/<liga>/<local>-vs-<visitante>-<id>` (con `.png`, su imagen para compartir), `/sitemap.xml` y `/robots.txt`. `vercel.json` las reescribe a `/api/seo?path=…`.
+- Ligas: `SEO_LEAGUES`; sumar una de ESPN (fútbol o básquet) es agregar una fila y nombrarla en `hubPage`. El partido se busca por el id del final; una dirección con otro texto responde 301 a la buena.
+- `noindex` para partidos sin probabilidades, aplazados o cancelados. Si falla la fuente, 503 sin caché, nunca una página vacía con 200. El sitemap lista los de los últimos 30 días y los próximos 14.
+- Partidos terminados: el pick publicado sale de `pick_log` (`db.featuredPick`); la tabla de probabilidades se recalcula sin el resultado y la página lo dice.
+- El calendario se pide a ESPN por mes (`YYYYMM`): los rangos de días responden 400.
+- Imagen: `lib/ogimage.mjs` escribe el PNG de 1200×630 sin dependencias, con las letras de `data/og-font.json` (`node scripts/make-og-font.mjs`).
+- El dominio sale de `VERCEL_PROJECT_PRODUCTION_URL`: al cambiarlo en Vercel cambian solos canonical, sitemap e imágenes.
+
 ## Reglas
 - Sin dependencias npm salvo `web-push` en el servidor (seguimiento de apuestas); nada de CDN de JS. Escapar todo el texto externo (`esc`). Accesible: botones reales, aria-pressed/selected, labels. Responsive a 375 px.
 - Etiquetar con honestidad lo que no tiene fuente gratis (apuestas del público, boosts de las casas, popularidad global): mostrar "no disponible" o usar la actividad local.

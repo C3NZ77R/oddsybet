@@ -25,6 +25,7 @@ import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
 import { getCalibration } from './lib/calibration.mjs';
+import { createSeo, escHtml } from './lib/seo.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -328,8 +329,8 @@ async function liveStream(req, res, url) {
 // ---------- vista previa de enlaces compartidos (/p/<liga>/<vista>) ----------
 // WhatsApp y Telegram no ejecutan JavaScript ni leen el #: esta página trae título, descripción e imagen (Open Graph) y
 // manda a la persona a la vista real de la app. vercel.json reescribe /p/* aquí.
+const ORIGIN = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'oddsybet.vercel.app'}`;
 const VIEW_TITLES = { picks: 'Mejores apuestas', games: 'Partidos', live: 'En vivo', props: 'Props', insights: 'Tendencias', popular: 'Populares' };
-const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function sharePage(res, url) {
   const [lgId, view, id] = (url.searchParams.get('path') ?? url.pathname.replace(/^\/p\//, '')).split('/').filter(Boolean);
   const lg = leagueById(lgId ?? '');
@@ -337,7 +338,7 @@ function sharePage(res, url) {
   const hash = lg ? `#/${lg.id}/${v}${id && /^\d{1,12}$/.test(id) ? `/${id}` : ''}` : '#/nba/picks';
   const title = lg ? `${VIEW_TITLES[v]} · ${lg.title} | Oddsy Bet` : 'Oddsy Bet';
   const desc = 'Estadísticas reales, cuotas propias y las mejores apuestas del día. +18, juega con responsabilidad.';
-  const origin = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'oddsybet.vercel.app'}`;
+  const origin = ORIGIN;
   const html = `<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
 <meta name="description" content="${escHtml(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Oddsy Bet">
 <meta property="og:title" content="${escHtml(title)}"><meta property="og:description" content="${escHtml(desc)}">
@@ -345,6 +346,27 @@ function sharePage(res, url) {
 <meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=/${escHtml(hash)}"><link rel="canonical" href="${origin}/${escHtml(hash)}">
 </head><body><a href="/${escHtml(hash)}">Abrir ${escHtml(title)}</a></body></html>`;
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400', 'x-content-type-options': 'nosniff' }).end(html);
+}
+
+// ---------- páginas para buscadores (/pronosticos, /sitemap.xml y /robots.txt) ----------
+// El HTML lo arma lib/seo.mjs. vercel.json reescribe esas rutas a /api/seo?path=…; en local llegan con su nombre.
+const SEO_PATH = /^\/(pronosticos(\/|$)|sitemap\.xml$|robots\.txt$)/;
+let seo;
+async function seoRoute(res, url) {
+  seo ??= createSeo({
+    getGames: espn.getGames, getEvent: espn.getEvent, getInjuries: espn.getInjuries, getMicro,
+    // Por la caché compartida: la misma respuesta que pide la app.
+    getMarkets: (league, game) => { const u = new URL(`http://localhost/api/markets?league=${league}&game=${game}`); return cached(u, () => ROUTES['/api/markets'](u)); },
+    getRecord: async (league) => (picklog() ? picklog().record(league) : null),
+    getPick: async (league, game) => dbFromEnv()?.featuredPick(league, game) ?? null,
+  }, { origin: ORIGIN });
+  const r = await seo.handle(url.pathname === '/api/seo' ? `/${(url.searchParams.get('path') ?? '').replace(/^\/+/, '')}` : url.pathname);
+  if (r.error) console.error(`${url.pathname} → ${r.status}:`, r.error.status ? r.error.message : r.error);
+  res.writeHead(r.status, {
+    'content-type': r.type, 'x-content-type-options': 'nosniff',
+    'cache-control': r.edge ? `public, max-age=0, s-maxage=${r.edge}, stale-while-revalidate=${r.edge * 4}` : 'no-store',
+    ...(r.location && { location: r.location }), ...(r.status === 503 && { 'retry-after': '300' }),
+  }).end(r.body);
 }
 
 // Foto por nombre (lib/photos.mjs) para cuando los datos no traen imagen: 302 a la imagen en Wikimedia, o 404. Las dos
@@ -393,6 +415,7 @@ export async function handler(req, res) {
     if (url.pathname === '/api/config') { const f = await flags().all(); return json(res, 200, { source: 'oddsy', data: { liveSse: !!f.live_sse, rumSample: Number(f.rum_sample) || 0 } }, 60, req); }
     if (url.pathname === '/api/live/stream') return await liveStream(req, res, url);
     if (url.pathname.startsWith('/p/') || url.pathname === '/api/og') return sharePage(res, url);
+    if (SEO_PATH.test(url.pathname) || url.pathname === '/api/seo') return await seoRoute(res, url);
     if (url.pathname.startsWith('/api/track/')) return await trackRoute(req, res, url);
     if (url.pathname.startsWith('/api/picklog/')) return await picklogRoute(req, res, url);
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);
