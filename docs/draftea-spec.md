@@ -77,21 +77,20 @@ Comprobado con `evaluateSelection` (`lib/track.mjs`), que sigue apuestas de la N
 
 | Caso | Draftea | Oddsy |
 |---|---|---|
-| "25+" guardado como Más de 25, termina en 25 | ganada | **devuelta** (con 24.5 sale bien) |
+| "25+", termina en 25 | ganada | ganada (antes del 2026-12-22, devuelta) |
 | Más de 30.5, el jugador se lesiona en la 1.ª mitad | anulada | **fallada** |
 | Moneyline que llegó a ir +20 y pierde, con P.A. | ganada | **fallada** |
 | Partido suspendido que se reanuda antes de 48 h | sigue viva | **anulada** de inmediato |
 
-El primero no es solo de Draftea: Betano también publica escaleras "25+" (`docs/betano-audit.md`), y el lector de tickets
-(`lib/ticket.mjs`) descarta el "+": `parseNum('25+')` da 25.
+El primero ya está corregido: `plusLine` (`public/betmath.js`) lee "25+" y "25 o más" como Más de 24.5 en el ticket y en el
+formulario. También cubre las escaleras "25+" de Betano (`docs/betano-audit.md`).
 
 En combinadas, las dos cuidan la correlación: Draftea la cotiza con descuento; Oddsy no combina picks del mismo partido
 (`slipModel`, `public/shell.js`).
 
 ### Qué valdría la pena, en orden
-1. **Leer "N+" como Más de N − 0.5** en el ticket y el formulario. Es un error de liquidación, pequeño de arreglar.
-2. **Reglas por casa al seguir una apuesta** (lesión en 1.ª mitad, pago anticipado, espera de 48 h), solo si se guarda la
+1. **Reglas por casa al seguir una apuesta** (lesión en 1.ª mitad, pago anticipado, espera de 48 h), solo si se guarda la
    casa. La lesión hay que inferirla: el boxscore no dice por qué salió un jugador.
-3. **P(ventaja de 20)** para valorar el pago anticipado: vale más que un moneyline normal y hoy no se mide.
+2. **P(ventaja de 20)** para valorar el pago anticipado: vale más que un moneyline normal y hoy no se mide.
 
 No conviene copiar la línea regalada ni los boosters: son gasto comercial de una casa, y Oddsy no toma apuestas.

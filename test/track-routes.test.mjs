@@ -138,6 +138,8 @@ test('POST bets: revalida contra ESPN y guarda con el prior del prop', async () 
   const ml = await post([{ market: 'ml', gameId: '401', side: 'away' }]);
   assert.equal(t.db.bets[1].selections[0].label, 'Gana Lakers');
   assert.equal(ml.status, 200);
+  assert.equal((await post([prop({ gameId: '402', line: '25+' })])).status, 200);
+  assert.equal(t.db.bets.at(-1).selections[0].line, 24.5);
 });
 
 test('POST bets: si los props tardan, se guarda sin prior', async (tc) => {

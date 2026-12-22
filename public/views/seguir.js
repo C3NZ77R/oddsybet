@@ -3,6 +3,7 @@
 // aunque Oddsy esté cerrado. app.js la monta una sola vez y la deja viva; al volver a verse le manda «oddsy:show».
 import { h, raw, empty, fmtOdds } from '../ui.js';
 import { STATS } from '../stats.js';
+import { plusLine } from '../betmath.js';
 import { store } from '../store.js';
 import { pushSupport, enablePush, shrinkImage, takeSharedTicket, trackApi } from '../track.js';
 import { setBadge, queueRequest, buzz } from '../pwa.js';
@@ -47,7 +48,7 @@ export function payloadOf(rows) {
     const s = { market: r.market, gameId: r.gameId };
     if (r.market === 'prop') Object.assign(s, { stat: r.stat, athleteId: r.athleteId });
     s.side = r.side;
-    if (r.market !== 'ml') s.line = BINARY.has(r.stat) ? 0.5 : String(r.line ?? '').trim() === '' ? null : num(r.line); // Number('') es 0
+    if (r.market !== 'ml') s.line = BINARY.has(r.stat) ? 0.5 : String(r.line ?? '').trim() === '' ? null : (r.market !== 'spread' && r.side === 'Over' ? plusLine(r.line) : null) ?? num(r.line); // Number('') es 0
     if (r.odds !== '' && r.odds != null) s.odds = r.odds;
     return s;
   });
