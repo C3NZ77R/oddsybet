@@ -127,3 +127,10 @@ test('pantallazo compartido: sw.js lo guarda, redirige a Mis apuestas y takeShar
   assert.equal(await takeSharedTicket(), 'Mi apuesta\nLeBron James Más de 25.5 puntos @1.90');
   assert.equal(await takeSharedTicket(), null);
 });
+
+test('payloadOf: "25+" escrito a mano se manda como 24.5; el hándicap +5 queda igual', () => {
+  const [r] = rowsOf([{ gameId: '401', market: 'prop', stat: 'pts', athleteId: '1', side: 'Over', line: '25+', tracked: true }]);
+  assert.equal(payloadOf([r])[0].line, 24.5);
+  assert.equal(payloadOf([{ ...r, line: '25' }])[0].line, 25);
+  assert.equal(payloadOf([{ ...r, market: 'spread', side: 'home', line: '+5' }])[0].line, 5);
+});

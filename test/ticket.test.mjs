@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GEMINI_MODEL, TICKET_SCHEMA, readTicket, norm, parseNum, matchLegs } from '../lib/ticket.mjs';
+import { plusLine } from '../public/betmath.js';
 
 const reply = (status, body) => async (url, init) => {
   reply.last = { url, init, body: JSON.parse(init.body) };
@@ -113,4 +114,19 @@ test('matchLegs: piernas malformadas de Gemini no tumban la lectura (null, teams
   assert.equal(out[0].tracked, true, out[0].reason); // sin equipos legibles, el partido es el del jugador
   assert.equal(out[1].label, 'Jokić · Más de 24.5 puntos');
   assert.equal(matchLegs(Array.from({ length: 40 }, () => raw({ player: 'N. Jokic' })), [game()], rosters).length, 30);
+});
+
+test('plusLine: "25+" y "25 o más" son Más de 24.5; lo demás no se toca', () => {
+  for (const v of ['25+', '25 o más', '25 o mas', '25.0+', 'Jokić 25+ puntos']) assert.equal(plusLine(v), 24.5, v);
+  for (const v of ['25', 25, '24.5', '24.5+', '+25', '0+', '25+10', 'puntos+rebotes 25', null]) assert.equal(plusLine(v), null, String(v));
+});
+
+test('matchLegs: la escalera "25+" se guarda como Más de 24.5', () => {
+  const line = (o) => { const d = one({ player: 'Jokic', ...o }); assert.equal(d.tracked, true, d.reason); return [d.side, d.line]; };
+  assert.deepEqual(line({ line: '25+' }), ['Over', 24.5]);
+  assert.deepEqual(line({ line: '25+', side: null }), ['Over', 24.5]);
+  assert.deepEqual(line({ line: '25', text: 'Nikola Jokić 25+ puntos' }), ['Over', 24.5]); // Gemini soltó el signo
+  assert.deepEqual(line({ line: '25', text: 'Jokić Más de 25' }), ['Over', 25]); // línea entera: 25 exacto se devuelve
+  assert.deepEqual(line({ line: '25', side: 'Under', text: 'Menos de 25' }), ['Under', 25]);
+  assert.equal(one({ market: 'spread', stat: null, side: null, line: '+5', team: 'DEN' }).line, 5);
 });

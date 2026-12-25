@@ -49,6 +49,12 @@ export function summarize(values) {
 const DAY = 864e5;
 // Partidos de otro jugador (su GameLog, una lista de partidos o de eventIds) → Set de eventIds.
 const idSet = (x) => x && new Set([...(x.games ?? x)].map((g) => String(typeof g === 'object' ? g.eventId : g)));
+// '25+', '2.0+' o '25 o más' (escaleras de Betano y Draftea) se cumplen con 25 exacto: la línea es 24.5. Si no, null.
+export function plusLine(v) {
+  const m = /(?:^|[^\d.,])(\d+)(?:[.,]0+)?(?:\+(?!\s*\d)|\s+o\s+m[aá]s(?!\p{L}))/iu.exec(String(v ?? ''));
+  return m && Number(m[1]) > 0 ? Number(m[1]) - 0.5 : null;
+}
+
 export const totalOf = (g) => (Number.isFinite(g.teamScore) && Number.isFinite(g.oppScore) ? g.teamScore + g.oppScore : NaN);
 
 // games: GameLog.games (del más reciente al más antiguo). Primero filtra y luego aplica la ventana,
