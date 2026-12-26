@@ -54,6 +54,16 @@ function playerTables(games, byId) {
   return { played, vals, exp };
 }
 
+// Minutos medios de los últimos 3, 5, 10 y 20 partidos y producción por minuto de los últimos 20 y de todos, solo con lo
+// anterior al partido i: { m3, m5, m10, m20, r20, rall }.
+export function minuteTable(played, vals, i) {
+  const ps = [];
+  for (let j = i + 1; j < played.length; j++) if (vals[j] != null && played[j].minutes > 0) ps.push([vals[j], played[j].minutes]);
+  const tot = (n, k) => { let s = 0; for (let j = 0; j < Math.min(n, ps.length); j++) s += ps[j][k]; return s; };
+  const mins = (n) => tot(n, 1) / Math.min(n, ps.length), rate = (n) => tot(n, 0) / tot(n, 1);
+  return ps.length ? { m3: mins(3), m5: mins(5), m10: mins(10), m20: mins(20), r20: rate(20), rall: rate(Infinity) } : null;
+}
+
 // Filas en orden de fecha, una por jugador de rotación, partido y estadística, con todo lo que cada variante necesita.
 export function outlierRows(logs, pos) {
   const games = gamesFrom(logs), byId = new Map(games.map((g) => [g.id, g]));
@@ -107,6 +117,7 @@ export function outlierRows(logs, pos) {
             a5: avg(values.slice(0, 5)), a10: avg(values.slice(0, 10)), a20: avg(values.slice(0, 20)), aall: avg(values),
             team: tot, now, dec, week: weekly.cells[opp]?.[s] ? { ...weekly.cells[opp][s] } : null, posTot: p && byPos[opp]?.[p]?.[s] ? { ...byPos[opp][p][s] } : null, h2h, loc,
             hits: { 10: [over(10), Math.min(10, values.length)], 20: [over(20), Math.min(20, values.length)], 40: [over(40), Math.min(40, values.length)], all: [over(values.length), values.length] },
+            mn: minuteTable(played, vals[s], i), // minutos y tasas por minuto de antes del partido (scripts/props-minutes-backtest.mjs)
             final, won: final > L, p: pProd,
           });
         }
@@ -300,7 +311,7 @@ const calib = (rows) => Object.fromEntries(STATS.map((s) => {
     logloss: r4(avg(rs.map((r) => -Math.log(r.won ? r.p : 1 - r.p)))) }];
 }));
 
-async function loadLogs(net) {
+export async function loadLogs(net) {
   await mkdir(CACHE, { recursive: true });
   const inner = net ? globalThis.fetch : async () => new Response('{}', { status: 504 });
   const polite = politeFetch(inner, { dir: CACHE, timeoutMs: 20_000 });

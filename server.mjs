@@ -13,6 +13,7 @@ import { getMarkets, getPicks, getAccuracy, getTennisGames, tourElo, tennisSourc
 import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
+import { runShadowTick, getShadowReport, shadowDeps } from './lib/shadow.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
 import { parseBody } from './lib/chat.mjs';
@@ -239,6 +240,8 @@ async function picklogRoute(req, res, url) {
     return json(res, 200, await tg.run());
   }
   if (job === 'props') return json(res, 200, await runPropsTick(proplogDeps(dbFromEnv()))); // registro de props (lib/proplog.mjs)
+  if (job === 'shadow') return json(res, 200, await runShadowTick(shadowDeps(dbFromEnv(), { key: process.env.GEMINI_API_KEY, enabled: () => flags().get('ai_shadow') }))); // señales en sombra (lib/shadow.mjs)
+  if (job === 'shadow-report') return json(res, 200, await getShadowReport(dbFromEnv()));
   if (job === 'warm') return json(res, 200, await warm()); // precalentado de los picks del día (cron cada 30 min)
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
   json(res, 200, await picklog()[job]());

@@ -359,6 +359,16 @@ test('learn: solo aprende de las filas de la versión vigente del modelo base y 
   assert.deepEqual(model.bins.soccer, { ou: [{ from: 50, n: 4, said: 0.55, hit: 0.75 }] }); // …pero sí al acierto del registro
 });
 
+test('picks con línea: guardan la p del modelo solo en x.pm y se miden aparte, sin tocar el ajuste ni prender LINE', async () => {
+  const db = memDb(done);
+  await db.insertPicks(Array.from({ length: 400 }, (_, i) => ({ id: `l${i}`, source: 'live', sport: 'soccer', league: 'epl', gameId: `${i}`, market: 'ou', side: 0, pRaw: 0.55, p: 0.55,
+    x: { mkt: 1, ...(i % 2 && { pm: i % 4 === 1 ? 0.75 : 0.35 }) }, status: i % 4 === 1 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 5 * 3_600_000).toISOString() })));
+  const out = await runLearn({ db }, { now: NOW });
+  assert.equal(out.soccer.n, 0);
+  const line = db.models.at(-1).lines.soccer;
+  assert.deepEqual([line.n, line.status], [200, 'en_uso']); // la señal (exagerada) se detecta con las 200 filas que traen pm
+});
+
 test('learn: Euroliga y EuroCup no entran al ajuste ni a los tramos del básquet; los tramos del registro son solo de lo mostrado y un partido y mercado cuenta una vez', async () => {
   const db = memDb(done), v = versionOf('basketball');
   const row = (id, extra) => ({ id, sport: 'basketball', league: 'nba', market: 'ml', side: 0, pRaw: 0.62, p: 0.66, x: { v }, status: 'ganada', gameStart: new Date(NOW - 3_600_000).toISOString(), ...extra });
