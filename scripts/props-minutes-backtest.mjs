@@ -1,6 +1,7 @@
 // Props de la NBA en dos pasos (ideas 4 y 27): primero los minutos esperados y después la producción por minuto. Contra el
 // modelo de producción de hoy (CURRENT de scripts/props-outlier-backtest.mjs: ventanas, sesgo y rival del día), no contra el
-// de antes: MINUTES_MIX (lib/props.mjs) se midió con los pesos viejos de las ventanas.
+// de antes: la versión anterior (minutesMean de lib/props.mjs) se midió con
+// los pesos viejos de las ventanas. Lo que salió de aquí es MINUTES_MIX y twoStepMean, en lib/props.mjs.
 //   media = (1 − mix)·producción + mix·minutos·tasa, con minutos = q·(últimos n) + (1 − q)·(últimos 20)
 // La tasa sale de una ventana larga (es estable) y los minutos de una corta (cambian con el rol). El mejor candidato se
 // elige en la temporada anterior, por forma, y se mide UNA vez en la vigente con log-loss pareado por partido. Se adopta si

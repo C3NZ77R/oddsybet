@@ -38,8 +38,8 @@ test('pts usa la normal; los conteos, la binomial negativa', () => {
   const sd = Math.sqrt(vals.reduce((s, x) => s + (x - avg(vals)) ** 2, 0) / (vals.length - 1));
   assert.ok(Math.abs(r.mean - m) < 1e-12);
   assert.equal(r.pOver, Math.min(0.99, Math.max(0.01, normalOver(r.mean, Math.max(sd, 1), r.line))));
-  const over = playerProps(log, 'basketball', ctx).find((p) => p.stat === 'pts' && p.side === 'Over');
-  assert.equal(over.p, r.pOver);
+  const over = playerProps(log, 'basketball', { ...ctx, minutesMix: 0 }).find((p) => p.stat === 'pts' && p.side === 'Over');
+  assert.equal(over.p, r.pOver); // sin los minutos: aquí se mira la forma (la media en dos pasos tiene su prueba)
   assert.notEqual(over.p, propLine(vals, 'count', 'basketball').pOver);
 });
 const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -290,15 +290,17 @@ test('propMean: pesos y sesgo medidos en el baloncesto; los de siempre en los de
   assert.equal(propMean([3, 3, 3, 3, 3, 3, 3, 3], 'count', 'soccer'), 3);
 });
 
-test('modelo de minutos: minutos recientes × tasa por minuto; apagado por defecto y mezclado con ctx.minutesMix', async () => {
-  const { minutesMean, MINUTES_MIX } = await import('../lib/props.mjs');
-  assert.equal(MINUTES_MIX, 0);
-  assert.equal(minutesMean(Array(7).fill([10, 30])), null);
-  // Medio punto por minuto siempre; los últimos 5 jugó 36 y antes 24: (0.5·36 + 0.5·30) × 0.5.
-  const pairs = [...Array(5).fill([18, 36]), ...Array(7).fill([12, 24])];
-  assert.ok(Math.abs(minutesMean(pairs) - 16.5) < 1e-12);
-  const log = nbaLog(), of = (ps) => ps.find((p) => p.stat === 'pts' && p.side === 'Over');
-  const pts = log.games.map((g) => [g.stats.pts, g.minutes]);
-  const [off, half] = [of(playerProps(log, 'basketball', ctx)), of(playerProps(log, 'basketball', { ...ctx, minutesMix: 0.5 }))];
-  assert.ok(Math.abs(half.mean - (0.5 * off.mean + 0.5 * minutesMean(pts))) < 1e-9);
+test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido solo en la NBA y con el sesgo de la forma', async () => {
+  const { twoStepMean, MINUTES_MIX } = await import('../lib/props.mjs');
+  const { PROP_BIAS } = await import('../public/betmath.js');
+  assert.deepEqual(MINUTES_MIX, { nba: 0.25 });
+  assert.equal(twoStepMean(Array(7).fill([10, 30])), null);
+  const games = Array.from({ length: 20 }, (_, i) => ({ minutes: i < 3 ? 36 : 24, stats: { pts: 12 + (i % 5) } }));
+  const pts = games.map((g) => [g.stats.pts, g.minutes]);
+  assert.ok(Math.abs(twoStepMean(pts) - 36 * (280 / (3 * 36 + 17 * 24))) < 1e-12);
+  const log = { athlete: { id: '1', name: 'Uno' }, games }, of = (ctx) => playerProps(log, 'basketball', { gameId: 'g', team: 'A', opp: 'B', ...ctx }).find((p) => p.stat === 'pts' && p.side === 'Over');
+  const off = of({ league: 'wnba' }), on = of({ league: 'nba' });
+  assert.equal(of({ league: 'nba', minutesMix: 0 }).mean, off.mean);
+  assert.ok(Math.abs(on.mean - (0.75 * off.mean + 0.25 * PROP_BIAS.basketball.normal * twoStepMean(pts))) < 1e-9);
+  assert.ok(on.mean > off.mean); // juega más minutos que antes
 });

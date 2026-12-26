@@ -300,6 +300,21 @@ Probado y descartado:
 - **Foto semanal del rival**: rinde 0.00051 ± 0.00021 menos que la diaria, así que
   `data/opp-nba.json` se regenera cada día (`.github/workflows/challenger.yml`).
 
+## Props en dos pasos: minutos × producción por minuto (2026-12-26)
+
+`scripts/props-minutes-backtest.mjs`, contra el modelo del 21 de diciembre: 530 jugadores, ajuste en la 2025-26 (218 351
+líneas) y prueba en la 2026-27 hasta el 25 de diciembre (88 387). De 96 candidatos, elegidos solo en el ajuste, las dos
+formas escogieron el mismo: 25 % de (minutos de los últimos 3 × tasa por minuto de todo el game log).
+
+| Forma | Ajuste | Prueba | 1.ª / 2.ª mitad |
+|---|---|---|---|
+| Normal (puntos y combos con puntos) | −0.00256 ± 0.00053 | −0.00444 ± 0.00082 | −0.00652 / −0.00237 |
+| Conteos | −0.00232 ± 0.00024 | −0.00313 ± 0.00039 | −0.00413 / −0.00214 |
+
+**Adoptado** en la NBA (`MINUTES_MIX`, `twoStepMean` en `lib/props.mjs`). En tiros libres no mejora (FTM +0.0007 ± 0.0009,
+FTA −0.0002 ± 0.0009). El candidato quedó en el borde de la rejilla (mix 0.25, últimos 3): un peso menor no se probó. La
+prueba comparte temporada con la que ya eligió las ventanas del 21 de diciembre: `prop_log` dirá si aguanta en vivo.
+
 ## Límites de esta ingeniería inversa
 
 - Solo bundle público sin sesión Pro; los números reales de props viajan por la
