@@ -1,7 +1,7 @@
 // Señales en sombra (lib/shadow.mjs): fotos previas al partido, calificación, lectura de la IA e informe. Sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
+import { injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, AI_MODEL, AI_FALLBACKS, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
 
 const now = Date.parse('2026-12-26T23:00:00Z'), start = '2026-12-27T00:00:00.000Z';
 const g = { id: 'g1', start, status: { state: 'pre' }, home: { id: '1', name: 'Hawks' }, away: { id: '2', name: 'Hornets' }, lastFive: { home: [{ result: 'W', score: '129-102' }], away: [] }, starters: null };
@@ -77,6 +77,48 @@ test('tick: sin tablas, sin clave, apagada, con el tope del día o con Gemini ca
   await assert.rejects(askGemini([], { key: 'k', fetch: async () => new Response('{}', { status: 429 }) }), /429/);
 });
 
+// Un Gemini de mentira: cada modelo responde lo que diga su entrada de by.
+const gemini = (by, seen = []) => async (url, { signal }) => {
+  const model = /models\/([^:]+):/.exec(url)[1], r = by[model];
+  seen.push(model);
+  if (r === 'cuelga') return new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+  return typeof r === 'number' ? new Response('{}', { status: r }) : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: r }] } }] }));
+};
+const good = JSON.stringify({ picks: [{ id: 'nba:g1:ml', p: 0.55, veredicto: 'dudar', razon: 'x' }] }), [second, third] = AI_FALLBACKS;
+
+test('askGemini: con un error, un corte por tiempo o una respuesta inservible pasa al siguiente modelo y dice cuál leyó', async () => {
+  const keep = setInterval(() => {}, 1000); // AbortSignal.timeout no mantiene vivo el proceso
+  try {
+    for (const bad of [503, 429, 404, 'cuelga', 'no es json', '{"picks":[]}']) {
+      const seen = [], r = await askGemini([], { key: 'k', tryMs: 20, fetch: gemini({ [AI_MODEL]: bad, [second]: good }, seen) });
+      assert.deepEqual([r.model, r.picks.length, seen], [second, 1, [AI_MODEL, second]], String(bad));
+    }
+    const seen = [];
+    assert.equal((await askGemini([], { key: 'k', fetch: gemini({ [AI_MODEL]: good }, seen) })).model, AI_MODEL);
+    assert.deepEqual(seen, [AI_MODEL]); // si el principal responde, no gasta cuota de los demás
+    await assert.rejects(askGemini([], { key: 'k', tryMs: 20, fetch: gemini({ [AI_MODEL]: 503, [second]: 'cuelga', [third]: 429 }) }), /503.*tardó demasiado.*429/);
+  } finally { clearInterval(keep); }
+});
+
+test('askGemini: sin tiempo no llama a nadie', async () => {
+  const seen = [];
+  await assert.rejects(askGemini([], { key: 'k', deadline: Date.now() + 100, fetch: gemini({ [AI_MODEL]: good }, seen) }), /sin tiempo/);
+  assert.deepEqual(seen, []);
+});
+
+test('tick: guarda el modelo que leyó, pasa el plazo y no manda más picks de los que caben en una llamada', async () => {
+  const many = Array.from({ length: AI_LIMITS.perCall + 2 }, (_, i) => pick(`nba:g1:ml${i || ''}`));
+  let got;
+  const { deps, saved } = world({ db: { featuredBetween: async () => many }, deps: { ask: async (p, o) => { got = { n: p.length, ...o }; return { ...JSON.parse(good), model: second }; } } });
+  assert.equal((await runShadowTick(deps, { now })).ai.model, second);
+  assert.equal(got.n, AI_LIMITS.perCall);
+  assert.ok(got.deadline > now && got.deadline < now + 55_000);
+  assert.equal(saved.ai[0].model, second);
+  const plain = world();
+  await runShadowTick(plain.deps, { now });
+  assert.equal(plain.saved.ai[0].model, AI_MODEL);
+});
+
 test('tick: si el partido empezó mientras la IA respondía, la lectura no se guarda', async () => {
   const { deps, saved } = world({ deps: { clock: () => Date.parse(start) + 1 } });
   assert.equal((await runShadowTick(deps, { now })).ai.read, 0);
@@ -94,6 +136,8 @@ test('informe: ausencias por estado, IA contra modelo, veredictos y deriva', () 
   assert.deepEqual([r.forecast.n, r.forecast.better], [150, true]);
   assert.deepEqual(r.verdicts.map((v) => [v.verdict, v.n, v.hit]), [['a_favor', 100, 1], ['dudar', 50, 0], ['sin_info', 50, 0]]);
   assert.deepEqual([r.drift[0].alert, r.drift[0].hit], [true, 0.5]); // decía 70 % y cumplió 50 %
+  const split = shadowReport({ ai: ai.map((r, i) => ({ ...r, model: i < 40 ? 'b' : 'a' })), picks }, { now }).byModel;
+  assert.deepEqual(split.map((m) => [m.model, m.n, m.better]), [['a', 120, true], ['b', 30, false]]); // cada modelo necesita sus 100 picks
   const few = shadowReport({ ai: ai.slice(0, 20), picks }, { now });
   assert.ok(few.forecast.n < REPORT.minN && !few.forecast.better); // con pocos picks nunca es candidata
   assert.deepEqual(shadowReport({}, { now }).status, []);
