@@ -76,6 +76,12 @@ test('impliedNormal: el mu y el total que salen reproducen la línea', () => {
   assert.deepEqual(impliedNormal({}, { sigma: 12.5, sigmaT: 19.2 }), { mu: null, total: null });
 });
 
+test('impliedPoisson sin total: el 1X2 dice poco de cuántos goles habrá, así que se queda cerca de los del modelo', () => {
+  const g = (lh, la) => { const m = marketsFor('soccer', { kind: 'poisson', lh, la }).find((x) => x.key === '1x2').selections.map((s) => s.p); return { ml: m }; };
+  const de = (goals0) => { const r = impliedPoisson(g(1.6, 1.1), undefined, goals0); return r.lh + r.la; };
+  assert.ok(Math.abs(de(2.7) - 2.7) < 0.05 && de(3.4) > de(2.7) + 0.1 && de(2.1) < de(2.7) - 0.1, [de(2.1), de(2.7), de(3.4)].join());
+});
+
 test('impliedPoisson: recupera las λ de una grilla de Dixon-Coles desde su 1X2 y su total', () => {
   const g = scoreGrid(1.7, 0.9);
   let H = 0, D = 0, over = 0;
