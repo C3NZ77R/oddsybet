@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bootLoss, passes, cacheOnlyFetch, b2bCoef } from '../scripts/team-lab.mjs';
+import { bootLoss, passes, placebo, cacheOnlyFetch, b2bCoef } from '../scripts/team-lab.mjs';
 
 const DAY = 86_400_000;
 const rows = (ls, t0 = 0) => ls.map((l, i) => ({ id: i, t: t0 + i * DAY, l }));
@@ -21,6 +21,17 @@ test('passes: principal ≥ 0.001 con intervalo bajo 0, secundarios y ECE sin em
   assert.equal(passes({ main: main(-0.002, -0.004, 0.0002), sec }), false);
   assert.equal(passes({ main: main(-0.002, -0.004, -0.0005), sec: { ...sec, ou: main(0.002, 0, 0.004) } }), false);
   assert.equal(passes({ main: main(-0.002, -0.004, -0.0005, 0.006), sec }), false);
+});
+
+test('placebo: una señal de verdad le gana a sus copias barajadas; una inventada, no', () => {
+  // El margen de verdad depende de s; la variante buena lo sabe y la mala suma el mismo tamaño de cambio al azar.
+  let k = 9; const r = () => (k = (k * 16807) % 2147483647) / 2147483647, n = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r());
+  const base = Array.from({ length: 600 }, (_, i) => { const s = 8 * n(), margin = Math.round(s + 10 * n()) || 1; return { id: String(i), s, league: 'nba', homeScore: 110 + margin, awayScore: 110, outcome: margin > 0 ? 'H' : 'A', model: { kind: 'normal', mu: 0, sigma: 12, total: 220, sigmaT: 19 } }; });
+  const con = (f) => base.map((p) => ({ ...p, model: { ...p.model, mu: f(p) } }));
+  assert.equal(placebo('basketball', base, con((p) => p.s)).igualan, 0);
+  assert.ok(placebo('basketball', base, con(() => 8 * n())).igualan > 0);
+  const main = { diff: -0.002, lo: -0.004, hi: -0.0005, eceOld: 0.02, eceNew: 0.02 };
+  assert.deepEqual([passes({ main, sec: {}, placebo: { igualan: 0 } }), passes({ main, sec: {}, placebo: { igualan: 1 } })], [true, false]);
 });
 
 test('passes: excepción declarada para una variante de un mercado secundario (S1, Ambos marcan)', () => {

@@ -10,7 +10,11 @@
 // 0.0002), puntos armados con tiros (−0.0004 ± 0.0004 y peor en el ajuste), triples = intentos × acierto (−0.0005 ± 0.0004), 4 % de
 // salida temprana (−0.0001 ± 0.0000 encima de lo demás, z −2.3), noche seguida (z −2.1), ritmo con el total de la casa (−0.0001 ±
 // 0.0002), puntos del equipo según la casa (+0.0009 ± 0.0002) y menos minutos en palizas previstas (+0.0002 ± 0.0002).
-// Uso: node scripts/jugadores-lab.mjs [--red] [--liga=wnba]
+// Después (PROP_V 3: ausentes, quinteto, eliminados y novatos; los números están en CONTEXT y POCOS de lib/props.mjs) tampoco entraron:
+// bajarle al que juega segunda noche y suele descansar (empeora; queda como aviso), descontar los primeros partidos tras un traspaso
+// (−0.0010 ± 0.0016 en el ajuste y −0.0081 ± 0.0019 en la prueba: no se repite), subir a los interiores si falta el que tapona
+// (−0.0016 ± 0.0006 y −0.0003 ± 0.0010) y usar la receta de los novatos con 8 a 12 partidos (z −1.2 y −2.0).
+// Uso: node scripts/jugadores-lab.mjs [--red] [--liga=wnba] [--curva]: con --curva, además la distribución entera (una fila de cada 12).
 import { fileURLToPath } from 'node:url';
 import { getGamelog, getRoster, fetchJson, mapLimit } from '../lib/espn.mjs';
 import { oppFactor, played, OPP, statLine } from '../lib/props.mjs';
@@ -105,6 +109,24 @@ export function ece(rs, f, modo = 'escalera') {
   for (const r of rs) for (const L of modo === 'propia' ? [r.L] : lineasDe(r)) { const p = f(r, L), c = b[Math.min(9, Math.floor(p * 10))]; c[0]++; c[1] += p; c[2] += r.y > L; }
   const n = b.reduce((s, c) => s + c[0], 0); return b.reduce((s, c) => s + Math.abs(c[1] - c[2]), 0) / n;
 }
+/**
+ * Toda la curva, no solo la línea: CRPS (error de la distribución completa, en unidades de la estadística) y dónde cae lo que pasó
+ * dentro de lo que dijimos, en diez cajones que deberían llevar 10 % cada uno (un conteo ocupa un escalón: se reparte entre los cajones
+ * que toca, en proporción).
+ */
+export function curva(rs, f) {
+  const cajas = Array(10).fill(0); let crps = 0;
+  for (const r of rs) {
+    let antes = 0; // P(≤ k − 1)
+    const tope = Math.max(r.y + 1, Math.ceil(r.M + 5 * Math.sqrt(r.V)));
+    for (let k = 0; k <= tope; k++) {
+      const F = 1 - f(r, k + 0.5); crps += (F - (r.y <= k ? 1 : 0)) ** 2;
+      if (k === r.y) { const ancho = Math.max(F - antes, 1e-9); for (let b = Math.floor(10 * antes); b < 10 && b / 10 < antes + ancho; b++) cajas[b] += Math.max(0, Math.min((b + 1) / 10, antes + ancho) - Math.max(b / 10, antes)) / ancho; }
+      antes = F;
+    }
+  }
+  return { n: rs.length, crps: crps / rs.length, cajas: cajas.map((c) => c / rs.length) };
+}
 // Lo que se publicaba hasta el 2026-12-27 (PROP_V 1): normal sin asimetría, conteos con ×0.7 parejo, sin encoger la varianza,
 // minutos siempre a un cuarto y sin regreso. Para ver cuánto se ganó.
 const MEZCLA1 = { normal: [0.2, 0.2, 0.3, 0.3, 0.98], count: [0.1, 0.2, 0.2, 0.5, 0.99] };
@@ -145,6 +167,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [nombre, q] of [['ajuste', rs.filter((r) => r.season < ult)], ['prueba', rs.filter((r) => r.season === ult)]]) {
     if (!q.length) continue;
     console.log(`${nombre} todo: ${t(mide(q, publicada, antes))} · propia ${t(mide(q, publicada, antes, 'propia'))} · ece ${ece(q, antes).toFixed(4)} → ${ece(q, publicada).toFixed(4)}`);
+    if (process.argv.includes('--curva')) for (const s of STATS) {
+      const x = q.filter((r) => r.s === s).filter((_, i) => i % 12 === 0); if (!x.length) continue;
+      const [c, v] = [curva(x, publicada), curva(x, antes)];
+      console.log(`  ${s.padEnd(4)} error de la curva ${v.crps.toFixed(3)} → ${c.crps.toFixed(3)} · cajones ${c.cajas.map((k) => Math.round(100 * k)).join(' ')} (n ${c.n})`);
+    }
     for (const s of STATS) { const x = q.filter((r) => r.s === s); if (x.length) console.log(`  ${s.padEnd(4)} ${t(mide(x, publicada, antes))} · dijo ${media(x.map((r) => r.p)).toFixed(3)} salió ${media(x.map((r) => Number(r.y > r.L))).toFixed(3)} (n ${x.length})`); }
   }
 }

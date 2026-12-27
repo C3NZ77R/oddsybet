@@ -2,17 +2,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CONTEXT, SHRINK, OPP, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
+import { CONTEXT, SEGUNDA, SHRINK, OPP, descansan, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
 import { gamesFrom, contextRows, paired, fitShrink, pWith, GRID } from '../scripts/props-context-backtest.mjs';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
-const APAGADO = { ...CONTEXT.nba, usage: { ...CONTEXT.nba.usage, on: false }, titular: { ...CONTEXT.nba.titular, on: false } };
+const APAGADO = { ...CONTEXT.nba, usage: { ...CONTEXT.nba.usage, on: false }, titular: { ...CONTEXT.nba.titular, on: false }, final: { ...CONTEXT.nba.final, on: false } };
 const on = (name, params = {}) => ({ ...APAGADO, [name]: { ...CONTEXT.nba[name], ...params, on: true } });
 // 20 partidos del jugador: su equipo anotó 110 en cada uno, mitad de local.
 const games = Array.from({ length: 20 }, (_, i) => ({ eventId: `e${i}`, minutes: 30, home: i % 2 === 0, teamScore: 110, stats: { pts: 20, ast: 5 } }));
 
 test('contexto: solo los compañeros ausentes y el quinteto (lo único que mejoró fuera de muestra); con todo apagado el factor es 1', () => {
-  assert.deepEqual(['pace', 'blowout', 'b2b', 'home', 'usage', 'titular'].filter((k) => CONTEXT.nba[k].on), ['usage', 'titular']);
+  assert.deepEqual(['pace', 'blowout', 'b2b', 'home', 'usage', 'titular', 'final'].filter((k) => CONTEXT.nba[k].on), ['usage', 'titular', 'final']);
   const apagado = APAGADO;
   assert.equal(contextOn(apagado), false);
   assert.equal(contextOn(undefined), false);
@@ -106,6 +106,33 @@ test('quinteto: el suplente que hoy sale de titular sube y el titular que hoy sa
   const ya = await sideContexts(nba, lados, [], undefined, undefined, Date.parse('2026-12-27T23:30:00Z'));
   assert.equal(pide.length, 2);
   assert.deepEqual([[...ya[0].quinteto], ya[1].quinteto], [['100', '101', '102', '103', '104'], null]);
+});
+
+test('final de temporada: en un equipo eliminado suben los de 16 a 30 minutos, no los titulares fijos', () => {
+  const con = (min, eliminado) => contextFactor('pts', games.map((g) => ({ ...g, minutes: min })), { eliminado, absent: null }, CONTEXT.nba);
+  assert.deepEqual([con(22, true), con(22, false), con(33, true), con(12, true)], [1.08, 1, 1, 1]);
+});
+
+test('segunda noche: se avisa del que faltó a la mitad o más de las que vio, solo si el equipo jugó anoche', () => {
+  const dia = (d, h = 0) => new Date(Date.UTC(2026, 10, d, h)).toISOString(), rs = [];
+  // Cuatro pares de noches seguidas; la última primera noche es la de ayer.
+  [1, 5, 9, 13].forEach((d, i) => { rs.push({ id: `a${i}`, date: dia(d), homeId: '1', awayId: '2' }, { id: `b${i}`, date: dia(d + 1), homeId: '3', awayId: '1' }); });
+  rs.push({ id: 'ayer', date: dia(17), homeId: '1', awayId: '4' });
+  const log = (id, faltaA, minutes = 32) => ({ athlete: { id }, games: rs.filter((r) => !faltaA.includes(r.id)).map((r) => ({ eventId: r.id, minutes })) });
+  const logs = [log('x', ['b0', 'b2', 'b3']), log('y', ['b1']), log('z', ['b0', 'b1', 'b2'], 12), log('w', ['a0', 'a1', 'b2'])];
+  assert.deepEqual(descansan(logs, rs, '1', dia(18), SEGUNDA.nba), { x: [3, 4] }); // w solo vio dos: no alcanza
+  assert.deepEqual(descansan(logs, rs, '1', dia(20), SEGUNDA.nba), {}); // hoy no es segunda noche
+});
+
+test('novatos: con 5 a 7 partidos sale línea, tirando hacia lo que hace su posición; con 4 no, y fuera de la NBA tampoco', () => {
+  const ctx = { league: 'nba', gameId: 'g', start: '2026-12-01T00:00Z', team: 'AAA', opp: 'BBB' };
+  const log = (n) => ({ athlete: { id: '1', name: 'Nuevo', pos: 'G' }, games: Array.from({ length: n }, (_, i) => ({ eventId: `n${i}`, date: '2026-11-30T00:00Z', minutes: 30, home: true, stats: { pts: 24, reb: 3, ast: 5 } })) });
+  const pts = (n, l = 'nba') => playerProps(log(n), 'basketball', { ...ctx, league: l }).find((p) => p.stat === 'pts');
+  assert.equal(pts(4), undefined);
+  assert.equal(pts(6, 'wnba'), undefined);
+  near(pts(6).mean, 0.99 * (6 * 24 + 2 * 0.493 * 30) / 8);
+  assert.equal(pts(6).n, 6);
+  assert.ok(pts(6).mean < 24 && pts(6).p > 0.3 && pts(6).p < 0.7);
 });
 
 test('titulares: el archivo de la NBA trae los 30 equipos y el guion pide los últimos partidos de cada uno', async () => {
