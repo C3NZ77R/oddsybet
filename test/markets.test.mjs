@@ -3,12 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
+import { marketsFor, getMarkets, dropWta125, picksOf } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
 import { matchDist, matchDistFrom, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
 import { calibrate, mergedHistory, challengerForAtp } from '../lib/challenger.mjs';
 import { getSeasonResults, sources } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
+import { tuneSoccer } from '../lib/soccer-tune.mjs';
+import { versionOf } from '../lib/learn.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
 const sumP = (m) => m.selections.reduce((s, x) => s + x.p, 0);
@@ -45,9 +47,31 @@ test('markets: cada selección trae p, fair y oddsy, con oddsy < fair', () => {
 
 test('markets: fútbol trae todos los mercados y líneas del brief', () => {
   const ms = marketsFor('soccer', SOCCER);
-  assert.deepEqual([...new Set(ms.map((m) => m.key))], ['1x2', 'dc', 'dnb', 'ou', 'ou_home', 'ou_away', 'btts', 'ah', 'aou', 'cs']);
+  assert.deepEqual([...new Set(ms.map((m) => m.key))], ['1x2', 'dc', 'dnb', 'ou', 'ou_home', 'ou_away', 'btts', 'wtn_home', 'wtn_away', 'ah', 'aou', 'cs']);
   assert.deepEqual(ms.filter((m) => m.key === 'ou').map((m) => m.selections[0].line), [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]);
   assert.deepEqual(ms.filter((m) => m.key === 'ah').map((m) => m.selections[0].line), [-1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1]); // líneas de Betano.co
+});
+
+test('markets: gana sin que le marquen, quién marca primero y primer tiempo salen de los mismos goles', () => {
+  const ms = marketsFor('soccer', { ...SOCCER, t1: 0.45 }), p = (k, n, l) => sel(ms.find((m) => m.key === k && (l == null || m.selections[0].line === l)), n).p;
+  const cs = scoreGrid(SOCCER.lh, SOCCER.la, { rho: SOCCER.rho });
+  assert.ok(Math.abs(p('wtn_home', 'Sí') - cs.slice(1).reduce((s, r) => s + r[0], 0)) < 1e-3);
+  assert.ok(p('wtn_home', 'Sí') < p('1x2', 'Local') && p('wtn_away', 'Sí') < p('1x2', 'Visitante'));
+  assert.ok(Math.abs(p('ou_t1', 'Más', 0.5) - (1 - Math.exp(-0.45 * (SOCCER.lh + SOCCER.la)))) < 1e-3);
+  assert.ok(p('ou_t1', 'Más', 1.5) < p('ou_t1', 'Más', 0.5) && p('ou_t1', 'Más', 0.5) < p('ou', 'Más', 0.5));
+  assert.ok(!ms.some((m) => m.key === 'first_goal')); // sin la línea de la casa no se cumple: no se publica
+  assert.ok(!marketsFor('soccer', SOCCER).some((m) => m.key === 'ou_t1')); // torneo sin la parte medida
+  const uno = pick(marketsFor('soccer', { ...SOCCER, p1x2: [0.5, 0.27, 0.23] }), 'first_goal').selections;
+  assert.deepEqual(uno.map((s) => s.name), ['Local', 'Ninguno', 'Visitante']);
+  assert.ok(Math.abs(uno.reduce((s, x) => s + x.p, 0) - 1) < 1e-3 && Math.abs(uno[0].p / uno[2].p - SOCCER.lh / SOCCER.la) < 0.02);
+});
+
+test('picksOf: los goles de un equipo son jugada solo con la línea de la casa, y en su línea más pareja', () => {
+  const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.9, la: 0.8, p1x2: [0.62, 0.23, 0.15] }), de = (x) => picksOf('soccer', ms, { x }).filter((p) => /^ou_(home|away)$/.test(p.market));
+  assert.deepEqual(de({}), []);
+  const con = de({ mkt: 1 });
+  assert.ok(con.length && con.every((p) => p.p >= 0.55 && p.p < 0.8), JSON.stringify(con));
+  assert.equal(new Set(con.map((p) => p.market)).size, con.length);
 });
 
 test('markets: btts.Sí con lh = la = 0 es 0 y nada sale NaN', () => {
@@ -330,7 +354,7 @@ test('mercados: un partido terminado se cotiza con los ratings de antes de jugar
   await withEspn(leagueRoute('esp.1', [...events, g], [g]), async () => {
     const results = await getSeasonResults('laliga');
     assert.ok(results.some((r) => r.id === 'g'));
-    const p = (opts) => sel(pick(marketsFor('soccer', expected('soccer', ratingsFromResults(results, { sport: 'soccer', ...opts }), '1', '2')), '1x2'), 'Local').p;
+    const p = (opts) => sel(pick(marketsFor('soccer', tuneSoccer(expected('soccer', ratingsFromResults(results, { sport: 'soccer', ...opts }), '1', '2'), 'laliga')), '1x2'), 'Local').p; // sin línea, con el total encogido
     const list = await getMarkets('laliga', { date: '20260411' });
     assert.deepEqual(list.data[0].x, { few: 0.4, abs: 0 }); // 6 partidos sin parón antes del corte: 1 − 6/10
     const local = sel(pick(list.data[0].markets, '1x2'), 'Local').p;
@@ -403,7 +427,7 @@ test('mejores apuestas: sin modelo, p = raw; con uno que encoge dc, la p y la cu
   const { picksOf, minOdds } = await import('../lib/markets.mjs');
   const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.85, la: 1.25 }); // parejo: la doble oportunidad paga 1.26
   for (const p of picksOf('soccer', ms)) assert.equal(p.p, p.raw);
-  const model = { sports: { soccer: { status: 'en_uso', markets: { dc: { a: 0, b: 0.5, n: 100 } } } } };
+  const model = { sports: { soccer: { status: 'en_uso', v: versionOf('soccer'), markets: { dc: { a: 0, b: 0.5, n: 100 } } } } };
   const dc = picksOf('soccer', ms, { model, league: 'laliga', x: {} }).find((p) => p.market === 'dc');
   assert.ok(dc.p < dc.raw - 0.05, `${dc.p} vs ${dc.raw}`);
   assert.equal(dc.minOdds, minOdds(dc.p));
@@ -432,11 +456,11 @@ test('mejores apuestas: getPicks marca como pick del partido la de mayor probabi
   let k = 0;
   for (const h of ids) for (const a of ids) if (h !== a) events.push(ev(`r${k}`, day(k++), h, a, h === '1' ? 3 : 1, a === '1' ? 2 : 1));
   const g = ev('g', '2026-04-11T19:00:00.000Z', '1', '2', 0, 0, 'pre');
-  const shift = (c) => ({ sports: { soccer: { status: 'en_uso', leagues: { libertadores: c } } } });
+  const shift = (c) => ({ sports: { soccer: { status: 'en_uso', v: versionOf('soccer'), leagues: { libertadores: c } } } });
   // Liga propia: la caché de ratings (30 min) es por liga y otro test ya calculó la de LaLiga.
   await withEspn(leagueRoute('conmebol.libertadores', events, [g]), async () => {
     const plain = (await getPicks('libertadores', { date: '20260411' })).data[0];
-    assert.deepEqual(plain.x, { few: 1, abs: 0 }); // en pre, contra hoy: el último partido de la liga fue hace meses
+    assert.deepEqual(plain.x, { few: 1, abs: 0, v: versionOf('soccer') }); // en pre, contra hoy: el último partido de la liga fue hace meses
     for (const c of [1, -0.45]) { // −0.45 deja el 1X2 en 51 % y el total en 49 %; con −1 ninguno queda sobre 50 % y el partido sale sin ★
       const { picks } = (await getPicks('libertadores', { date: '20260411', model: shift(c) })).data[0];
       assert.equal(Boolean(picks[0].featured), picks[0].p >= FEATURED_MIN, `c = ${c}: ${picks[0].p}`);

@@ -1,140 +1,143 @@
-// Backtest reproducible de tarjetas y córners (data/stats-<liga>.json, sin red). Reemplaza la medición «a mano» que
-// justificaba prior = 48 en lib/corners.mjs.
-// Protocolo fuera de muestra: el snapshot se parte por fecha en SPLIT. Con lo anterior (ajuste) se eligen el shrink de
-// equipo (prior), el del árbitro (refPrior) y la dependencia entre lados (θ de jointGrid); con lo posterior
-// (evaluación) se mide, siempre walk-forward: cada partido se predice con lo jugado antes de su corte (día de inicio −
-// 6 h, el mismo de lib/markets.mjs). Nada de lo que se reporta se ajustó sobre los partidos en que se reporta.
-// Por mercado (total, local, visita, quién saca más) se compara el log-loss del modelo de equipos con la línea base
-// (todos en la media de liga, misma forma) como diferencia pareada por partido con su error estándar.
-// Puerta: un mercado solo se publica si el modelo le gana a la línea base por más de GATE_SE errores estándar.
-// Uso: node scripts/stats-backtest.mjs [colombia] [--write]   (--write guarda data/stats-gate.json, que lee
-// lib/corners.mjs; sin él solo imprime).
-import { readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { statRates, expectedStat, statDist, sidesOf, fitShape, STAT_MAX } from '../lib/corners.mjs';
+// Puerta de los mercados de conteo de fútbol (córners, tarjetas, remates, al arco, faltas y atajadas; lib/corners.mjs): ¿las tasas por
+// equipo le ganan a decir siempre la media de la liga? Camina día a día (cada partido solo ve lo de antes, temporada actual y
+// anterior) y mide el log-loss exacto de cuatro mercados: total, local, visita y quién saca más.
+//
+// Un mercado de una liga se publica si le gana a la media en las tres ventanas (2018-21, donde se eligió DOMINIO; 2022-23 y
+// 2024 en adelante, que no se usaron para elegir nada) y si las dos últimas juntas pasan Holm al 5 % entre todos los
+// mercados medidos. El error estándar es el mayor de dos: por partido y por semana.
+//
+// Uso: node scripts/stats-backtest.mjs [liga …] [--stat corners] [--write]. Con todo son unos 80 marcadores anuales y varios
+// minutos; ESPN_CACHE=carpeta reusa lo bajado. --write guarda data/stats-gate.json (solo con todas las ligas y estadísticas:
+// Holm necesita la lista completa).
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { leagueById } from '../public/leagues.js';
+import { CONTEOS, DOMINIO, STAT_LEAGUES, STAT_MAX, expectedStat, filasDe, fitShape, sidesOf, statDist, statRates } from '../lib/corners.mjs';
+import { poolRatings } from '../lib/pool.mjs';
+import { dosColas, holm } from '../lib/pruebas.mjs';
+import { mapLimit } from '../lib/espn.mjs';
+import { politeFetch } from './backtest.mjs';
 
-export const GATE_SE = 2;
-export const SPLIT = '2026-01-01';
-export const BURN = 150; // partidos del ajuste que solo sirven de historia
-export const PRIORS = [8, 16, 24, 48, 96, 200];
-export const REF_PRIORS = [5, 10, 20, 40, 80];
-export const MIN_DISPS = [1, 0.6]; // 1: varianza por lado recortada a Poisson (lo de siempre); 0.6: deja pasar la infradispersión
-export const MARKETS = ['ou', 'home_ou', 'away_ou', '1x2'];
-const DAY = 86_400_000;
-const sum = (xs) => xs.reduce((s, x) => s + x, 0);
-const mean = (xs) => sum(xs) / (xs.length || 1);
-const r4 = (x) => Math.round(x * 1e4) / 1e4;
-export const cutOf = (date) => Math.floor((Date.parse(date) - 6 * 3_600_000) / DAY) * DAY;
+const DIA = 86_400_000;
+export const PRIOR = 48, BURN = 100; // partidos ficticios en la media; partidos mínimos para empezar a predecir
+export const VENTANAS = { ajuste: [2018, 2021], prueba: [2022, 2023], reciente: [2024, Infinity] };
+export const MERCADOS = ['ou', 'home_ou', 'away_ou', '1x2'];
+export const cutOf = (date) => Math.floor((Date.parse(date) - 6 * 3_600_000) / DIA) * DIA; // la víspera, como lib/markets.mjs
 
-// Diferencia pareada a − b (negativa: a predice mejor) con su error estándar y z = diff / se.
-export function paired(a, b) {
-  const d = a.map((x, i) => x - b[i]);
-  const m = mean(d);
-  const se = d.length > 1 ? Math.sqrt(sum(d.map((x) => (x - m) ** 2)) / (d.length - 1) / d.length) : Infinity;
-  return { n: d.length, a: r4(mean(a)), b: r4(mean(b)), diff: r4(m), se: r4(se), z: se > 0 && se < Infinity ? Math.round((m / se) * 100) / 100 : 0 };
+const nl = (p) => -Math.log(Math.max(p, 1e-9));
+// Log-loss de lo que pasó en cada mercado.
+export function perdidas(exp, [h, a], max) {
+  const d = statDist(exp, max), [i, j] = [Math.min(max, h), Math.min(max, a)];
+  return { ou: nl(d.total[i + j]), home_ou: nl(d.home[i]), away_ou: nl(d.away[j]), '1x2': nl(sidesOf(d.grid)[h > a ? 0 : h === a ? 1 : 2]) };
 }
 
-// Log-loss por partido y mercado de una variante, walk-forward sobre test (history: todas las filas).
-// opts: prior, refPrior (Infinity = apagados), shape (null = lados independientes), minDisp (piso de varianza/media).
-export function scores(history, test, stat, { prior = Infinity, refPrior = Infinity, shape = null, minDisp = 1 } = {}) {
-  const max = STAT_MAX[stat];
-  const rates = new Map();
-  const out = { ou: [], home_ou: [], away_ou: [], '1x2': [], pTie: [], varTotal: [] };
-  const nl = (p) => -Math.log(Math.max(p, 1e-12));
-  for (const r of test) {
+// Ventaja del local en goles esperados sobre la de un partido medio, con lo jugado antes de su corte. Se calcula una vez por
+// partido: la usan todas las estadísticas.
+function ventajas(rows) {
+  const memo = new Map(), listas = new Map();
+  return (r, liga) => listas.get(r.id) ?? listas.set(r.id, de(r, liga)).get(r.id);
+  function de(r, liga) {
     const cut = cutOf(r.date);
-    const rt = rates.get(cut) ?? rates.set(cut, statRates(history, stat, { asOf: cut, prior, refPrior, minDisp })).get(cut);
-    const d = statDist(expectedStat(rt, r.homeId, r.awayId, { ref: r.ref, shape }), max);
-    const [h, a] = r[stat].map((v) => Math.min(max, v));
-    const sides = sidesOf(d.grid);
-    out.ou.push(nl(d.total[h + a]));
-    out.home_ou.push(nl(d.home[h]));
-    out.away_ou.push(nl(d.away[a]));
-    out['1x2'].push(nl(sides[h > a ? 0 : h === a ? 1 : 2]));
-    out.pTie.push(sides[1]);
-    const mt = sum(d.total.map((p, k) => p * k));
-    out.varTotal.push(sum(d.total.map((p, k) => p * (k - mt) ** 2)));
+    if (!memo.has(cut)) memo.clear(), memo.set(cut, poolRatings(leagueById(liga), [rows.filter((x) => !x.aet && x.season >= r.season - 1 && Date.parse(x.date) < cut)], { league: liga, asOf: cut }));
+    const R = memo.get(cut), avg = (R.avgHome + R.avgAway) / 2, t = (id) => R.teams.get(id) ?? { gf: avg, ga: avg };
+    const [h, a] = [t(r.homeId), t(r.awayId)];
+    return R.avgHome * (h.gf / avg) * (a.ga / avg) - R.avgAway * (a.gf / avg) * (h.ga / avg) - (R.avgHome - R.avgAway);
+  }
+}
+
+// Camina una liga: por partido, { season, date, id, dif: { mercado: log-loss del modelo − el de la media de liga } }.
+export function camina(rows, stat, liga, { prior = PRIOR, mul = DOMINIO[stat] ?? 0, burn = BURN, ventaja = ventajas(rows) } = {}) {
+  const con = rows.filter((r) => !r.aet && r[stat]), max = STAT_MAX[stat], theta = new Map(), out = [];
+  let cut = null, tasas = null, media = null;
+  for (const r of con) {
+    if (cutOf(r.date) !== cut) {
+      cut = cutOf(r.date);
+      const h = con.filter((x) => x.season >= r.season - 1 && Date.parse(x.date) < cut);
+      if (h.length < burn) { tasas = null; continue; }
+      if (!theta.has(r.season)) theta.set(r.season, fitShape(h, stat, max)); // una vez por temporada
+      tasas = statRates(h, stat, { prior });
+      media = statRates(h, stat, { prior: Infinity });
+    }
+    if (!tasas) continue;
+    const shape = theta.get(r.season), f = (R, m, dif) => perdidas(expectedStat(R, r.homeId, r.awayId, { shape, mul: m, dif }), r[stat], max);
+    const [a, b] = [f(tasas, mul, mul ? ventaja(r, liga) : 0), f(media, 0, 0)];
+    out.push({ season: r.season, date: r.date, id: r.id, dif: Object.fromEntries(MERCADOS.map((k) => [k, a[k] - b[k]])) });
   }
   return out;
 }
 
-const all = (s) => MARKETS.map((m) => mean(s[m])).reduce((x, y) => x + y, 0);
-const variance = (xs) => sum(xs.map((x) => (x - mean(xs)) ** 2)) / (xs.length - 1);
+// Media con el mayor de los errores estándar por partido y por semana.
+export function resumen(xs) {
+  const n = xs.length;
+  if (n < 2) return { n, diff: null, se: null, z: null };
+  const m = xs.reduce((s, x) => s + x.v, 0) / n;
+  const se = Math.max(...[(x) => x.id, (x) => Math.floor(Date.parse(x.date) / (7 * DIA))].map((g) => {
+    const por = new Map();
+    for (const x of xs) por.set(g(x), (por.get(g(x)) ?? 0) + x.v - m);
+    return Math.sqrt([...por.values()].reduce((s, e) => s + e * e, 0)) / n;
+  }));
+  const r5 = (x) => Math.round(x * 1e5) / 1e5;
+  return { n, diff: r5(m), se: r5(se), z: Math.round((m / se) * 100) / 100 };
+}
+export const midePor = (filas) => Object.fromEntries(MERCADOS.map((k) => {
+  const de = ([a, b]) => resumen(filas.filter((x) => x.season >= a && x.season <= b).map((x) => ({ id: x.id, date: x.date, v: x.dif[k] })));
+  return [k, { ...Object.fromEntries(Object.entries(VENTANAS).map(([v, r]) => [v, de(r)])), fuera: de([VENTANAS.prueba[0], Infinity]) }];
+}));
 
-// rows en orden de fecha. Devuelve lo elegido en el ajuste y las comparaciones pareadas en la evaluación.
-export function evaluate(rows, stat, { split = SPLIT, burn = BURN, gateSe = GATE_SE } = {}) {
-  const at = Date.parse(split);
-  const fit = rows.filter((r) => Date.parse(r.date) < at);
-  const test = rows.filter((r) => Date.parse(r.date) >= at);
-  // --- ajuste (solo filas anteriores a split) ---
-  const tune = fit.slice(burn);
-  const pick = (grid, opts) => grid.map((v) => ({ v, loss: all(scores(fit, tune, stat, opts(v))) })).sort((x, y) => x.loss - y.loss)[0].v;
-  const shapeOf = (minDisp) => fitShape(fit, stat, STAT_MAX[stat], minDisp);
-  const minDisp = tune.length ? pick(MIN_DISPS, (v) => ({ prior: 48, shape: shapeOf(v), minDisp: v })) : 1;
-  const shape = shapeOf(minDisp);
-  const prior = tune.length ? pick(PRIORS, (v) => ({ prior: v, shape, minDisp })) : 48;
-  const refPrior = tune.length ? pick(REF_PRIORS, (v) => ({ prior, refPrior: v, shape, minDisp })) : 20;
-  // --- evaluación (filas desde split; la historia incluye las de la propia evaluación anteriores al corte) ---
-  const base = scores(rows, test, stat, { shape, minDisp });
-  const team = scores(rows, test, stat, { prior, shape, minDisp });
-  const ref = scores(rows, test, stat, { prior, refPrior, shape, minDisp });
-  const refOnly = scores(rows, test, stat, { refPrior, shape, minDisp });
-  const old = scores(rows, test, stat, { prior: 48 }); // lo que estaba en producción: prior 48, lados independientes
-  const teamIndep = scores(rows, test, stat, { prior, minDisp });
-  const cmp = (a, b) => Object.fromEntries(MARKETS.map((m) => [m, paired(a[m], b[m])]));
-  const vsBase = cmp(team, base);
-  const passed = (c) => MARKETS.filter((m) => c[m].diff < 0 && -c[m].z > gateSe);
-  const [h, a] = [test.map((r) => r[stat][0]), test.map((r) => r[stat][1])];
-  return {
-    stat, split, n: { fit: fit.length, tune: tune.length, test: test.length, testRef: test.filter((r) => r.ref).length },
-    chosen: { prior, refPrior, minDisp, shape },
-    teamVsBase: vsBase, // la puerta
-    refVsTeam: cmp(ref, team), // ¿suma el árbitro al modelo de equipos?
-    refOnlyVsBase: cmp(refOnly, base), // ¿y solo, contra la media de liga?
-    jointVsIndep: cmp(team, teamIndep), // ¿la conjunta mejora a lados independientes con las mismas medias?
-    teamVsOld: cmp(team, old),
-    shapeCheck: {
-      tie: { real: r4(mean(test.map((r) => (r[stat][0] === r[stat][1] ? 1 : 0)))), joint: r4(mean(team.pTie)), indep: r4(mean(teamIndep.pTie)) },
-      // La varianza real del total incluye la de las medias entre partidos; la del modelo es la media de las condicionales.
-      varTotal: { real: r4(variance(test.map((r) => r[stat][0] + r[stat][1]))), joint: r4(mean(team.varTotal)), indep: r4(mean(teamIndep.varTotal)) },
-      corr: r4(sum(h.map((x, i) => (x - mean(h)) * (a[i] - mean(a)))) / Math.sqrt(sum(h.map((x) => (x - mean(h)) ** 2)) * sum(a.map((x) => (x - mean(a)) ** 2)))),
-    },
-    // La conjunta se adopta si, sumando los cuatro mercados, mejora a lados independientes en la evaluación.
-    jointOn: sum(MARKETS.map((m) => mean(team[m]) - mean(teamIndep[m]))) < 0,
-    publish: passed(vsBase).map((m) => `${stat}_${m}`),
-    refOn: passed(cmp(ref, team)).length > 0,
-  };
+// medidas: { liga: { stat: midePor() } } → { liga: { stat: [claves que se publican] } }
+export function puerta(medidas, alfa = 0.05) {
+  const todas = Object.entries(medidas).flatMap(([liga, de]) => Object.entries(de).flatMap(([stat, ks]) => Object.entries(ks).map(([k, m]) => ({ liga, stat, k, m }))));
+  const pasa = holm(todas.map((x) => (x.m.fuera.z == null ? 1 : dosColas(x.m.fuera.z))), alfa);
+  const out = {};
+  todas.forEach((x, i) => {
+    const ks = ((out[x.liga] ??= {})[x.stat] ??= []);
+    if (pasa[i] && Object.keys(VENTANAS).every((v) => x.m[v].diff < 0)) ks.push(`${x.stat}_${x.k}`);
+  });
+  return out;
 }
 
-const fmt = (c) => MARKETS.map((m) => `  ${m.padEnd(8)} ${c[m].a} contra ${c[m].b}  dif ${c[m].diff} ± ${c[m].se}  (${-c[m].z} EE a favor)`).join('\n');
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const args = process.argv.slice(2);
-  const league = args.find((a) => !a.startsWith('--')) ?? 'colombia';
-  const snap = JSON.parse(readFileSync(new URL(`../data/stats-${league}.json`, import.meta.url), 'utf8'));
-  const rows = snap.rows.sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
-  const gate = { at: new Date().toISOString(), snapshot: snap.at, split: SPLIT, gateSe: GATE_SE };
-  for (const stat of ['cards', 'corners']) {
-    const e = evaluate(rows, stat);
-    console.log(`\n===== ${stat} (${league}) — ajuste ${e.n.fit} partidos (${e.n.tune} para elegir), evaluación ${e.n.test} (${e.n.testRef} con árbitro)`);
-    console.log('elegido en el ajuste:', JSON.stringify(e.chosen));
-    console.log(`log-loss, equipos contra media de liga (PUERTA: > ${GATE_SE} EE):\n${fmt(e.teamVsBase)}`);
-    console.log(`equipos + árbitro contra equipos:\n${fmt(e.refVsTeam)}`);
-    console.log(`solo árbitro contra media de liga:\n${fmt(e.refOnlyVsBase)}`);
-    console.log(`conjunta contra lados independientes (mismas medias):\n${fmt(e.jointVsIndep)}`);
-    console.log(`modelo nuevo contra el anterior (prior 48, independientes):\n${fmt(e.teamVsOld)}`);
-    console.log('forma:', JSON.stringify(e.shapeCheck));
-    console.log('conjunta:', e.jointOn ? 'adoptada' : 'apagada (no mejora a lados independientes en la evaluación)');
-    console.log('pasan la puerta:', e.publish.length ? e.publish.join(', ') : 'ninguno → no se publica');
-    // Producción: forma reajustada con todo el snapshot; prior y árbitro, los elegidos en el ajuste.
-    gate[stat] = { n: e.n.test, prior: e.chosen.prior, refPrior: e.refOn ? e.chosen.refPrior : null, minDisp: e.chosen.minDisp, shape: e.jointOn ? fitShape(rows, stat, STAT_MAX[stat], e.chosen.minDisp) : null, publish: e.publish,
-      vsBase: Object.fromEntries(MARKETS.map((m) => [m, { diff: e.teamVsBase[m].diff, se: e.teamVsBase[m].se }])) };
+// Una liga completa: lo medido y los parámetros de hoy de cada estadística.
+export function mideLiga(liga, rows, stats) {
+  const ventaja = ventajas(rows), vigente = rows.at(-1).season, medidas = {}, config = {};
+  for (const stat of stats) {
+    medidas[stat] = midePor(camina(rows, stat, liga, { ventaja }));
+    config[stat] = { prior: PRIOR, mul: DOMINIO[stat], shape: fitShape(rows.filter((r) => !r.aet && r[stat] && r.season >= vigente - 1), stat, STAT_MAX[stat]) };
   }
-  if (args.includes('--write')) {
-    const file = new URL('../data/stats-gate.json', import.meta.url);
-    let allGates = {};
-    try { allGates = JSON.parse(readFileSync(file, 'utf8')); } catch {}
-    writeFileSync(file, `${JSON.stringify({ ...allGates, [league]: gate }, null, 1)}\n`);
+  return { medidas, config };
+}
+
+if (!isMainThread && workerData?.liga) parentPort.postMessage(mideLiga(workerData.liga, workerData.rows, workerData.stats));
+
+if (isMainThread && import.meta.main) {
+  const args = process.argv.slice(2), write = args.includes('--write'), solo = args.includes('--stat') ? args[args.indexOf('--stat') + 1] : null;
+  const pedidas = args.filter((a) => STAT_LEAGUES.includes(a)), ligas = pedidas.length ? pedidas : STAT_LEAGUES, stats = solo ? [solo] : CONTEOS;
+  const pedir = politeFetch(globalThis.fetch, { dir: process.env.ESPN_CACHE || mkdtempSync(join(tmpdir(), 'espn-')), inFlight: 2, timeoutMs: 60_000 });
+  const medidas = {}, config = {}, porLiga = [];
+  for (const liga of ligas) {
+    const filas = new Map(), lg = leagueById(liga);
+    for (let y = 2017; y <= new Date().getUTCFullYear(); y++) {
+      const res = await pedir(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg.espn}/scoreboard?dates=${y}&limit=1000`);
+      if (!res.ok) throw new Error(`${liga} ${y}: ESPN respondió ${res.status}`);
+      for (const r of filasDe(await res.json())) filas.set(r.id, r);
+    }
+    porLiga.push([liga, [...filas.values()].sort((a, b) => a.date.localeCompare(b.date))]);
+  }
+  // Cada liga en su hilo, de a tres.
+  await mapLimit(porLiga, 3, async ([liga, rows]) => {
+    const r = await new Promise((ok, mal) => { new Worker(new URL(import.meta.url), { workerData: { liga, rows, stats } }).once('message', ok).once('error', mal); });
+    medidas[liga] = r.medidas; config[liga] = r.config;
+    for (const stat of stats) console.log(liga.padEnd(13), stat.padEnd(8), MERCADOS.map((k) => `${k} ${Object.keys(VENTANAS).map((v) => (r.medidas[stat][k][v].diff * 1e4).toFixed(0)).join('/')} z ${r.medidas[stat][k].fuera.z}`).join(' | '));
+  });
+  const publica = puerta(Object.fromEntries(ligas.map((l) => [l, medidas[l]])));
+  console.log('\nse publican:');
+  for (const [liga, de] of Object.entries(publica)) console.log(' ', liga.padEnd(13), Object.values(de).flat().join(' ') || 'nada');
+  if (write) {
+    if (pedidas.length || solo) throw new Error('--write necesita todas las ligas y estadísticas: Holm se corrige con la lista completa');
+    const at = new Date().toISOString();
+    const gate = Object.fromEntries(ligas.map((l) => [l, { at, ...Object.fromEntries(stats.map((s) => [s, { ...config[l][s], publish: publica[l][s], vsBase: medidas[l][s] }])) }]));
+    writeFileSync(new URL('../data/stats-gate.json', import.meta.url), `${JSON.stringify(gate, null, 1)}\n`);
     console.log('\nescrito data/stats-gate.json');
   }
 }

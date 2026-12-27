@@ -8,7 +8,8 @@ import { regOf, normEvent } from '../lib/espn.mjs';
 import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
 import { DAY_FORM, SET_LEN, MATCH_SHAPE } from '../lib/tennis.mjs';
 import { RHO } from '../lib/pricing.mjs';
-import { BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK } from '../lib/soccer-tune.mjs';
+import { BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK, TOTAL_SHRINK } from '../lib/soccer-tune.mjs';
+import { CONSERVA } from '../lib/soccer-prior.mjs';
 import { OUTSIDER, STRENGTH, HOME_EDGE } from '../lib/pool.mjs';
 import { LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { LEAGUES, leagueById } from '../public/leagues.js';
@@ -20,6 +21,8 @@ const st = (g) => `${g.status}:${g.margin}`;
 
 test('gradePick: fútbol, cada mercado y lado de la tabla del spec', () => {
   assert.equal(st(soc('1x2', 0, null, 2, 1)), 'ganada:1');
+  assert.equal(st(soc('ou_home', 0, 1.5, 2, 3)), 'ganada:0.5'); // solo cuentan los goles de ese equipo
+  assert.equal(st(soc('ou_away', 1, 1.5, 0, 2)), 'perdida:-0.5');
   assert.equal(st(soc('1x2', 1, null, 1, 1)), 'ganada:1');
   assert.equal(st(soc('1x2', 1, null, 3, 1)), 'perdida:-2');
   assert.equal(st(soc('1x2', 2, null, 2, 1)), 'perdida:-1');
@@ -129,18 +132,18 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
   // aprendido corrige a un modelo concreto y el relleno sombra rehace la historia con la versión nueva) y copia aquí
   // la versión y los valores nuevos.
   assert.deepEqual({
-    soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO, OUTSIDER, STRENGTH, HOME_EDGE, BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK],
+    soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO, OUTSIDER, STRENGTH, HOME_EDGE, BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK, TOTAL_SHRINK, CONSERVA],
     basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL],
     tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE, MATCH_SHAPE],
   }, {
-    soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1, { copadelrey: { gf: 0.45, ga: 1.6, w: 3 }, copacolombia: { gf: 0.6, ga: 1.6, w: 12 } }, { europa: 10 }, { libertadores: 20, sudamericana: 20 },
-      0.4, { laliga: 0.566, epl: 0.561, colombia: 0.461, seriea: 0.453, bundesliga: 0.618 }, {}, 1],
+    soccer: [2, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1, { copadelrey: { gf: 0.45, ga: 1.6, w: 3 }, copacolombia: { gf: 0.6, ga: 1.6, w: 12 } }, { europa: 10 }, { libertadores: 20, sudamericana: 20 },
+      0.4, { laliga: 0.566, epl: 0.561, colombia: 0.461, seriea: 0.453, bundesliga: 0.618 }, {}, 1, 0.5, 0.5],
     basketball: [2, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 },
       { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
     tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
       { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } }],
   });
-  assert.deepEqual(MODEL_V, { basketball: 2, tennis: 3 });
+  assert.deepEqual(MODEL_V, { soccer: 2, basketball: 2, tennis: 3 });
 });
 
 test('reasonOf: por poco o lejos, con las señales raras', () => {
@@ -261,7 +264,7 @@ test('relleno sombra: la primera vez, pasada completa de 120 días, primero los 
   const first = fresh.state().shadow.pass;
   assert.deepEqual({ ...first, ids: first.ids.slice(0, 2), vs: null }, { full: true, ids: ['atp', 'challenger'], vs: null, i: 0, day: '20261025', from: '20261102', until: '20260706', fails: 0 });
   assert.deepEqual(first.ids.toSorted(), ALL.toSorted());
-  assert.equal(leagueById(first.ids.at(-1)).sport, 'soccer'); // versión 1: al final
+  assert.equal(versionOf(leagueById(first.ids.at(-1)).sport), 2); // la versión más baja, al final
   assert.equal(BACKFILL_DAYS, 120);
   assert.equal(BACKFILL_STEPS, 8);
 
@@ -271,7 +274,7 @@ test('relleno sombra: la primera vez, pasada completa de 120 días, primero los 
   const board = { [y]: [game('p', NOW - 30 * 3_600_000, 'post'), game('q', NOW - 30 * 3_600_000, 'post')] };
   const results = { [y]: { p: { home: 1, away: 0, name: 'STATUS_FULL_TIME' } } }; // q sin resultado: no entra
   await steps(db, (d) => deps(d, { board, past, results }));
-  assert.deepEqual([...db.rows.values()].map((r) => [r.id, r.source, r.status]).sort(), [['colombia:p:dc:s1', 'shadow', 'ganada'], ['colombia:p:ou:s1', 'shadow', 'perdida']]);
+  assert.deepEqual([...db.rows.values()].map((r) => [r.id, r.source, r.status]).sort(), [[`colombia:p:dc:s${MODEL_V.soccer}`, 'shadow', 'ganada'], [`colombia:p:ou:s${MODEL_V.soccer}`, 'shadow', 'perdida']]);
   assert.deepEqual(db.state(), { league: 99, day: y, from: '20260901', until: '20260504', fails: 0, shadow: { cov: covNow, done: y } });
 
   let asked = 0;
@@ -331,7 +334,7 @@ test('relleno sombra: un paso que falla se reintenta y a la tercera se salta', a
 
 test('learn: lee las filas cerradas por deporte y guarda un modelo válido', async () => {
   const db = memDb(done);
-  await db.insertPicks(Array.from({ length: 30 }, (_, i) => ({ id: `r${i}`, source: 'backfill', sport: 'soccer', league: 'colombia', market: 'dc', pRaw: 0.8, x: {},
+  await db.insertPicks(Array.from({ length: 30 }, (_, i) => ({ id: `r${i}`, source: 'backfill', sport: 'soccer', league: 'colombia', market: 'dc', pRaw: 0.8, x: { v: MODEL_V.soccer },
     status: i % 3 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 86_400_000).toISOString() })));
   const out = await runLearn({ db }, { now: NOW });
   assert.equal(out.soccer.status, 'pocos_datos');
@@ -347,7 +350,7 @@ test('learn: solo aprende de las filas de la versión vigente del modelo base y 
   await db.insertPicks([
     ...Array.from({ length: 40 }, (_, i) => row(i, {})), // sin x.v: del modelo de antes
     ...Array.from({ length: 8 }, (_, i) => row(100 + i, { x: { v: MODEL_V.tennis } })),
-    ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, source: 'live', sport: 'soccer', league: 'colombia', market: 'ou', side: 0, pRaw: 0.55, p: 0.55, x: { mkt: 1 },
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, source: 'live', sport: 'soccer', league: 'colombia', market: 'ou', side: 0, pRaw: 0.55, p: 0.55, x: { mkt: 1, v: MODEL_V.soccer },
       status: i ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 3_600_000).toISOString() })),
   ]);
   const out = await runLearn({ db }, { now: NOW });
@@ -362,7 +365,7 @@ test('learn: solo aprende de las filas de la versión vigente del modelo base y 
 test('picks con línea: guardan la p del modelo solo en x.pm y se miden aparte, sin tocar el ajuste ni prender LINE', async () => {
   const db = memDb(done);
   await db.insertPicks(Array.from({ length: 400 }, (_, i) => ({ id: `l${i}`, source: 'live', sport: 'soccer', league: 'epl', gameId: `${i}`, market: 'ou', side: 0, pRaw: 0.55, p: 0.55,
-    x: { mkt: 1, ...(i % 2 && { pm: i % 4 === 1 ? 0.75 : 0.35 }) }, status: i % 4 === 1 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 5 * 3_600_000).toISOString() })));
+    x: { mkt: 1, v: MODEL_V.soccer, ...(i % 2 && { pm: i % 4 === 1 ? 0.75 : 0.35 }) }, status: i % 4 === 1 ? 'ganada' : 'perdida', gameStart: new Date(NOW - i * 5 * 3_600_000).toISOString() })));
   const out = await runLearn({ db }, { now: NOW });
   assert.equal(out.soccer.n, 0);
   const line = db.models.at(-1).lines.soccer;

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { fair, fairPower, lineOf, powOf } from '../lib/book.mjs';
 import { getMarkets, getPicks, minOdds } from '../lib/markets.mjs';
 import { pinnacleLines, pinnacleLine, consensusLine, BOOKS, USE_CONSENSUS, _reset } from '../lib/pinnacle.mjs';
-import { closeOf, closing, runTick } from '../lib/picklog.mjs';
+import { closeAt, closeOf, closing, runTick } from '../lib/picklog.mjs';
 
 const H = 3_600_000;
 const us = (dec) => (dec >= 2 ? (dec - 1) * 100 : -100 / (dec - 1)); // cuota decimal → americana (lo que trae ESPN)
@@ -83,7 +83,7 @@ test('partido anclado: la mínima del visitante sale de la p por potencias y su 
     // Betano paga 12.50 al visitante, leído hace media hora: +9 % con la p publicada, pero bajo la mínima por potencias.
     // Más de 2.5 un céntimo sobre su mínima: valor de ~5 %.
     const over = g.markets.find((m) => m.key === 'ou' && m.selections[0].line === 2.5).selections[0];
-    const b = (at) => book({ ml: [12.5, 6.3, 1.24], ou: [[2.5, minOdds(over.p) + 0.01, 1.2]] }, at);
+    const b = (at) => book({ ml: [12.5, 6.3, 1.24], ou: [[2.5, minOdds(Math.min(over.p, over.pPow)) + 0.01, 1.2]] }, at); // como pickOf: la mínima sale de la p más baja
     const fresh = (await getPicks('laliga', { ...opts, book: b(NOW - 0.5 * H) })).data[0];
     assert.equal(fresh.value.some((p) => p.market === '1x2' && p.name === 'Visitante'), false);
     // El Más de 2.5 sí es valor... solo con la lectura de la misma hora que la línea.
@@ -156,7 +156,10 @@ test('closing: la p sin margen de Betano (potencias) en la toma y en el cierre; 
   const under = closing({ ...row, market: 'ou', name: 'Menos', side: 1, line: 2.5 }, h);
   assert.deepEqual([under.take, under.close, under.pTake, under.pClose], [1.9, 2.0, 0.5, r4(fairPower([2.0, 1.8])[0])]);
   const dc = closing({ ...row, market: 'dc', name: 'Local o empate', side: 0 }, h);
-  assert.deepEqual([dc.take, dc.close, dc.pTake, dc.pClose], [1.3, 1.25, null, null], 'la doble oportunidad no suma 1');
+  const suma = (o) => r4(fairPower(o)[0] + fairPower(o)[1]);
+  assert.deepEqual([dc.take, dc.close, dc.pTake, dc.pClose], [1.3, 1.25, suma([2.0, 3.4, 3.9]), suma([1.8, 3.5, 4.4])], 'la doble oportunidad: los dos resultados del 1X2 que cubre');
+  const sin = h.map((x) => ({ ...x, game: { ...x.game, dc: undefined } })), fila = { ...row, market: 'dc', name: 'Local o empate', side: 0 };
+  assert.deepEqual([closing(fila, sin).take, closing(fila, sin).pClose, closeOf(fila, sin), closeAt(fila, sin)], [null, dc.pClose, null, null], 'sin la cuota de Betano queda la p, no un CLV');
 });
 
 test('tick: al cerrar guarda en x la p sin margen de la toma y del cierre (sin columna nueva); sin lectura posterior, sin CLV', async () => {

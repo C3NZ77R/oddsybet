@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bootLoss, passes, cacheOnlyFetch, b2bCoef } from '../scripts/team-lab.mjs';
+import { bootLoss, passes, cacheOnlyFetch, b2bCoef, lossesOf, porTotal } from '../scripts/team-lab.mjs';
 
 const DAY = 86_400_000;
 const rows = (ls, t0 = 0) => ls.map((l, i) => ({ id: i, t: t0 + i * DAY, l }));
@@ -46,4 +46,21 @@ test('b2bCoef: mínimos cuadrados del residuo del margen sobre (visita en b2b �
   // x: −1 (r −2), −1 (r −1), +1 (r 4), 0, +1 (r 0), 0 → Σx·r = 2 + 1 + 4 + 0 = 7, Σx² = 4 → 1.75 → 1.8
   assert.deepEqual(b2bCoef(ps), { coef: 1.8, n: 4 });
   assert.deepEqual(b2bCoef([g(3, 1, 2, 2)]), { coef: 0, n: 0 });
+});
+
+test('fútbol: el laboratorio mide también los goles (1.5 y 3.5), el marcador exacto y el 1X2 en orden', () => {
+  const model = { kind: 'poisson', lh: 1.6, la: 1.1 }, de = (homeScore, awayScore) => lossesOf('soccer', { model, homeScore, awayScore, outcome: homeScore > awayScore ? 'H' : homeScore < awayScore ? 'A' : 'D' });
+  const a = de(2, 0), b = de(0, 0);
+  assert.deepEqual(Object.keys(a), ['main', 'draw', 'ou', 'ou15', 'ou35', 'marcador', 'rps', 'btts']);
+  assert.ok(a.ou15.p > a.ou.p && a.ou.p > a.ou35.p);
+  assert.deepEqual([a.ou15.y, a.ou.y, a.ou35.y], [1, 0, 0]);
+  assert.ok(Math.abs(b.marcador.l + Math.log(b.marcador.p)) < 1e-12, 'con 0-0, la pérdida del marcador es la de su propia p');
+  assert.ok(de(0, 1).rps.l > 2 * de(1, 1).rps.l, 'fallar por un empate cuesta menos que fallar al otro lado');
+});
+
+test('porTotal: agrupa por goles esperados y compara lo dicho con lo que pasó', () => {
+  const p = (lh, la, h, a) => ({ model: { kind: 'poisson', lh, la }, homeScore: h, awayScore: a });
+  const f = porTotal([p(1, 1, 0, 0), p(1, 1, 2, 1), p(2, 1.5, 3, 1)]);
+  assert.deepEqual(f.map((x) => [x.desde, x.hasta, x.n, x.paso]), [[0, 2.25, 2, 0.5], [3, Infinity, 1, 1]]);
+  assert.ok(f[0].dijo < f[1].dijo && f[0].z > 0);
 });

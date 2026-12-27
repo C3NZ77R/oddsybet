@@ -6,8 +6,10 @@
 // en la segunda se compara el modelo con esa frecuencia. Los goles salen de details del scoreboard de cada día, con su
 // minuto ("45'+2'" es del primer tiempo). Uso: node scripts/firsthalf-backtest.mjs [liga…] (sin ligas: las de
 // fútbol). Imprime; no escribe docs/accuracy.json. Todo queda en .cache/espn/ vía politeFetch.
-// Corrida 2026-11 (temporada 2025 de las 5 ligas): en ningún caso el modelo le gana a la frecuencia de la liga por más
-// de 1.5 errores estándar, así que el mercado de primer tiempo no se publica.
+// Corrida 2026-11 (temporada 2025 de las 5 ligas, 1 700 partidos): en ningún caso el modelo le ganaba a la frecuencia de la
+// liga por más de 1.5 errores estándar. Con siete torneos y 10 750 partidos sí (diciembre de 2026: Más de 0.5, −0,0031 ± 0,0011
+// en 2022-23 y −0,0044 ± 0,0014 en 2024-25), y el mercado se publica: PRIMER_TIEMPO en lib/soccer-tune.mjs. Lo de en vivo
+// sigue sin pasar.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LEAGUES as ALL, leagueById } from '../public/leagues.js';

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { getMarkets, getPicks, freshness, picksOf, valueOf, inSync, MIN_ODDS } from '../lib/markets.mjs';
+import { versionOf } from '../lib/learn.mjs';
 
 const H = 3_600_000;
 const pick = (ms, key) => ms.filter((m) => m.key === key);
@@ -152,7 +153,7 @@ test('tenis: con lectura fresca el total de games sale en las líneas de Betano,
 });
 
 test('picksOf: la ventaja, value y suspect salen de la p final (con lo aprendido), no de la cruda; el orden sigue por p', () => {
-  const used = (a) => ({ sports: { soccer: { status: 'en_uso', markets: { ou: { a, b: 1 } } } } });
+  const used = (a) => ({ sports: { soccer: { status: 'en_uso', v: versionOf('soccer'), markets: { ou: { a, b: 1 } } } } });
   // Cruda: 0.6 × 2.2 − 1 = 0.32, sospechosa. Lo aprendido baja la p y con ella la ventaja.
   const markets = [
     { key: 'ou', label: 'Total de goles 2.5', selections: [{ name: 'Más', line: 2.5, p: 0.6, fair: 1.67, betano: 2.2, edge: 0.32, suspect: true }, { name: 'Menos', line: 2.5, p: 0.4, fair: 2.5, betano: 1.6, edge: -0.36 }] },

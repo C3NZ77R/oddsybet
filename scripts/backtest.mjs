@@ -22,6 +22,7 @@ import { normResults, seasonOf } from '../lib/euroleague.mjs';
 import { getPastSeason, thinSeason, uniqueById } from '../lib/espn.mjs';
 import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } from '../lib/ratings.mjs';
 import { poolRatings } from '../lib/pool.mjs';
+import { puntoDePartida } from '../lib/soccer-prior.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { tuneSoccer } from '../lib/soccer-tune.mjs';
 import { finished, matchProb, eloStep, eloSnapshot, resurface } from '../lib/tennis.mjs';
@@ -104,6 +105,7 @@ const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
 export function predict(sport, prev, games, { lg = { sport }, extra = [] } = {}) {
   const teams = [...new Set(games.flatMap((g) => [g.homeId, g.awayId]))];
   const out = [];
+  const centers = sport === 'soccer' ? puntoDePartida(lg.id, prev.length ? prev : games) : null;
   let cut = null;
   let ratings;
   for (const g of [...games].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -112,7 +114,7 @@ export function predict(sport, prev, games, { lg = { sport }, extra = [] } = {})
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      [cut, ratings] = [c, poolRatings(lg, [sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, ...extra], { asOf: c })];
+      [cut, ratings] = [c, poolRatings(lg, [sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, ...extra], { asOf: c, ...(centers && { centers }) })];
     }
     out.push({ id: g.id, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore, points: g.homeScore + g.awayScore,
       model: tuneSoccer(expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral }), lg.id) });
