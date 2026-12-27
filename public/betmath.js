@@ -303,7 +303,9 @@ export function propOver(kind, mean, variance, line) {
     over = normalOver(mean, sd, line);
     under = Number.isInteger(line) ? normCdf((line - 0.5 - mean) / sd) : 1 - over;
   } else {
-    const cdf = (k) => Array.from({ length: Math.floor(k) + 1 }, (_, i) => negBinPmf(i, mean, variance)).reduce((t, x) => t + x, 0);
+    // P(X ≤ k) sumando la misma recurrencia de negBinPmf de una pasada (antes la repetía desde cero por cada valor).
+    const r = variance > mean ? (mean * mean) / (variance - mean) : 0, q = r ? mean / (r + mean) : 0, p0 = r ? Math.pow(1 - q, r) : Math.exp(-mean);
+    const cdf = (k) => { let pk = p0, t = p0; for (let i = 1; i <= k; i++) { pk *= r ? ((i - 1 + r) / i) * q : mean / i; t += pk; } return t; };
     over = 1 - cdf(line);
     under = Number.isInteger(line) ? (line > 0 ? cdf(line - 1) : 0) : 1 - over;
   }
