@@ -55,6 +55,7 @@ export function califica(j, m) {
     case 'ou': case 'aou': return total(m.local + m.visitante);
     case 'ou_home': return total(m.local);
     case 'ou_away': return total(m.visitante);
+    case 'wtn_home': case 'wtn_away': return ['Sí', 'No'].includes(lado) ? (((j.mercado === 'wtn_home' ? d > 0 && m.visitante === 0 : d < 0 && m.local === 0)) === (lado === 'Sí') ? 'ganada' : 'perdida') : null;
     case 'cs': return /^\d+-\d+$/.test(lado) ? (lado === `${m.local}-${m.visitante}` ? 'ganada' : 'perdida') : null;
     default: return null; // jugador, córners…: se le pregunta a la persona
   }

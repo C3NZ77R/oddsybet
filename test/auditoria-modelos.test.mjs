@@ -9,6 +9,7 @@ import { anchor, impliedPoisson } from '../lib/book.mjs';
 import { sirve } from '../lib/cuenta/estrella.mjs';
 import { ajustadas, marketsFor, minOdds } from '../lib/markets.mjs';
 import { closing } from '../lib/picklog.mjs';
+import { MODEL_V } from '../lib/learn.mjs';
 import { bookLine, propLine } from '../public/betmath.js';
 import { veredicto } from '../public/v2/js/base.js';
 
@@ -55,7 +56,7 @@ test('la estrella no se adivina aunque la línea se mueva medio punto', () => {
 });
 
 test('un ajuste aprendido deja el 1X2 sumando 1, y los picks y las pantallas dicen lo mismo', () => {
-  const model = { version: 1, sports: { soccer: { status: 'en_uso', method: 'logit', sym: 1, markets: { '1x2': { a: 0, b: 1.25, s: 0 } }, leagues: {}, w: { few: 0, abs: 0 } } } };
+  const model = { version: 1, sports: { soccer: { status: 'en_uso', v: MODEL_V.soccer, method: 'logit', sym: 1, markets: { '1x2': { a: 0, b: 1.25, s: 0 } }, leagues: {}, w: { few: 0, abs: 0 } } } };
   const markets = marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.0 }), x = { few: 0, abs: 0 }, m = markets.find((k) => k.key === '1x2'), ps = ajustadas('soccer', m, { model, league: 'epl', x });
   assert.ok(Math.abs(ps.reduce((a, b) => a + b) - 1) < 3e-4, String(ps));
   assert.ok(ps[0] > m.selections[0].p, 'el ajuste sí se nota');

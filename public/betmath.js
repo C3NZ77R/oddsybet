@@ -13,6 +13,29 @@ export const expectedValue = (prob, odds) => prob * odds - 1;
 
 export const parlayOdds = (oddsList) => oddsList.reduce((p, o) => p * o, 1);
 
+// ---------- cuánto poner (Ajustes y Telegram) ----------
+export const TOPE_JUGADA = 0.02; // de una sola jugada, sobre el banco
+// Lo que nuestro número se equivoca, en probabilidad: contra el cierre de la casa se aparta de 1.5 a 2.8 puntos (585 jugadas de 2026-27).
+export const DUDA_P = 0.03;
+/** Parte del banco para una jugada: f = frac · ventaja/(cuota − 1), con tope del 2 %, encogida por ventaja²/(ventaja² + error²). Kelly
+ *  supone que la p es exacta: con ventaja igual al error queda en la mitad. Simulado con 400 apuestas y errores de 3 puntos, la caída
+ *  típica del banco baja de 29 a 21 % y lo que crece, de 12.7 a 11.3 %; si la ventaja no era real, pierde la mitad. 0 sin ventaja. */
+export function fraccion(p, odds, frac = 0.25, duda = DUDA_P) {
+  const v = p * odds - 1;
+  return p > 0 && p < 1 && odds > 1 && v > 0 ? Math.min(TOPE_JUGADA, (frac * v) / (odds - 1)) * (v * v / (v * v + (duda * odds) ** 2)) : 0;
+}
+/** Lo mismo para varias a la vez, [{ p, odds, partido }] → [fracción]: las de un partido ganan o pierden juntas y entre todas no pasan
+ *  del tope de una sola; las del día, de `tope`. Con las 176 jugadas del registro que Betano pagaba con ventaja, sorteando 60 días, la
+ *  caída del banco en el peor 5 % baja de 90 a 44 % (scripts/mercado-lab.mjs, banco). */
+export function repartir(jugadas, { frac = 0.25, tope = 0.05 } = {}) {
+  let f = jugadas.map((j) => fraccion(j.p, j.odds, frac));
+  const suma = (de) => f.reduce((s, x, i) => s + (de(jugadas[i]) ? x : 0), 0), mayor = (g) => Math.max(...f.filter((_, i) => jugadas[i].partido === g));
+  const cabe = new Map([...new Set(jugadas.map((j) => j.partido))].map((g) => [g, g == null ? 1 : Math.min(1, mayor(g) / suma((j) => j.partido === g) || 0)]));
+  f = f.map((x, i) => x * cabe.get(jugadas[i].partido));
+  const dia = Math.min(1, tope / suma(() => true) || 0);
+  return f.map((x) => x * dia);
+}
+
 // ---------- Acierto, splits e insights ----------
 
 const fin = (values) => (values ?? []).filter(Number.isFinite);

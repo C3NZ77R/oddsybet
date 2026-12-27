@@ -9,6 +9,11 @@ import { LIGAS, rutaPartido } from '../lib/web/ligas.mjs';
 import { GUIAS } from '../lib/web/guias.mjs';
 import { sitio } from '../lib/web/plantilla.mjs';
 import { mercadosClave } from '../lib/web/partidos.mjs';
+import { probable, rutaJugador } from '../lib/web/jugadores.mjs';
+import { MERCADOS as PAGINAS_MERCADO, rutaMercado } from '../lib/web/mercados.mjs';
+import { rutaVideo } from '../lib/web/videos.mjs';
+import { VIDEOS } from '../lib/videos.mjs';
+import { alMenos, combinadas, cuenta, lee as leeCuenta, leeCuota, leeMonto, opciones, queda } from '../public/calculadora.js';
 import { LEAGUES } from '../public/leagues.js';
 import { CON_DOMINIO, ponDominio, SKIP } from '../scripts/build.mjs';
 
@@ -27,35 +32,45 @@ const TENIS = { ...base, clave: 'atp-9', id: '9', liga: 'atp', ligaNombre: 'ATP'
 const grupo = (clave, nombre, n) => ({ clave, nombre, n, dicho: 0.65, salio: 0.62, juicio: n < 30 ? 'pocas' : 'cumple' });
 const RESUMEN = { desde: '2026-11-04T12:00:00Z', hasta: '2026-12-26T12:00:00Z', total: grupo('total', 'Total', 1714), deportes: [grupo('futbol', 'Fútbol', 236)], ligas: [grupo('epl', 'Premier League', 65), grupo('nba', 'NBA', 12)] };
 const DATOS = { partidos: { partidos: [A, NBA, B], proximos: { tenis: { inicio: '2027-01-03T05:00:00.000Z', liga: 'wta', ligaNombre: 'WTA', texto: 'Brisbane International', sinHora: true } } }, resumen: RESUMEN };
+DATOS.goles = { partidos: [{ ...A, jugada: undefined, marcan: 0.5822, mas25: 0.5344 }, { ...B, jugada: undefined, marcan: 0.44, mas25: null }], proximo: null };
+const linea = (jid, jugador, stat, x = {}) => ({ id: `nba-${jid}-${stat}`, liga: 'nba', jugador, jid, equipo: 'Rockets', rival: 'Jazz', partido: 'nba-3', inicio: NBA.inicio, stat, statNombre: { pts: 'puntos', reb: 'rebotes', ast: 'asistencias', '3pm': 'triples' }[stat], linea: 24.5, lado: 'mas', p: 0.58, media: 25.31, casas: { betano: null }, ...x });
+const LINEAS = [linea('77', 'Amén <Thompson>', 'pts'), linea('78', 'Alperen Sengun', 'pts', { lado: 'menos', p: 0.41, media: 21, aviso: 'Está en duda por lesión: confirma que juegue.' }), linea('79', 'Uno Que Anota Poco', 'pts', { media: 4 }), linea('77', 'Amén <Thompson>', 'reb', { linea: 8.5, media: 8.2 })];
+DATOS.lineas = { lineas: LINEAS, partidos: [{ partido: 'nba-3', inicio: NBA.inicio }], quien: [{ liga: 'nba', jid: '77', jugador: 'Amén <Thompson>', equipo: 'Rockets', partido: 'nba-3' }, { liga: 'nba', jid: '80', jugador: 'De Otro Partido', equipo: 'Rockets', partido: 'nba-4' }] };
+const JUEGO = (i, pts) => [new Date(AHORA - (i + 1) * 2 * 864e5).toISOString(), 'UTAH', 'Jazz', i % 2, 2027, '110-104', 'G', 34, pts, 8, 5, 2];
+const JUGADOR = { liga: 'nba', id: '77', nombre: 'Amén <Thompson>', dorsal: '1', pos: 'Escolta', equipo: 'Rockets', equipoNombre: 'Houston Rockets', estado: null, proximo: { partido: 'nba-3', inicio: NBA.inicio, local: 'Houston Rockets', visitante: 'Utah Jazz', rival: 'Jazz', casa: true },
+  columnas: ['fecha', 'abbr', 'rival', 'casa', 'temporada', 'marcador', 'resultado', 'min', 'pts', 'reb', 'ast', '3pm'], juegos: Array.from({ length: 12 }, (_, i) => JUEGO(i, i < 6 ? 30 : 20)), stats: ['pts', 'reb', 'ast', '3pm'].map((stat) => ({ stat, linea: 24.5 })), lineas: LINEAS.filter((l) => l.jid === '77') };
 const pedidos = [];
 const pide = async (u) => {
   const n = u.pathname.split('/').pop(), q = u.searchParams; pedidos.push(n + u.search);
-  if (n === 'partido') { const x = { 'epl-1': FICHA, 'atp-9': TENIS, 'epl-7': { ...FICHA, clave: 'epl-7', estado: 'final', local: { ...A.local, puntos: 0 }, visitante: { ...A.visitante, puntos: 2 } } }[`${q.get('liga')}-${q.get('id')}`]; if (!x) throw Object.assign(new Error('No existe'), { status: 404 }); return { cuerpo: { data: x } }; }
+  if (n === 'partido') { const x = { 'epl-1': FICHA, 'atp-9': TENIS, 'nba-3': { ...NBA, mercados: [], contexto: null }, 'epl-7': { ...FICHA, clave: 'epl-7', estado: 'final', local: { ...A.local, puntos: 0 }, visitante: { ...A.visitante, puntos: 2 } } }[`${q.get('liga')}-${q.get('id')}`]; if (!x) throw Object.assign(new Error('No existe'), { status: 404 }); return { cuerpo: { data: x } }; }
+  if (n === 'jugador') { const x = { 77: JUGADOR, 81: { ...JUGADOR, id: '81', nombre: 'Novato', juegos: JUGADOR.juegos.slice(0, 3), estado: 'fuera', proximo: null, lineas: [] }, 82: { ...JUGADOR, id: '82', juegos: [] } }[q.get('id')]; if (!x) throw Object.assign(new Error('No existe'), { status: 404 }); return { cuerpo: { data: x } }; }
+  if (n === 'lineas') return { cuerpo: { data: { ...DATOS.lineas, lineas: LINEAS.filter((l) => l.stat === q.get('stat')) } } };
   const d = DATOS[n]; return { cuerpo: { data: n === 'partidos' && q.get('liga') ? { ...d, partidos: d.partidos.filter((p) => p.liga === q.get('liga')) } : d } };
 };
 const web = (ruta, o = {}) => rutaWeb(ruta, { pide, now: AHORA, ...o });
 const saca = (html, rx) => rx.exec(html)?.[1];
-const FIJAS = ['/guias', '/que-es-oddsybet', '/aciertos', ...Object.keys(GUIAS)];
+const FIJAS = ['/guias', '/que-es-oddsybet', '/aciertos', '/calculadora-de-apuestas', '/videos', ...VIDEOS.map(rutaVideo), ...Object.keys(GUIAS)], JUG = rutaJugador(JUGADOR);
+const CON_DATOS = ['/jugadores/nba', JUG, ...Object.keys(PAGINAS_MERCADO).map(rutaMercado)];
 
 test('cada página: 200, un H1, título y descripción propios, canonical, datos estructurados válidos y ningún script aparte del contador', async () => {
-  const titulos = new Set(), descripciones = new Set(), rutas = ['/pronosticos', '/pronosticos/futbol', '/pronosticos/baloncesto', '/pronosticos/tenis', ...LIGAS.map((l) => l.ruta), rutaPartido(A), rutaPartido(TENIS), ...FIJAS];
+  const titulos = new Set(), descripciones = new Set(), rutas = ['/pronosticos', '/pronosticos/futbol', '/pronosticos/baloncesto', '/pronosticos/tenis', ...LIGAS.map((l) => l.ruta), rutaPartido(A), rutaPartido(TENIS), ...CON_DATOS, ...FIJAS];
   for (const r of rutas) {
     const x = await web(r); assert.equal(x.status, 200, r); assert.ok(ES_WEB.test(r), r);
     assert.equal(x.html.match(/<h1[ >]/g).length, 1, r); assert.equal(saca(x.html, /rel="canonical" href="([^"]+)"/), D + r); assert.match(x.html, /name="robots" content="index, follow/);
     const t = saca(x.html, /<title>([^<]+)<\/title>/), d = saca(x.html, /name="description" content="([^"]+)"/);
     assert.ok(t.length <= 90 && !titulos.has(t), `${r}: ${t}`); assert.ok(d.length >= 60 && d.length <= 200 && !descripciones.has(d), `${r}: ${d.length} ${d}`); titulos.add(t); descripciones.add(d);
     const ld = JSON.parse(saca(x.html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/)); assert.equal(ld['@graph'][0].name, 'Oddsybet');
-    assert.equal(x.html.match(/<script/g).length, 2, r); assert.match(x.html, /<script src="\/contador\.js" defer><\/script>/, r); assert.doesNotMatch(x.html, /undefined|NaN|\[object|null</, r);
+    assert.equal(x.html.match(/<script/g).length, r === '/calculadora-de-apuestas' ? 3 : 2, r); assert.match(x.html, /<script src="\/contador\.js" defer><\/script>/, r); assert.doesNotMatch(x.html, /undefined|NaN|\[object|null</, r);
     assert.match(x.html, /mayores de 18 años/); assert.match(x.html, /Línea 192/);
     assert.doesNotMatch(x.html.replace(/«[^»]*fijas?[^»]*»|No hay fijas/gi, ''), /garantizad|ganancia asegurada|apuesta fija|outlier/i, r);
   }
 });
 test('todo enlace interno lleva a algo que existe', async () => {
   const vistos = new Set();
-  for (const r of ['/pronosticos', LIGAS[0].ruta, rutaPartido(A), ...FIJAS]) for (const [, u] of (await web(r)).html.matchAll(/href="(\/[^"]*)"/g)) vistos.add(u);
+  for (const r of ['/pronosticos', LIGAS[0].ruta, '/pronosticos/nba', rutaPartido(A), rutaPartido(NBA), ...CON_DATOS, ...FIJAS]) for (const [, u] of (await web(r)).html.matchAll(/href="(\/[^"]*)"/g)) vistos.add(u);
   for (const u of vistos) {
     if (/^\/(#|$)/.test(u)) { const n = /^\/#([a-z]+)/.exec(u)?.[1]; if (n) assert.ok(existsSync(path.join(RAIZ, `public/v2/js/pantallas/${n}.js`)), u); continue; }
-    if (ES_WEB.test(u)) { if (!u.startsWith('/partido/')) assert.equal((await web(u)).status, 200, u); continue; }
+    if (ES_WEB.test(u)) { if (!/^\/partido\//.test(u) && !/-nba-(78|79)$/.test(u)) assert.equal((await web(u)).status, 200, u); continue; }
     assert.ok(existsSync(path.join(RAIZ, 'public', u)), u);
   }
 });
@@ -74,13 +89,56 @@ test('un partido terminado dice qué pasó, también cuando falla', async () => 
 test('direcciones: 301 a la buena, 404 a lo que no existe', async () => {
   assert.deepEqual([(await web('/partido/otra-cosa-epl-1')).status, (await web('/partido/otra-cosa-epl-1')).location], [301, rutaPartido(A)]);
   assert.equal((await web('/partido/epl-1')).location, rutaPartido(A)); assert.equal((await web('/pronosticos/epl')).location, '/pronosticos/premier-league'); assert.equal((await web('/pronosticos/')).status, 200);
-  for (const r of ['/pronosticos/curling', '/partido/', '/partido/x', '/partido/a-vs-b-xyz-1', '/partido/a-vs-b-epl-999', '/guias/nada', '/%E0%A4%A']) { const x = await web(r); assert.equal(x.status, 404, r); assert.match(x.html, /noindex/); }
+  for (const r of ['/pronosticos/curling', '/partido/', '/partido/x', '/partido/a-vs-b-xyz-1', '/partido/a-vs-b-epl-999', '/guias/nada', '/videos/nada', '/jugador/x-nba-999', '/jugador/x-nba-82', '/jugador/x-epl-77', '/jugadores/epl', '/%E0%A4%A']) { const x = await web(r); assert.equal(x.status, 404, r); assert.match(x.html, /noindex/); }
 });
 test('si la fuente se cae: 503 en el partido; en las listas, la página sale con su texto y no se guarda', async () => {
   const caida = async () => { throw new Error('ESPN no responde'); };
   await assert.rejects(web(rutaPartido(A), { pide: caida })); assert.equal(seCayo(new Error('x')).status, 503); assert.equal(seCayo({ status: 429 }).status, 429); assert.match(seCayo(new Error('x')).html, /noindex/);
   const error = console.error; console.error = () => {}; const x = await web('/pronosticos', { pide: caida }), a = await web('/aciertos', { pide: caida }); console.error = error;
   assert.match(x.html, /Los partidos no cargaron/); assert.ok(x.cdn <= 10 && a.cdn <= 10); assert.match(a.html, /El registro no cargó/);
+});
+test('preguntas para Google: cada una y su respuesta se leen también en la página', async () => {
+  const des = (s) => s.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' '); let n = 0;
+  for (const r of ['/apuestas-deportivas', '/pronosticos/nba', rutaPartido(A), ...CON_DATOS, ...FIJAS]) {
+    const { html } = await web(r), ld = JSON.parse(saca(html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/))['@graph'].find((x) => x['@type'] === 'FAQPage'), t = des(html.replace(/<script[\s\S]*?<\/script>|<style>[\s\S]*?<\/style>/g, ''));
+    for (const q of ld?.mainEntity ?? []) { n++; assert.ok(t.includes(q.name.replace(/\s+/g, ' ')), `${r}: ${q.name}`); assert.ok(t.includes(q.acceptedAnswer.text.replace(/\s+/g, ' ')), `${r}: ${q.acceptedAnswer.text}`); }
+  }
+  assert.ok(n > 30);
+});
+test('ambos marcan y más de 2.5: la probabilidad de cada partido, sin recomendar ninguno; el que no tiene cálculo no sale', async () => {
+  const a = (await web('/pronosticos/ambos-marcan')).html, m = (await web('/pronosticos/mas-de-2-5-goles')).html;
+  assert.match(a, /Coventry vs\. Chelsea/); assert.match(a, /58\u00a0%/); assert.match(a, /Cuota justa 1\.72/); assert.match(a, /Everton vs\. Leeds/); assert.match(a, /44\u00a0%/);
+  assert.match(m, /53\u00a0%/); assert.doesNotMatch(m.replace(/<footer[\s\S]*/, ''), /Everton vs/); assert.doesNotMatch(a + m, /estrella|jugada que mejor/i);
+  assert.ok(pedidos.includes('goles?dias=6')); // hay pocos: se muestra la semana
+  const sinHoy = (await web('/pronosticos/ambos-marcan', { now: Date.parse('2026-12-28T12:00:00Z') })).html; assert.match(sinHoy, /Hoy ya no queda ninguno: los próximos son el martes 29 de diciembre/); assert.doesNotMatch(a, /Hoy ya no queda/);
+});
+test('jugadores: el lado más probable, el enlace a cada uno y nada de los que ya jugaron', async () => {
+  assert.deepEqual(probable(LINEAS[0]), { p: 0.58, texto: 'Más de\u00a024,5', vale: '1.72' }); assert.deepEqual([probable(LINEAS[1]).texto, probable(LINEAS[1]).p.toFixed(2)], ['Más de\u00a024,5', '0.59']);
+  const { html } = await web('/jugadores/nba'); assert.match(html, /href="\/jugador\/amen-thompson-nba-77">Amén &lt;Thompson&gt;</); assert.match(html, /25,3/); assert.match(html, /hoy\. En duda|En duda/); assert.match(html, /id="rebotes"/); assert.doesNotMatch(html, /id="triples"/);
+  assert.match((await web('/jugadores/nba', { now: Date.parse('2026-12-29T12:00:00Z') })).html, /No hay partidos de la NBA hoy ni mañana/);
+  assert.equal((await web('/jugadores')).location, '/jugadores/nba');
+  const p = (await web(rutaPartido(NBA))).html; assert.match(p, /amen-thompson-nba-77/); assert.doesNotMatch(p, /De Otro Partido/); assert.doesNotMatch((await web(rutaPartido(A))).html, /<h2>Jugadores/);
+});
+test('un jugador: promedios y cuentas que cuadran con sus partidos; con pocos, fuera del índice', async () => {
+  const { html } = await web(JUG); assert.equal(JUG, '/jugador/amen-thompson-nba-77'); assert.equal((await web('/jugador/nba-77')).location, JUG);
+  assert.match(html, /25,0 puntos/); assert.match(html, /Pasó de 24,5 puntos en 6 de sus últimos 10 partidos/); assert.match(html, /Hoy, domingo 27 de diciembre, a las 8:00\u00a0p\.\u00a0m\./); assert.match(html, /recibe a Jazz/); assert.match(html, /Ganó 110–104/); assert.doesNotMatch(html, /<Thompson>/); assert.doesNotMatch(html, /Últimos 20/);
+  const x = await web('/jugador/novato-nba-81'); assert.match(x.html, /noindex/); assert.match(x.html, /Está de baja por lesión/); assert.match(x.html, /Todavía no tiene próximo partido/); assert.doesNotMatch(x.html, /Qué esperamos contra/);
+});
+test('un video: se ve sin JavaScript, con su texto, su ficha para Google y archivos que existen', async () => {
+  for (const v of VIDEOS) {
+    const { html } = await web(rutaVideo(v)), f = JSON.parse(saca(html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/))['@graph'].find((x) => x['@type'] === 'VideoObject');
+    assert.equal(f.contentUrl, D + v.archivo); assert.equal(f.duration, `PT${v.segundos}S`); assert.ok(Date.parse(f.uploadDate) < Date.now() + 864e5); assert.ok(html.includes(`<source src="${v.archivo}" type="video/mp4">`)); assert.match(html, /Lo que dice el video/);
+    for (const u of [v.archivo, v.portada]) assert.ok(existsSync(path.join(RAIZ, 'public', u)), u);
+  }
+});
+test('calculadora: combinada, sistema y lo que se escribe a mano', async () => {
+  assert.deepEqual([leeCuota('1,80'), leeCuota(' 2.1 '), leeCuota('1'), leeCuota('abc'), leeCuota('')], [1.8, 2.1, null, null, null]); assert.deepEqual([leeMonto('$10.000'), leeMonto('5000'), leeMonto(''), leeMonto('0')], [10_000, 5000, null, null]);
+  assert.deepEqual(combinadas([2, 3, 4], 2), [6, 8, 12]); assert.equal(combinadas(Array(12).fill(1.5), 6).length, 924);
+  assert.ok(Math.abs(alMenos([2, 2, 2], 2) - 0.5) < 1e-12); assert.ok(Math.abs(alMenos([2, 4], 0) - 1) < 1e-12);
+  const s = cuenta({ cuotas: [2, 3, 4], monto: 9000, k: 2 }); assert.deepEqual([s.apuestas, s.cada, s.recibes, s.menos, s.mas].map(Math.round), [3, 3000, 78_000, 18_000, 36_000]);
+  assert.deepEqual(leeCuenta(s).filas, [['Son', '3 combinadas de $3.000'], ['Si se cumplen las 3', '$78.000'], ['Si solo se cumplen 2', 'Entre $18.000 y $36.000']]); assert.deepEqual(opciones(4).map(([k]) => k), [4, 3, 2]); assert.equal(opciones(1).length, 1);
+  assert.deepEqual([queda(0, 4), queda(0, 2), queda(2, 4), queda(2, 2), queda(3, 2), queda(0, 0)], [4, 2, 2, 2, 2, 1]); // agregar una cuota a la combinada la deja combinada; el sistema marcado se respeta
+  const { html } = await web('/calculadora-de-apuestas'); assert.match(html, /\$56\.700/); assert.match(html, /5\.67/); assert.match(html, /<script type="module" src="\/calculadora\.js"><\/script>/); assert.ok(existsSync(path.join(RAIZ, 'public/calculadora.js')));
 });
 test('aciertos: los números del registro, sin maquillar', async () => {
   const { html } = await web('/aciertos'); assert.match(html, /1\.714 jugadas/); assert.match(html, /62\u00a0%/); assert.match(html, /Aún son pocas/);
@@ -93,7 +151,8 @@ test('toda liga de public/leagues.js tiene dirección y texto propios en lib/web
 });
 test('sitemap: lo fijo y los partidos de estos días, sin repetir, y todo responde', async () => {
   const { xml } = await web('/sitemap.xml'), us = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]); assert.equal(new Set(us).size, us.length);
-  for (const r of ['/', '/pronosticos', '/que-es-oddsybet', '/apuestas-deportivas', '/pronosticos/liga-betplay', rutaPartido(A), rutaPartido(NBA)]) assert.ok(us.includes(D + r), r);
+  for (const r of ['/', '/pronosticos', '/que-es-oddsybet', '/apuestas-deportivas', '/pronosticos/liga-betplay', rutaPartido(A), rutaPartido(NBA), ...CON_DATOS, ...FIJAS]) assert.ok(us.includes(D + r), r);
+  assert.ok(us.includes(`${D}/jugador/alperen-sengun-nba-78`) && !us.some((u) => /nba-79$/.test(u))); // solo los que más puntos hacen
   assert.ok(!mapa({ partidos: [{ ...A, gana: null }] }, AHORA).includes('/partido/')); assert.match(mapa(null, AHORA), /<\/urlset>/);
 });
 
@@ -107,7 +166,7 @@ test('robots, llms y portada: abiertos a los buscadores, con el mapa del sitio y
 });
 test('vercel.json manda cada dirección a /api/web y deja fuera del índice la versión anterior', () => {
   const v = JSON.parse(lee('vercel.json')), a = (r) => v.rewrites.some((x) => new RegExp(`^${x.source.replace(/\/:resto\*/, '(?:/.*)?').replace(/:pagina/, '').replace(/\/:path\*/, '/.*')}$`).test(r) && x.destination.startsWith('/api/web?ruta='));
-  for (const r of ['/pronosticos', '/pronosticos/nba', rutaPartido(A), '/guias', '/sitemap.xml', ...FIJAS]) assert.ok(a(r), r); assert.ok(!a('/') && !a('/p/nba/picks') && !a('/robots.txt'));
+  for (const r of ['/pronosticos', '/pronosticos/nba', rutaPartido(A), '/guias', '/sitemap.xml', ...CON_DATOS, ...FIJAS]) assert.ok(a(r), r); assert.ok(!a('/') && !a('/p/nba/picks') && !a('/robots.txt'));
   const fuera = (r) => v.headers.some((x) => new RegExp(`^${x.source}$`).test(r) && x.headers.some((k) => k.key === 'X-Robots-Tag')); assert.ok(fuera('/clasica.html') && fuera('/p/nba/picks')); assert.ok(!fuera('/') && !fuera('/pronosticos') && !fuera('/partido/x'));
 });
 test('build: el dominio propio entra solo, y lo de los buscadores no va al precache', () => {

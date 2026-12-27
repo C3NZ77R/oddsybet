@@ -31,6 +31,7 @@ import { getCalibration } from './lib/calibration.mjs';
 import { pedir as pedirApp } from './lib/app2/index.mjs';
 import { ES_WEB, rutaWeb, seCayo } from './lib/web/index.mjs';
 import { cuentaFromEnv } from './lib/cuenta/index.mjs';
+import { estrellasPorJugar, sinEstrella } from './lib/cuenta/oculta.mjs';
 import { tickJuego, tickCalor } from './lib/cuenta/tick.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -364,6 +365,7 @@ const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 function sharePage(res, url) {
   const [lgId, view, id] = (url.searchParams.get('path') ?? url.pathname.replace(/^\/p\//, '')).split('/').filter(Boolean);
   const lg = leagueById(lgId ?? '');
+  if (lgId && !lg) return res.writeHead(302, { location: '/', 'cache-control': 'public, max-age=300' }).end(); // una liga que no existe: a la portada
   const v = Object.hasOwn(VIEW_TITLES, view ?? '') ? view : 'picks';
   const hash = lg ? `#/${lg.id}/${v}${id && /^\d{1,12}$/.test(id) ? `/${id}` : ''}` : '#/nba/picks';
   const title = lg ? `${VIEW_TITLES[v]} · ${lg.title} | Oddsy Bet` : 'Oddsy Bet';
@@ -435,8 +437,12 @@ async function authRoute(req, res, url) {
   }).end(JSON.stringify(r.body));
 }
 
+// La dirección pedida, o null si no se entiende («//», «http://[»): sin esto, una sola petición así tumbaba el servidor.
+const urlDe = (req) => { try { return new URL(req.url, 'http://localhost'); } catch { return null; } };
+const urlMala = (res) => json(res, 400, { error: 'Dirección inválida' });
 export async function handler(req, res) {
-  const url = new URL(req.url, 'http://localhost');
+  const url = urlDe(req);
+  if (!url) return urlMala(res);
   url.searchParams.delete('...path'); // lo agrega Vercel por el nombre api/[...path].mjs: con él, la caché compartida nunca coincidía con lo precalentado
   const t0 = Date.now();
   // Log estructurado de las rutas lentas (sin query: puede traer nombres o ids): se ven y se filtran en los logs de Vercel.
@@ -462,7 +468,8 @@ export async function handler(req, res) {
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);
     if (url.pathname === '/api/chat') {
       if (req.method === 'GET' || req.method === 'HEAD') { // el resumen del día: lo leen el chat (por la CDN) y las sugerencias de la burbuja
-        const data = await chatFromEnv().digest();
+        const db = dbFromEnv(), data = await db?.cacheGet('chat:resumen').catch(() => null) ?? await chatFromEnv().digest();
+        if (db && data?.text) db.cacheSet('chat:resumen', data, 600).catch(() => {}); // armarlo en frío tarda más de 3 s
         return json(res, 200, { source: 'oddsy', data }, data?.text ? 600 : 0); // uno vacío (base caída) no se guarda
       }
       if (req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
@@ -479,7 +486,11 @@ export async function handler(req, res) {
       if (url.pathname === '/api/photo') return await photoRoute(res, url);
       const route = ROUTES[url.pathname];
       if (!route) throw espn.httpError(404, 'No encontrado');
-      const body = await cached(url, () => route(url));
+      let body = await cached(url, () => route(url));
+      if (url.pathname === '/api/picks') { // el registro pide todas (todo=1 con el secreto); a los demás no les llega la jugada estrella
+        if (url.searchParams.has('todo') && sameSecret(req.headers?.['x-tick-secret'], process.env.TRACK_TICK_SECRET)) return json(res, 200, body);
+        body = sinEstrella(body, leagueParam(url), await estrellasPorJugar(dbFromEnv()));
+      }
       json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300, req);
       return;
     }
@@ -506,7 +517,8 @@ export async function handler(req, res) {
 let gate;
 const toHeaders = (h = {}) => new Headers(Object.entries(h).filter(([, v]) => v != null).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : String(v)]));
 export async function app(req, res) {
-  const writeHead = res.writeHead.bind(res), url = new URL(req.url, 'http://localhost');
+  const writeHead = res.writeHead.bind(res), url = urlDe(req);
+  if (!url) return urlMala(res);
   res.writeHead = (status, headers = {}) => writeHead(status, { ...headersFor(url.pathname), ...headers });
   gate ??= createGate();
   const denied = await gate({ method: req.method, pathname: url.pathname, headers: toHeaders(req.headers) });

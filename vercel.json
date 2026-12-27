@@ -2,14 +2,17 @@
   "buildCommand": "node scripts/build.mjs && env -u SUPABASE_URL -u SUPABASE_SERVICE_ROLE_KEY node --test",
   "outputDirectory": "public",
   "trailingSlash": false,
-  "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,docs/accuracy-bins.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js,public/quiet.js,public/betano.js,public/picktext.js,public/v2/js/calificar.js}" } },
+  "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,docs/accuracy-bins.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js,public/quiet.js,public/betano.js,public/picktext.js,public/calculadora.js,public/v2/js/calificar.js}" } },
   "rewrites": [
     { "source": "/p/:path*", "destination": "/api/og?path=:path*" },
     { "source": "/api/auth/callback/app", "destination": "/api/auth/callback-app" },
     { "source": "/pronosticos/:resto*", "destination": "/api/web?ruta=/pronosticos/:resto*" },
     { "source": "/partido/:resto*", "destination": "/api/web?ruta=/partido/:resto*" },
     { "source": "/guias/:resto*", "destination": "/api/web?ruta=/guias/:resto*" },
-    { "source": "/:pagina(apuestas-deportivas|aciertos|que-es-oddsybet|sitemap\\.xml)", "destination": "/api/web?ruta=/:pagina" }
+    { "source": "/jugadores/:resto*", "destination": "/api/web?ruta=/jugadores/:resto*" },
+    { "source": "/jugador/:resto*", "destination": "/api/web?ruta=/jugador/:resto*" },
+    { "source": "/videos/:resto*", "destination": "/api/web?ruta=/videos/:resto*" },
+    { "source": "/:pagina(apuestas-deportivas|calculadora-de-apuestas|aciertos|que-es-oddsybet|sitemap\\.xml)", "destination": "/api/web?ruta=/:pagina" }
   ],
   "headers": [
     {

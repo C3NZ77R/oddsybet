@@ -1,7 +1,7 @@
 // Lo que dice el registro de jugadores (prop_log) sobre dos preguntas que los game logs no contestan:
 //  1. ¿Hay alguna estadística en la que el Más salga menos (o más) de lo que decimos? Y si se corrige con lo ya visto, ¿mejora lo que viene?
 //  2. ¿Cuánto pesar nuestro número contra el de Betano? (PESO_NUESTRO en lib/app2/jugadores.mjs, hoy 0.3 sin medir). Necesita las
-//     columnas v y casa de supabase/migrations/20261228000000_proplog_v.sql.
+//     columnas v y casa de supabase/migrations/20261228000200_proplog_v.sql.
 // No escribe ni consulta nada: lee un archivo JSON con las filas de prop_log. Uso: node scripts/props-peso.mjs filas.json [--v=3]
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

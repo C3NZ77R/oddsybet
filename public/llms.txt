@@ -10,6 +10,9 @@ Los porcentajes son estimaciones de un modelo propio que se cruza con los precio
 - [Fútbol](https://oddsybet.vercel.app/pronosticos/futbol): Premier League, LaLiga, Champions League, Liga BetPlay, Copa Libertadores y más
 - [Baloncesto](https://oddsybet.vercel.app/pronosticos/baloncesto): NBA, WNBA, Euroliga y EuroCup
 - [Tenis](https://oddsybet.vercel.app/pronosticos/tenis): ATP, WTA, Challenger y WTA 125
+- [Ambos marcan hoy](https://oddsybet.vercel.app/pronosticos/ambos-marcan): probabilidad de que marquen los dos equipos, partido por partido
+- [Más de 2.5 goles hoy](https://oddsybet.vercel.app/pronosticos/mas-de-2-5-goles): probabilidad de 3 goles o más, partido por partido
+- [Jugadores de la NBA](https://oddsybet.vercel.app/jugadores/nba): puntos, rebotes, asistencias y triples que esperamos hoy de cada uno, con enlace a sus últimos partidos
 - [Mapa del sitio](https://oddsybet.vercel.app/sitemap.xml): la página de cada partido y de cada liga
 
 ## Transparencia
@@ -24,6 +27,13 @@ Los porcentajes son estimaciones de un modelo propio que se cruza con los precio
 - [Qué significa bet, odds, over y las demás palabras](https://oddsybet.vercel.app/guias/que-significa-bet)
 - [Tipos de apuestas](https://oddsybet.vercel.app/guias/tipos-de-apuestas)
 - [Cómo saber si una apuesta vale la pena](https://oddsybet.vercel.app/guias/vale-la-pena)
+- [Qué significa 1X2](https://oddsybet.vercel.app/guias/que-significa-1x2)
+- [Doble oportunidad: 1X, X2 y 12](https://oddsybet.vercel.app/guias/doble-oportunidad)
+- [Qué significa ambos marcan](https://oddsybet.vercel.app/guias/ambos-marcan)
+- [Más y menos de 2.5 goles](https://oddsybet.vercel.app/guias/mas-de-2-5-goles)
+- [Hándicap: cada número en una tabla](https://oddsybet.vercel.app/guias/handicap)
+- [Calculadora de apuestas combinadas y de sistema](https://oddsybet.vercel.app/calculadora-de-apuestas)
+- [Videos de menos de 30 segundos, con su texto](https://oddsybet.vercel.app/videos)
 
 ## Legal
 

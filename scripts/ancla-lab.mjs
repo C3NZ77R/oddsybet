@@ -1,6 +1,8 @@
 // ¿Acierta más el Elo del tenis o la cuota de Betano? Con los picks cerrados del registro (pick_log) y el historial de
 // lecturas (betano_history): para cada partido, la última lectura de antes de empezar, y el log-loss de los cuatro mercados
 // con el Elo solo, con mezclas y con la cuota. Decide el peso de lib/ancla.mjs: se elige en la primera mitad y se mira en la segunda.
+// También por cuántas horas tenía la lectura al empezar el partido (porEdad): si las de 12 a 24 h pierden 0,01 o más contra las
+// de 0 a 3 h, con 600 partidos, la cuota vieja tiene que pesar menos (ANCLA.edad en lib/ancla.mjs).
 // Uso: node --env-file-if-exists=.env scripts/ancla-lab.mjs [desde=2026-12-05]
 //      node scripts/ancla-lab.mjs --datos registro.json betano.json   (sin base: filas ya bajadas)
 import { readFile } from 'node:fs/promises';
@@ -27,9 +29,20 @@ export function partidos(filas, lecturas) {
     const elo = ml.side === 0 ? ml.pRaw : 1 - ml.pRaw;
     if (hit?.g.ml?.length !== 2 || !hit.g.ml.every((o) => o > 1) || dudaBetano(hit, d, elo)) continue;
     const [a, b] = fair(hit.g.ml);
-    out.push({ start, league: ml.league, elo, cuota: hit.flip ? b : a, picks });
+    out.push({ start, league: ml.league, elo, cuota: hit.flip ? b : a, picks, horas: (start - hit.g.at) / H });
   }
   return out.sort((a, b) => a.start - b.start);
+}
+/** El ganador con la cuota y con el Elo, por horas de la lectura: { de, a, n, cuota, elo, se }. cambia: null mientras no haya 600
+ *  partidos (y 100 en cada punta); después, si la cuota vieja pierde 0,01 o más contra la fresca. */
+export function porEdad(ps, tramos = [[0, 3], [3, 12], [12, 24]]) {
+  const filas = tramos.map(([de, a]) => {
+    const xs = ps.filter((d) => d.horas >= de && d.horas < a + (a === 24 ? 1e-9 : 0)).flatMap((d) => { const r = d.picks.find((x) => x.market === 'ml'); return r ? [[(r.side === 0) === (r.status === 'ganada'), d]] : []; });
+    const [cuota, se] = xs.length ? media(xs.map(([y, d]) => ll(d.cuota, y))) : [null, null];
+    return { de, a, n: xs.length, cuota, se, elo: xs.length ? media(xs.map(([y, d]) => ll(d.elo, y)))[0] : null };
+  });
+  const n = filas.reduce((s, f) => s + f.n, 0), [f0, f1] = [filas[0], filas.at(-1)];
+  return { filas, n, cambia: n < 600 || f0.n < 100 || f1.n < 100 ? null : f1.cuota - f0.cuota >= 0.01 };
 }
 const memo = new Map();
 function dist(p, liga) { const q = Math.round(p * 1e3) / 1e3, k = `${liga}|${q}`; return memo.get(k) ?? memo.set(k, matchDistFrom(q, 3, shapeOf(liga, 3))).get(k); }
@@ -58,6 +71,9 @@ if (process.argv[1]?.endsWith('ancla-lab.mjs')) {
   // Los que ya salieron con ancla (x.bk) no dicen nada del Elo solo.
   const ps = partidos(filas.filter((r) => !r.x?.bk), lecturas), medio = ps[ps.length >> 1]?.start;
   console.log(`${ps.length} partidos con lectura de antes de empezar`);
+  const e = porEdad(ps);
+  for (const f of e.filas) console.log(`  lectura de ${f.de} a ${f.a} h: n ${f.n}${f.n ? `  cuota ${f.cuota.toFixed(4)} ± ${f.se.toFixed(4)}  Elo ${f.elo.toFixed(4)}` : ''}`);
+  console.log(e.cambia == null ? `  faltan partidos para decidir si la cuota vieja pesa menos (${e.n} de 600)` : e.cambia ? '  la cuota vieja pierde 0,01 o más: bajar su peso' : '  la cuota vieja aguanta');
   for (const mercado of ['ml', 'first_set', 'games_hcp', 'ou_games']) {
     console.log(`\n${mercado}`);
     for (const w of [0.5, 0.3, 0.2, 0.1, 0]) {

@@ -2,7 +2,7 @@
 // contra una variante sobre los mismos partidos, con la regla de entrada declarada en el plan. Lee las temporadas solo de
 // .cache/espn/ (sin red: ESPN bloquea las ráfagas locales). Tramos: básquet por temporada (ajuste, desarrollo, sellado);
 // fútbol, la temporada 2025 de cada liga partida por fecha 50/30/20. El sellado se abre solo con --sellado.
-// Uso: node scripts/team-lab.mjs <soccer|basketball> <variante> [--ajustar] [--sellado] | node scripts/team-lab.mjs reproducir
+// Uso: node scripts/team-lab.mjs <soccer|basketball> <variante> [--ajustar] [--sellado] | node scripts/team-lab.mjs reproducir | goles
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LEAGUES } from '../public/leagues.js';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
+import { RHO, scoreGrid } from '../lib/pricing.mjs';
+import { puntoDePartida } from '../lib/soccer-prior.mjs';
 import { tuneSoccer } from '../lib/soccer-tune.mjs';
 import { thinSeason } from '../lib/espn.mjs';
 import { cutOf, fitNormal, adjust, halves } from './backtest.mjs';
@@ -17,12 +19,12 @@ import { cutOf, fitNormal, adjust, halves } from './backtest.mjs';
 const DAY = 86_400_000, WEEK = 7 * DAY, EPS = 1e-12;
 const CACHE = fileURLToPath(new URL('../.cache/espn/', import.meta.url));
 
-// fetch que solo lee la caché de scripts/backtest.mjs (sha256 de la URL); lo que no está devuelve 599 sin tocar la red.
+// fetch que solo lee la caché de scripts/backtest.mjs (sha256 de la URL); lo que no está devuelve 404 sin tocar la red (con un 5xx, lib/espn.mjs daba la fuente por caída y botaba temporadas que sí estaban).
 export function cacheOnlyFetch({ dir = CACHE } = {}) {
   return async (url) => {
     const file = join(dir, `${createHash('sha256').update(String(url)).digest('hex')}.json`);
     const text = await readFile(file, 'utf8').catch(() => null);
-    return text === null ? new Response('{}', { status: 599 }) : new Response(text, { headers: { 'content-type': 'application/json' } });
+    return text === null ? new Response('{}', { status: 404 }) : new Response(text, { headers: { 'content-type': 'application/json' } });
   };
 }
 
@@ -49,12 +51,14 @@ const outcomeOf = (r) => (r.homeScore > r.awayScore ? 'H' : r.homeScore < r.away
 
 // Como predict de scripts/backtest.mjs, con la variante: o.halfLife y o.prior van a ratingsFromResults, o.rho al modelo
 // de fútbol, o.b2b (puntos por noche seguida) a mu del básquet. Fútbol sin línea (lib/soccer-tune.mjs): o.ratioK, o.bttsK,
-// o.bttsBase ({ liga: tasa, _: resto }) y o.leagueRho ({ liga: ρ }) pisan sus constantes; sin ellos, lo publicado.
+// o.totalK, o.bttsBase ({ liga: tasa, _: resto }) y o.leagueRho ({ liga: ρ }) pisan sus constantes; sin ellos, lo publicado.
+// o.centers: null apaga el punto de partida propio de cada equipo (lib/soccer-prior.mjs).
 export function predictWith(sport, prev, games, o = {}) {
   const teams = [...new Set(games.flatMap((g) => [g.homeId, g.awayId]))];
   const out = [];
   const last = new Map(); // equipo → fecha de su partido anterior (para el descanso)
   let cut = null, ratings;
+  const centers = sport !== 'soccer' || o.centers === null ? null : puntoDePartida(games[0]?.league, prev.length ? prev : games);
   const sorted = [...games].sort((a, b) => a.date.localeCompare(b.date));
   for (const g of sorted) {
     const outcome = outcomeOf(g);
@@ -66,13 +70,13 @@ export function predictWith(sport, prev, games, o = {}) {
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      const opts = { sport, asOf: c, ...(sport === 'basketball' && { league: g.league }), ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }) };
+      const opts = { sport, asOf: c, ...(sport === 'basketball' && { league: g.league }), ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }), ...(centers && { centers }) };
       [cut, ratings] = [c, ratingsFromResults(sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, opts)];
     }
     const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, league: g.league, ...(o.b2b != null && { rest, b2b: o.b2b }) });
     out.push({ id: g.id, t, league: g.league, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore,
       points: g.homeScore + g.awayScore, rest,
-      model: tuneSoccer(o.rho != null ? { ...model, rho: o.rho } : model, g.league, { ratioK: o.ratioK, bttsK: o.bttsK, bttsBase: o.bttsBase, rho: o.leagueRho }) });
+      model: tuneSoccer(o.rho != null ? { ...model, rho: o.rho } : model, g.league, { ratioK: o.ratioK, totalK: o.totalK, bttsK: o.bttsK, bttsBase: o.bttsBase, rho: o.leagueRho }) });
   }
   return out;
 }
@@ -86,16 +90,33 @@ export function lossesOf(sport, pr) {
   const pts = pr.homeScore + pr.awayScore;
   if (sport === 'soccer') {
     const p = { H: sel('1x2', 'Local'), D: sel('1x2', 'Empate'), A: sel('1x2', 'Visitante') };
-    const over = sel('ou', 'Más', 2.5), yes = sel('btts', 'Sí');
+    const yes = sel('btts', 'Sí'), [hs, as] = [pr.homeScore, pr.awayScore];
+    const total = (line) => { const p = sel('ou', 'Más', line), y = pts > line ? 1 : 0; return { l: ll(y ? p : 1 - p), p, y }; };
+    // Marcador exacto: la pérdida es la del marcador que salió; p e y (para la calibración), las del 0-0. rps: el 1X2 en orden,
+    // que castiga menos fallar por un empate que fallar al otro lado.
+    const g = scoreGrid(pr.model.lh, pr.model.la, { rho: pr.model.rho ?? RHO }), tope = g.length - 1;
+    const h = pr.outcome === 'H' ? 1 : 0, noA = pr.outcome === 'A' ? 0 : 1;
     const both = pr.homeScore > 0 && pr.awayScore > 0;
     const tie = pr.outcome === 'D'; // draw: log-loss binario del empate (objetivo de S5)
-    return { main: { l: ll(p[pr.outcome]), p: p.H, y: pr.outcome === 'H' ? 1 : 0 }, draw: { l: ll(tie ? p.D : 1 - p.D), p: p.D, y: tie ? 1 : 0 }, ou: { l: ll(pts > 2.5 ? over : 1 - over), p: over, y: pts > 2.5 ? 1 : 0 },
+    return { main: { l: ll(p[pr.outcome]), p: p.H, y: pr.outcome === 'H' ? 1 : 0 }, draw: { l: ll(tie ? p.D : 1 - p.D), p: p.D, y: tie ? 1 : 0 }, ou: total(2.5), ou15: total(1.5), ou35: total(3.5),
+      marcador: { l: ll(g[Math.min(tope, hs)][Math.min(tope, as)]), p: g[0][0], y: pts === 0 ? 1 : 0 }, rps: { l: ((p.H - h) ** 2 + (1 - p.A - noA) ** 2) / 2, p: p.H, y: h },
       btts: { l: ll(both ? yes : 1 - yes), p: yes, y: both ? 1 : 0 } };
   }
   const home = sel('ml', 'Local');
   const ouM = ms.find((m) => m.key === 'ou');
   const t = ouM.selections[0].line, over = ouM.selections[0].p;
   return { main: { l: ll(pr.outcome === 'H' ? home : 1 - home), p: home, y: pr.outcome === 'H' ? 1 : 0 }, ou: { l: ll(pts > t ? over : 1 - over), p: over, y: pts > t ? 1 : 0 } };
+}
+
+// Calibración de «Más de line» según el total esperado: así se vio que los totales estaban exagerados (donde se esperaban
+// pocos goles decía 59.6 % de «Menos de 2.5» y pasó 54.5 %; hoy se encogen, TOTAL_SHRINK). preds de predictWith.
+export function porTotal(preds, line = 2.5, cortes = [2.25, 2.5, 2.75, 3]) {
+  const filas = [...cortes, Infinity].map((hasta, i) => ({ desde: i ? cortes[i - 1] : 0, hasta, n: 0, p: 0, y: 0 }));
+  for (const pr of preds) {
+    const t = pr.model.lh + pr.model.la, f = filas.find((x) => t < x.hasta), m = marketsFor('soccer', pr.model).find((x) => x.key === 'ou' && x.selections[0].line === line);
+    f.n++, f.p += m.selections[0].p, f.y += pr.homeScore + pr.awayScore > line ? 1 : 0;
+  }
+  return filas.filter((f) => f.n).map(({ desde, hasta, n, p, y }) => ({ desde, hasta, n, dijo: p / n, paso: y / n, z: (y - p) / Math.sqrt((n * (p / n)) * (1 - p / n)) }));
 }
 
 // ECE en 10 bins iguales de p.
@@ -261,6 +282,9 @@ export const VARIANTS = {
     S4: { grid: { bttsK: [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1] }, target: 'btts', seasons: true, ref: { bttsK: 1 }, prep: (fit) => ({ bttsBase: bttsBases(fit) }) },
     S5: { grid: { leagueRho: null }, target: 'draw', seasons: true, ref: { bttsK: 1 }, prep: (fit) => ({ bttsK: 1, leagueRho: leagueRhos(fit) }) },
     S6: { grid: { ratioK: [0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05] }, seasons: true, ref: { ratioK: 1 } },
+    // Las dos de goles que ya entraron (diciembre de 2026): se dejan para volver a medirlas contra el modelo sin ellas.
+    S7: { grid: { totalK: [0, 0.3, 0.5, 0.7, 1] }, target: 'ou', seasons: true, ref: { totalK: 1 } },
+    S8: { grid: { centers: null }, target: 'marcador', seasons: true, ref: { centers: null }, prep: () => ({ centers: undefined }) },
   },
   basketball: {
     B1: { grid: { halfLife: [30, 60, 90, 120, 180, 365] } },
@@ -288,6 +312,13 @@ async function main(args) {
   const f4 = (x) => x.toFixed(4);
   if (args[0] === 'reproducir') {
     for (const sport of ['basketball', 'soccer']) for (const r of reproduce(sport, await loadSport(sport))) console.log(`${r.id.padEnd(13)} n=${r.n} log-loss ${f4(r.logloss)}`);
+    return;
+  }
+  if (args[0] === 'goles') { // calibración de los goles según el total esperado, con lo publicado y sin encogerlo
+    const data = await loadSport('soccer');
+    for (const [nombre, o] of [['publicado', {}], ['sin encoger', { totalK: 1 }]]) for (const f of porTotal(seasonWindows('soccer', data, o).dev)) {
+      console.log(`${nombre.padEnd(12)} ${f.desde}–${f.hasta} goles esperados  n=${f.n}  Más de 2.5: dijo ${(100 * f.dijo).toFixed(1)} %, pasó ${(100 * f.paso).toFixed(1)} % (z ${f.z.toFixed(1)})`);
+    }
     return;
   }
   const [sport, name] = args;

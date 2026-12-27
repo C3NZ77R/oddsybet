@@ -2,7 +2,8 @@
 // data/wta125-elo.json (mujeres: WTA 125, circuito WTA y Grand Slam). A lo que ya tiene cada archivo le suma los partidos
 // terminados desde una semana antes de su último partido (por si LiveScore completó tarde algún día) hasta ayer. Nunca
 // borra singles: LiveScore guarda ~1 año y lo más viejo solo vive aquí. Cada archivo trae:
-//   rows    los singles que entran al Elo, filas compactas como las de atp-elo.json más el torneo y el nivel
+//   rows    los singles que entran al Elo: [id, fecha, superficie, id A, id B, ganador, sets, retiro, torneo, nivel, ronda]
+//           (la ronda, letra de RONDAS y puesto en el cuadro, «4.12»: lib/challenger.mjs; las de antes de diciembre de 2026 no la traen)
 //   extra   singles que solo cuentan para los «últimos 5» (Grand Slam de hombres: el Elo del Challenger se calibró sin ellos)
 //   doubles los dobles de los últimos 120 días, [id, fecha, superficie, [ids A], [ids B], ganador, sets, retiro, torneo]
 //   names   id → nombre de cada jugador que aparece arriba
@@ -10,7 +11,7 @@
 // llenar campos nuevos con los días que ya están en .cache/espn/). Lo corre .github/workflows/challenger.yml cada lunes.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CIRCUITS, getCircuitDay, letterOf } from '../lib/challenger.mjs';
+import { CIRCUITS, getCircuitDay, letterOf, roundLetter } from '../lib/challenger.mjs';
 import { finished, uniqueById } from '../lib/tennis.mjs';
 import { politeFetch } from './backtest.mjs';
 
@@ -24,7 +25,7 @@ const setsTxt = (m) => m.sets.map((s) => `${s[0]}-${s[1]}`).join(' ');
 
 // Une las filas viejas con las nuevas por id (gana la nueva) y las ordena por fecha.
 export const mergeRows = (old, fresh) => [...new Map([...old, ...fresh].map((r) => [r[0], r])).values()].sort((a, b) => a[1].localeCompare(b[1]));
-const single = (m) => [m.id, m.date, S[m.surface], m.a.id, m.b.id, m.winner, setsTxt(m), m.retired ? 1 : 0, m.tournament, letterOf(m.level)];
+const single = (m) => [m.id, m.date, S[m.surface], m.a.id, m.b.id, m.winner, setsTxt(m), m.retired ? 1 : 0, m.tournament, letterOf(m.level), ...(roundLetter(m) ? [roundLetter(m)] : [])];
 const pair = (m) => [m.id, m.date, S[m.surface], m.a.ids, m.b.ids, m.winner, setsTxt(m), m.retired ? 1 : 0, m.tournament];
 
 // Filas del snapshot a partir de lo viejo y de los días nuevos ({ singles, doubles } de getCircuitDay). now: para el corte de los dobles.

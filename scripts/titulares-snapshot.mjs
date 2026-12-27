@@ -1,8 +1,12 @@
 // Genera data/titulares-<liga>.json: los diez titulares de cada partido, de los últimos 20 de cada equipo. El game log de ESPN no dice
 // si un jugador salió de titular, y lib/props.mjs lo necesita (titularFactor). Uso: node scripts/titulares-snapshot.mjs [nba]
-// Lo corre cada día .github/workflows/challenger.yml: solo pide lo que falta en el archivo (dos páginas por partido nuevo, unas 30 al
-// día), de a 2 y con espera ante 403/429 (politeFetch). ESPN_CACHE=carpeta reusa lo ya bajado. Un partido sin sus dos quintetos
-// completos se deja por fuera y se vuelve a pedir al día siguiente; si falla más del 10 %, sale con error y no toca el archivo.
+// Hay que correrlo cada día y HOY NO LO CORRE NADIE: falta que el dueño apruebe el paso en .github/workflows/challenger.yml (abajo). Sin
+// refrescar, el último quinteto deja de usarse al día siguiente y el confirmado en unas dos semanas; la cuenta sigue, sin ese factor.
+// Solo pide lo que falta en el archivo (dos páginas por partido nuevo, unas 30 al día), de a 2 y con espera ante 403/429
+// (politeFetch). ESPN_CACHE=carpeta reusa lo ya bajado. Un partido sin sus dos quintetos completos se deja por fuera y se vuelve a pedir al día siguiente; si falla más del 10 %, sale con error y no toca el archivo.
+// Pasos para el trabajo `opp`, después del de la NBA (y sumar los dos archivos al git diff y al git add):
+//   - run: case "$(date +%m)" in 05|06|07|08|09|10) node scripts/opp-snapshot.mjs wnba ;; esac   # fuera de temporada no cambia
+//   - run: node scripts/titulares-snapshot.mjs nba                                               # con continue-on-error: true
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

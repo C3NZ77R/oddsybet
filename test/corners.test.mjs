@@ -1,9 +1,10 @@
-// Córners y tarjetas: normalizador del summary (fixture real de col.1), tasas por equipo y mercados. Sin red.
+// Córners, tarjetas, remates y faltas: filas del marcador (fixture real de col.1), tasas por equipo y mercados. Sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normMatchStats, statRates, expectedStat, statDist, cardsMarkets, cornersMarkets, leagueMatchIds, jointGrid, sidesOf, fitShape, statConfig, statMarketsFor } from '../lib/corners.mjs';
-import { evaluate, paired, scores, cutOf } from '../scripts/stats-backtest.mjs';
+import { CONTEOS, DOMINIO, MESES_VIVO, STAT_LEAGUES, desempacar, empacar, filasDe, getStatsHistory, mesesDesde, statRates, expectedStat, statDist, cardsMarkets, cornersMarkets, jointGrid, sidesOf, fitShape, statConfig, statMarketsFor } from '../lib/corners.mjs';
+import { MERCADOS, VENTANAS, camina, cutOf, midePor, puerta, resumen } from '../scripts/stats-backtest.mjs';
+import { dosColas, holm } from '../lib/pruebas.mjs';
 import { MAX_P } from '../lib/pricing.mjs';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -11,25 +12,66 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ $
 const sum = (xs) => xs.reduce((s, x) => s + x, 0);
 const R = (id, d, homeId, awayId, corners, cards = [2, 2]) => ({ id, date: `2026-01-${String(d).padStart(2, '0')}T20:00Z`, homeId, awayId, corners, cards });
 
-test('córners: el summary de ESPN se normaliza a córners y tarjetas por lado', () => {
-  const r = normMatchStats(fx('summary-col-stats.json'));
-  assert.deepEqual(r, { id: '401843153', date: r.date, homeId: '4928', awayId: '9761', corners: [2, 2], cards: [1, 1], ref: r.ref });
-  const j = fx('summary-col-stats.json');
-  j.gameInfo = { officials: [{ fullName: 'Asistente Uno', order: 2 }, { fullName: ' Edwin Trujillo ', order: 1 }] };
-  assert.equal(normMatchStats(j).ref, 'Edwin Trujillo'); // el central es order 1
-  delete j.gameInfo;
-  assert.equal(normMatchStats(j).ref, null);
-  assert.ok(Date.parse(r.date));
+// Un partido como llega en el marcador. cards: [equipo, jugador, 'a' (amarilla) o 'r' (roja)]; jugador null = cuerpo técnico.
+const partido = ({ id = '1', completed = true, stats = [[5, 12, 4, 10], [3, 8, 2, 14]], cards = [], period = 2, name = 'STATUS_FULL_TIME', clock = 5400 } = {}) => ({ id, date: '2026-03-01T20:00Z', season: { year: 2026 }, competitions: [{ date: '2026-03-01T20:00Z', status: { period, clock, type: { completed, name } },
+  competitors: ['home', 'away'].map((homeAway, i) => ({ homeAway, score: String(i), team: { id: String(10 + i) }, statistics: ['wonCorners', 'totalShots', 'shotsOnTarget', 'foulsCommitted'].map((n, k) => ({ name: n, displayValue: String(stats[i][k]) })) })),
+  details: cards.map(([t, j, c]) => ({ team: { id: String(10 + t) }, yellowCard: c === 'a', redCard: c === 'r', ...(j && { athletesInvolved: [{ id: j }] }) })) }] });
+const fila = (o) => filasDe({ events: [partido(o)] })[0];
+
+test('marcador de ESPN: una fila por partido terminado, con los seis conteos por lado', () => {
+  assert.deepEqual(fila({}), { id: '1', date: '2026-03-01T20:00:00.000Z', season: 2026, homeId: '10', awayId: '11', homeScore: 0, awayScore: 1, aet: false, corners: [5, 3], shots: [12, 8], sot: [4, 2], fouls: [10, 14], cards: [0, 0], saves: [1, 4] });
+  assert.equal(fila({ completed: false }), undefined);
+  assert.deepEqual(filasDe(null), []);
+  // Los dos en cero es que ESPN no lo contó; sin faltas ni detalles tampoco se sabe si hubo tarjetas.
+  const vacio = fila({ stats: [[0, 0, 0, 0], [0, 0, 0, 0]] });
+  assert.deepEqual(CONTEOS.map((k) => vacio[k]), [null, null, null, null, null, null]);
+  // Prórroga: números de 120 minutos. Directo a penales: de 90.
+  assert.deepEqual([fila({ period: 4 }).aet, fila({ period: 5, name: 'STATUS_FINAL_PEN', clock: 7200 }).aet, fila({ period: 5, name: 'STATUS_FINAL_PEN' }).aet], [true, true, false]);
+  const real = filasDe(fx('scoreboard-year-colombia.json'));
+  assert.ok(real.length > 5 && real.every((r) => r.homeId && Date.parse(r.date) && Number.isInteger(r.homeScore) && r.cards && !r.corners), String(real.length));
 });
 
-test('córners: partido sin terminar o sin estadísticas devuelve null', () => {
-  const j = fx('summary-col-stats.json');
-  j.header.competitions[0].status.type.completed = false;
-  assert.equal(normMatchStats(j), null);
-  const k = fx('summary-col-stats.json');
-  k.boxscore.teams[0].statistics = k.boxscore.teams[0].statistics.filter((s) => s.name !== 'wonCorners');
-  assert.equal(normMatchStats(k), null);
-  assert.equal(normMatchStats(null), null);
+test('tarjetas como las paga Betano: roja 2, la segunda amarilla no suma, el cuerpo técnico no cuenta', () => {
+  assert.deepEqual(fila({ cards: [[0, 'x', 'a'], [0, 'y', 'a'], [1, 'z', 'r']] }).cards, [2, 2]);
+  assert.deepEqual(fila({ cards: [[0, 'x', 'a'], [0, 'x', 'a'], [0, 'x', 'r']] }).cards, [3, 0]); // doble amarilla: tope de 3
+  assert.deepEqual(fila({ cards: [[0, null, 'a'], [1, null, 'r']] }).cards, [0, 0]);
+});
+
+test('foto compacta: empacar y desempacar devuelve lo mismo, con los huecos', () => {
+  const rows = [fila({}), { ...fila({ id: '2' }), corners: null, date: '2026-03-02T01:30:00.000Z' }];
+  const vuelta = desempacar(JSON.parse(JSON.stringify(empacar(rows, 'x'))));
+  for (const [i, r] of vuelta.entries()) assert.deepEqual(r, Object.fromEntries(Object.keys(r).map((k) => [k, rows[i][k]])));
+  assert.deepEqual(desempacar(undefined), []);
+  for (const l of STAT_LEAGUES) { // las fotos publicadas: con partidos y con los seis conteos
+    const j = JSON.parse(readFileSync(new URL(`../data/stats-${l}.json`, import.meta.url), 'utf8')), rs = desempacar(j);
+    assert.ok(rs.length > 200 && Date.parse(j.at) && CONTEOS.every((k) => rs.filter((r) => r[k]).length > 0.9 * rs.length), l);
+  }
+});
+
+test('historial: la foto más los meses que falten, sin prórrogas; un mes caído deja la foto', async (t) => {
+  assert.deepEqual(mesesDesde('2026-11-20T00:00Z', Date.parse('2027-01-03T00:00Z')), ['202611', '202612', '202701']);
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url));
+    if (urls.length > 1) return new Response('{}', { status: 500 });
+    return new Response(JSON.stringify({ events: [partido({ id: '900001' }), partido({ id: '900002', period: 4 })] }), { headers: { 'content-type': 'application/json' } });
+  });
+  const rows = await getStatsHistory('sudamericana'), foto = JSON.parse(readFileSync(new URL('../data/stats-sudamericana.json', import.meta.url), 'utf8'));
+  assert.equal(rows.length, foto.rows.length + 1);
+  assert.ok(rows.some((r) => r.id === '900001') && !rows.some((r) => r.id === '900002'));
+  assert.ok(new Set(urls).size <= MESES_VIVO && urls.every((u) => /scoreboard\?dates=\d{6}&limit=1000$/.test(u)), urls.join());
+});
+
+test('dominio: con más goles esperados el local saca más córners y el visitante menos; sin dif no cambia nada', () => {
+  const rates = statRates([R('1', 1, 'A', 'B', [6, 4]), R('2', 2, 'B', 'A', [6, 4])], 'corners'), e = (o) => expectedStat(rates, 'A', 'B', o), base = e();
+  close(e({ mul: DOMINIO.corners, dif: 1 }).home / base.home, Math.exp(DOMINIO.corners / 2));
+  close(e({ mul: DOMINIO.corners, dif: 1 }).away / base.away, Math.exp(-DOMINIO.corners / 2));
+  assert.deepEqual([e({ mul: 0.2 }).home, e({ mul: 0.2, dif: NaN }).home], [base.home, base.home]);
+});
+
+test('conteos: un partido sin esa estadística no entra en sus tasas', () => {
+  const rows = [R('1', 1, 'A', 'B', [6, 4]), { ...R('2', 2, 'B', 'A', [6, 4]), corners: null }];
+  assert.deepEqual([statRates(rows, 'corners').league.n, statRates(rows, 'cards').league.n], [1, 2]);
 });
 
 test('córners: el equipo que más genera tiene fuerza > 1 y el desconocido es la media', () => {
@@ -72,26 +114,6 @@ test('tarjetas: nada por encima de MAX_P; en un total cae la línea entera (Más
   for (const m of ms) for (const s of m.selections) assert.ok(s.p <= MAX_P, `${m.key} ${s.name} ${s.line}`);
   const home = ms.find((m) => m.key === 'cards_home_ou'); // Menos 1.5 con media 0.3 sale al 96%
   assert.deepEqual(home.selections.map((s) => [s.name, s.line]), [['Más', 0.5], ['Menos', 0.5]]);
-});
-
-test('leagueMatchIds: a lo sumo 6 calendarios en vuelo y solo ids numéricos en la URL', async (t) => {
-  const reply = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
-  const ids = [...Array.from({ length: 20 }, (_, i) => String(100 + i)), '../x', null];
-  const urls = [];
-  let active = 0, peak = 0;
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    const u = new URL(url);
-    if (u.pathname.endsWith('/teams')) return reply({ sports: [{ leagues: [{ teams: ids.map((id) => ({ team: { id } })) }] }] });
-    urls.push(u.pathname);
-    peak = Math.max(peak, ++active);
-    await new Promise((r) => setTimeout(r, 2));
-    active--;
-    return reply({ events: [] });
-  });
-  assert.deepEqual(await leagueMatchIds('epl'), []);
-  assert.equal(urls.length, 20);
-  assert.ok(urls.every((p) => /\/teams\/\d+\/schedule$/.test(p)), urls.join());
-  assert.ok(peak > 1 && peak <= 6, `pico ${peak}`);
 });
 
 // ---------- conjunta, árbitro, puerta y backtest ----------
@@ -168,51 +190,55 @@ test('puerta: sin configuración no se publica ni se pide nada; con ella, solo l
   assert.equal(await statMarketsFor('colombia', { config: [] }), null);
   assert.equal(fetched.mock.callCount(), 0);
   const config = statConfig('colombia', { colombia: { cards: { publish: [] }, corners: { prior: 48, shape: { theta: -1.5 }, publish: ['corners_away_ou', 'corners_1x2'] } } }, new Set());
-  assert.deepEqual(statConfig('colombia', { colombia: { corners: { publish: ['corners_1x2'] } } }), []); // cerrados a mano (HELD)
+  assert.deepEqual(statConfig('colombia', { colombia: { corners: { publish: ['corners_1x2'] } } }, new Set(['corners'])), []); // cerrados a mano (HELD)
   assert.deepEqual(config.map((c) => c.stat), ['corners']);
   const history = synth(120, 1);
   const mk = await statMarketsFor('colombia', { config, history });
   const ms = mk(Infinity, 'A', 'B');
   assert.deepEqual(ms.map((m) => m.key), ['corners_away_ou', 'corners_1x2']);
+  const dom = await statMarketsFor('colombia', { config: [{ ...config[0], mul: 0.2 }], history }), gana = (dif) => dom(Infinity, 'A', 'B', dif)[1].selections[0].p;
+  assert.ok(gana(1.5) > gana(0) && gana(0) > gana(-1.5));
   for (const m of ms) for (const s of m.selections) assert.ok(s.p > 0 && s.p <= MAX_P && s.oddsy < s.fair);
   assert.equal(await statMarketsFor('colombia', { config, history: [] }), null);
   assert.equal(cornersMarkets({ home: 5, away: 4, dispHome: 1.4, dispAway: 1.3 }).length, 4);
 });
 
-test('data/stats-gate.json: lo publicado es exactamente lo que supera 2 EE contra la media de liga', () => {
+test('data/stats-gate.json: lo publicado es exactamente lo que pasa la puerta, y los parámetros son los de hoy', () => {
   const gate = JSON.parse(readFileSync(new URL('../data/stats-gate.json', import.meta.url), 'utf8'));
-  for (const lg of Object.values(gate)) for (const stat of ['cards', 'corners']) {
-    const g = lg[stat];
-    const pass = Object.entries(g.vsBase).filter(([, v]) => v.diff < 0 && -v.diff > lg.gateSe * v.se).map(([m]) => `${stat}_${m}`);
-    assert.deepEqual([...g.publish].sort(), pass.sort());
+  assert.deepEqual(Object.keys(gate), STAT_LEAGUES);
+  const pasa = puerta(Object.fromEntries(Object.entries(gate).map(([l, g]) => [l, Object.fromEntries(CONTEOS.map((s) => [s, g[s].vsBase]))])));
+  for (const l of STAT_LEAGUES) for (const s of CONTEOS) {
+    assert.deepEqual(gate[l][s].publish, pasa[l][s], `${l} ${s}`);
+    assert.equal(gate[l][s].mul, DOMINIO[s]);
   }
-  assert.deepEqual(gate.colombia.cards.publish, []); // tarjetas: 0.5 EE, no se publican
 });
 
-test('backtest: paired da diferencia, error estándar y z; el corte es el día de inicio − 6 h', () => {
-  const p = paired([1, 2, 3, 4], [2, 2, 5, 5]);
-  assert.deepEqual([p.n, p.a, p.b, p.diff], [4, 2.5, 3.5, -1]);
-  close(p.se, 0.4082, 1e-4);
+test('puerta: hay que ganar en las tres ventanas y pasar Holm entre todos los medidos', () => {
+  const v = (diff, z) => ({ diff, z }), m = (a, p, r, z) => ({ ajuste: v(a), prueba: v(p), reciente: v(r), fuera: v(0, z) });
+  const una = (x) => puerta({ l: { corners: { ou: x, '1x2': m(-1, -1, -1, -9) } } }).l.corners;
+  assert.deepEqual(una(m(-1, -1, -1, -5)), ['corners_ou', 'corners_1x2']);
+  assert.deepEqual(una(m(1, -1, -1, -5)), ['corners_1x2']); // perdía en el ajuste
+  assert.deepEqual(una(m(-1, -1, 1, -5)), ['corners_1x2']); // y en lo más reciente
+  assert.deepEqual(una(m(-1, -1, -1, -1.5)), ['corners_1x2']);
+  assert.deepEqual(holm([dosColas(-9), dosColas(-2.1), dosColas(-0.1)]), [true, false, false]); // −2,1 solo no alcanza entre tres
+});
+
+test('backtest: resumen con el error por partido o por semana, el mayor; el corte es el día de inicio − 6 h', () => {
+  const x = (v, d, id) => ({ v, date: `2026-03-${d}T20:00Z`, id }), p = resumen([x(-1, '02', 'a'), x(0, '03', 'b'), x(-2, '10', 'c'), x(-1, '11', 'd')]);
+  assert.deepEqual([p.n, p.diff], [4, -1]);
+  close(p.se, Math.sqrt(2) / 4, 1e-4);
   assert.equal(cutOf('2026-03-10T01:00Z'), Date.parse('2026-03-09T00:00Z'));
   assert.equal(cutOf('2026-03-10T20:00Z'), Date.parse('2026-03-10T00:00Z'));
 });
 
-test('backtest: walk-forward sin fuga, y la puerta abre solo con ventaja clara sobre la media de liga', () => {
-  const rows = synth(420, 1);
-  const split = rows[260].date.slice(0, 10);
-  // Sin fuga: cambiar el resultado de un partido no mueve su propia predicción
-  const test1 = rows.slice(300, 302);
-  const a = scores(rows, test1, 'cards', { prior: 20 });
-  const mut = rows.map((r) => (r.id === test1[1].id ? { ...r, cards: [9, 9] } : r));
-  const b = scores(mut, [mut[300]], 'cards', { prior: 20 });
-  close(a.ou[0], b.ou[0]);
-  // Equipos sin efecto propio: nada pasa la puerta
-  const flat = evaluate(rows, 'corners', { split, burn: 100 });
-  assert.deepEqual(flat.publish, []);
-  assert.equal(flat.n.fit + flat.n.test, rows.length);
-  // El equipo A saca el triple de córners como visitante: el mercado de la visita pasa
-  const strong = rows.map((r) => (r.awayId === 'A' ? { ...r, corners: [r.corners[0], r.corners[1] * 3] } : r));
-  const e = evaluate(strong, 'corners', { split, burn: 100 });
-  assert.ok(e.publish.includes('corners_away_ou'), JSON.stringify(e.teamVsBase));
-  assert.ok(e.teamVsBase.away_ou.diff < 0 && -e.teamVsBase.away_ou.z > 2);
+test('backtest: camina sin ver el futuro, y la ventaja sale solo donde el equipo de verdad saca más', () => {
+  const rows = synth(420, 1).map((r, i) => ({ ...r, season: 2022 + Math.floor(i / 140), homeScore: 1, awayScore: 1 })), o = { mul: 0, burn: 100 };
+  const a = camina(rows, 'cards', 'epl', o), k = a.findIndex((x) => x.id === '301');
+  const mut = camina(rows.map((r) => (Number(r.id) >= 301 ? { ...r, cards: [9, 9] } : r)), 'cards', 'epl', o);
+  assert.deepEqual(a.slice(0, k), mut.slice(0, k));
+  assert.ok(a.length > 300 && a.every((x) => MERCADOS.every((m) => Number.isFinite(x.dif[m]))));
+  const z = (rs) => midePor(camina(rs, 'corners', 'epl', o)).away_ou.fuera.z;
+  assert.ok(z(rows) > -2.5); // equipos iguales: nada que ganarle a la media
+  assert.ok(z(rows.map((r) => (r.awayId === 'A' ? { ...r, corners: [r.corners[0], r.corners[1] * 3] } : r))) < -2.5); // el visitante A saca el triple
+  assert.deepEqual(Object.keys(VENTANAS), ['ajuste', 'prueba', 'reciente']);
 });

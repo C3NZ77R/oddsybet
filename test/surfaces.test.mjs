@@ -58,9 +58,23 @@ test('lo que la tabla no conoce y lo dudoso salen por las regex, como antes', ()
   assert.equal(tableSurface('Torneo Inventado de Marte'), null);
   assert.equal(SURFACE('Torneo Inventado de Marte'), 'hard');
   assert.equal(SURFACE('Open de Roma inventado en Rome'), 'clay');
-  assert.equal(tableSurface('Porto 2, Portugal', 'atp', null, { sedes: true }), null); // dudoso: no hereda la sede «Porto»
-  assert.equal(surfaceOf('Porto 2, Portugal'), surfaceByRegexOf('Porto 2, Portugal'));
+  assert.equal(tableSurface('Davis Cup: World Group', 'atp', null, { sedes: true }), null); // cada serie va en la sede del local
+  assert.equal(surfaceOf('Davis Cup'), surfaceByRegexOf('Davis Cup'));
   for (const n of DUDOSOS.wta) assert.equal(SURFACE(n, 'wta'), surfaceByRegex(n, 'wta'), n);
+});
+
+test('las sedes confirmadas en diciembre de 2026 tienen su superficie; las que cambian de club, por fecha', () => {
+  const men = (n, d) => tableSurface(n, 'atp', d, { sedes: true }), women = (n, d) => tableSurface(n, 'wta', d, { sedes: true });
+  for (const n of ['Menorca, Spain', 'Sion, Switzerland', 'Biella, Italy', 'Blumenau, Brazil', 'Costa do Sauipe, Brazil', 'La Paz 2, Bolivia', 'Sao Paulo, Brazil', 'Targu Mures']) assert.equal(men(n), 'clay', n);
+  for (const n of ['Cesenatico, Italy', 'Guanzate, Italy', 'Trnava 2, Slovakia', 'Kingston 2, Jamacia', 'Italy, Taranto', 'Santo Domingo, Dominican Republic']) assert.equal(men(n), 'hard', n);
+  assert.equal(men('Dublin, Ireland'), 'grass');
+  assert.equal(men('Istanbul, Turkiye', '2026-05-20T10:00Z'), 'clay'); assert.equal(men('Istanbul 2, Turkiye', '2026-08-04T10:00Z'), 'hard');
+  assert.equal(men('Porto, Portugal', '2026-09-02T10:00Z'), 'clay'); assert.equal(men('Porto 2, Portugal', '2026-09-29T10:00Z'), 'hard');
+  assert.equal(men('Chisinau, Moldova', '2026-05-26T10:00Z'), 'clay'); assert.equal(men('Chisinau 2, Moldova', '2026-12-01T10:00Z'), 'hard');
+  assert.equal(women('Istanbul 2', '2026-07-14T10:00Z'), 'hard'); assert.equal(women('Istanbul', '2026-05-05T10:00Z'), 'clay'); assert.equal(women('Barranquilla, Colombia'), 'hard'); assert.equal(women('Sopo, Colombia'), 'clay');
+  for (const n of ['Huzhou Open', 'Delta Motors Tolentino Open', 'Queretaro Open', 'Memorial Eugenio Fontana']) assert.equal(SURFACE(n, 'wta'), 'clay', n);
+  for (const n of ['Adana Open', 'Enka Open', 'Kia Open', 'Athens Open']) assert.equal(SURFACE(n, 'wta'), 'hard', n);
+  assert.deepEqual([DUDOSOS.men, DUDOSOS.wta, DUDOSOS.women], [['Davis Cup'], ['Billie Jean King Cup'], []]);
 });
 
 test('todos los torneos de data/*.json están clasificados (tabla o dudosos)', () => {

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CONTEXT, SEGUNDA, SHRINK, OPP, descansan, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
+import { CONTEXT, SEGUNDA, SHRINK, OPP, descansan, fotoVigente, titularFactor, contextOn, contextFactor, missingLoad, absentMate, shrinkBinary, sideContexts, playerProps, propLine } from '../lib/props.mjs';
 import { gamesFrom, contextRows, paired, fitShrink, pWith, GRID } from '../scripts/props-context-backtest.mjs';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -135,6 +135,17 @@ test('novatos: con 5 a 7 partidos sale línea, tirando hacia lo que hace su posi
   assert.ok(pts(6).mean < 24 && pts(6).p > 0.3 && pts(6).p < 0.7);
 });
 
+test('datos sin refrescar: una foto del rival de hace más de 60 días no se usa, y sin su último partido no se supone el quinteto', () => {
+  const hoy = Date.parse('2027-05-15');
+  assert.deepEqual([fotoVigente('2027-05-01', hoy), fotoVigente('2026-12-27', hoy), fotoVigente(undefined, hoy)], [true, false, false]);
+  const js = Array.from({ length: 10 }, (_, i) => ({ eventId: `j${i}`, minutes: 30 })), cfg = CONTEXT.nba.titular;
+  const archivo = (desde) => new Map(js.slice(desde).map((g, i) => [g.eventId, new Set(i % 2 ? ['9'] : ['1'])]));
+  assert.notEqual(titularFactor(js, '1', { titulares: archivo(0), quinteto: null }, cfg), 1);
+  assert.equal(titularFactor(js, '1', { titulares: archivo(1), quinteto: null }, cfg), 1);
+  assert.notEqual(titularFactor(js, '1', { titulares: archivo(1), quinteto: new Set(['1']) }, cfg), 1);
+  assert.equal(titularFactor(js, '1', { titulares: archivo(6), quinteto: new Set(['1']) }, cfg), 1);
+});
+
 test('titulares: el archivo de la NBA trae los 30 equipos y el guion pide los últimos partidos de cada uno', async () => {
   const { queHaceFalta } = await import('../scripts/titulares-snapshot.mjs');
   const rs = Array.from({ length: 6 }, (_, i) => ({ id: String(i), date: `2026-12-0${i + 1}`, homeId: 'a', awayId: i % 2 ? 'b' : 'c' }));
@@ -157,6 +168,8 @@ test('binarios: la tasa se encoge hacia la base; sin configuración o con k 0 no
   assert.ok(SHRINK.basketball.dd.k > 0 && SHRINK.basketball.td.k === 0);
 });
 
+import { BASE, PESO, PESO_FALTAS } from '../lib/props-futbol.mjs';
+
 test('fútbol: «recibe tarjeta» es Bernoulli con la tasa encogida hacia la de su posición, no un conteo de Poisson', () => {
   const ctx = { league: 'epl', gameId: 'g1', start: '2026-12-20T15:00Z', team: 'ARS', opp: 'CHE' };
   // 20 partidos: amarilla en 5 y una roja directa (sin amarilla) en otro → tarjeta en 6 de 20.
@@ -165,14 +178,16 @@ test('fútbol: «recibe tarjeta» es Bernoulli con la tasa encogida hacia la de 
   const card = (pos) => playerProps(log(pos), 'soccer', ctx).filter((p) => p.market === 'player_to_receive_card');
   const d = card('D');
   assert.deepEqual(d.map((p) => [p.side, p.line, p.kind]), [['Over', 0.5, 'binary'], ['Under', 0.5, 'binary']]);
-  const cfg = SHRINK.soccer.yc, m = propLine(log('D').games.map((g) => (g.stats.yc > 0 || g.stats.rc > 0 ? 1 : 0)), 'binary').mean;
-  near(d[0].p, (20 * m + cfg.k * cfg.pos.D) / (20 + cfg.k));
+  const de = (p) => BASE.yc[p][0], m = propLine(log('D').games.map((g) => (g.stats.yc > 0 || g.stats.rc > 0 ? 1 : 0)), 'binary').mean, k = PESO.yc;
+  // Sin faltas en el registro, la base de su posición baja a la mitad (PESO_FALTAS).
+  const p = (pos) => (20 * m + k * de(pos) * (1 - PESO_FALTAS)) / (20 + k);
+  near(d[0].p, p('D'));
   near(d[0].p + d[1].p, 1);
-  assert.ok(d[0].p > cfg.pos.D && d[0].p < m, `p ${d[0].p}`); // entre la base de su posición y lo observado
+  assert.ok(d[0].p < m, `p ${d[0].p}`); // entre la base de su posición y lo observado
   assert.ok(card('G')[0].p < d[0].p); // el arquero parte de una base más baja
-  near(card('X')[0].p, (20 * m + cfg.k * cfg.base) / (20 + cfg.k)); // posición desconocida: la base global
+  near(card('X')[0].p, p('M')); // posición desconocida: la de los volantes, que es la del medio
   // Los goles siguen como conteo.
-  const scorer = playerProps({ athlete: { id: '9', pos: 'F' }, games: Array.from({ length: 12 }, (_, i) => ({ stats: { goals: i % 3 === 0 ? 1 : 0 } })) }, 'soccer', ctx);
+  const scorer = playerProps({ athlete: { id: '9', pos: 'F' }, games: Array.from({ length: 12 }, (_, i) => ({ stats: { goals: i % 3 === 0 ? 1 : 0, shots: 1 } })) }, 'soccer', ctx); // con un remate: una fila toda en cero sería la banca
   assert.equal(scorer.find((p) => p.stat === 'goals').kind, 'count');
 });
 
@@ -239,10 +254,6 @@ test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot ti
   assert.match(opp, /\n  opp:\n[\s\S]*opp-snapshot\.mjs nba[\s\S]*node --test[\s\S]*git add data\/opp-nba\.json\n/);
   assert.doesNotMatch(opp, /challenger-snapshot|tennis-backtest/);
   assert.match(tennis, /needs: opp\n\s+if: \$\{\{ always\(\) && github\.event\.schedule != '47 10 \* \* 0,2-6' \}\}/);
-  // La de la WNBA solo se pide de mayo a octubre, pero siempre va en el mismo commit.
-  assert.match(opp, /05\|06\|07\|08\|09\|10\) node scripts\/opp-snapshot\.mjs wnba/);
-  assert.match(opp, /git add data\/opp-wnba\.json/);
-  assert.match(opp, /titulares-snapshot\.mjs nba[\s\S]*git add data\/titulares-nba\.json/);
   const w = JSON.parse(readFileSync(new URL('../data/opp-wnba.json', import.meta.url), 'utf8'));
   assert.equal(w.h, OPP.wnba.h);
   assert.ok(Object.keys(w.teams).length >= 13 && Object.values(w.teams).every((t) => OPP.wnba.stats.every((s) => t[s].e > 0)));

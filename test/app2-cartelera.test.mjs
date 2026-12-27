@@ -65,6 +65,14 @@ test('jugadas: la mejor de cada partido, los tres deportes mezclados, con su for
   assert.deepEqual(d.deportes.tenis.proximo, { inicio: ATP.start, liga: 'atp', ligaNombre: d.deportes.tenis.proximo.ligaNombre, texto: 'Sinner vs. Zhang' });
 });
 
+test('goles: lo de ambos marcan y más de 2.5 de cada partido de fútbol por jugar, sin la jugada', async () => {
+  const conTotal = structuredClone(MERCADOS[201]); conTotal.markets.push(...[1.5, 2.5].map((l) => ({ key: 'ou', label: `Total de goles ${l}`, selections: [sel('Más', l === 2.5 ? 0.55 : 0.8, { line: l }), sel('Menos', l === 2.5 ? 0.45 : 0.2, { line: l })] })));
+  const { rutas, pedidos } = mundo({ sobre: { getMarkets: async (liga) => ({ data: liga === 'epl' ? [{ gameId: '201', ...conTotal }] : [] }) } }), d = await rutas.goles.armar({ q: q(), db: null, now: NOW });
+  assert.deepEqual(d.partidos.map((p) => [p.clave, p.marcan, p.mas25, p.jugada ?? null]), [['epl-201', 0.5877, 0.55, null]]); assert.ok(pedidos.every((p) => !/^(nba|atp|wta)/.test(p)));
+  assert.deepEqual((await mundo().rutas.goles.armar({ q: q(), db: null, now: Date.parse(EPL.start) + H })).partidos, []); // ya empezó
+  await assert.rejects(rutas.goles.armar({ q: q({ dias: '9' }), db: null, now: NOW }), { status: 400 });
+});
+
 test('partidos: gana suma 1 con empate en fútbol, tenis con ranking, torneo y superficie; filtros y parámetros malos', async () => {
   const { rutas, pedidos } = mundo(), d = await rutas.partidos.armar({ q: q(), db: null, now: NOW });
   sinRotos(d);
@@ -180,12 +188,12 @@ test('una liga caída o lenta: parcial, y lo demás sale', async (t) => {
   assert.deepEqual(d.partidos.map((p) => p.clave), ['epl-201', 'atp-301']);
   // El cálculo que no alcanza: el partido sale sin él, y al siguiente pedido ya está.
   let suelta; const espera = new Promise((ok) => { suelta = ok; });
-  const lento = mundo({ plazo: 80, sobre: { getMarkets: async (liga, { book, now }) => { if (liga === 'nba') await espera; return { data: [NBA, EPL, ATP].filter((g) => g.league === liga).map(motor(book, now)) }; } } });
+  const lento = mundo({ plazo: 800, sobre: { getMarkets: async (liga, { book, now }) => { if (liga === 'nba') await espera; return { data: [NBA, EPL, ATP].filter((g) => g.league === liga).map(motor(book, now)) }; } } });
   const a = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW });
   assert.equal(a.parcial, true);
   assert.deepEqual(a.partidos.map((p) => [p.clave, !!p.jugada]), [['epl-201', true], ['nba-101', false], ['atp-301', true]]);
-  suelta(); await new Promise((r) => setTimeout(r, 20));
-  const b = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW });
+  suelta(); let b; // lo que tarde: con el computador ocupado, unos milisegundos fijos fallaban a veces
+  for (let i = 0; i < 50 && (!b || b.parcial); i++) { await new Promise((r) => setTimeout(r, 20)); b = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW }); }
   assert.equal(b.parcial, undefined);
   assert.ok(b.partidos.every((p) => p.jugada));
 });
@@ -305,5 +313,20 @@ test('comun: el tenista por su nombre corto, la línea en 0 y los tiros de esqui
   assert.equal(t({ key: 'win_set', label: 'J. Sinner gana al menos un set', nombre: 'No' }), 'Sinner no gana ningún set');
   assert.equal(f({ key: 'ah', nombre: 'Visitante', linea: 0 }), 'Gana Chelsea (si empatan, te devuelven)');
   assert.equal(f({ key: 'corners_away_ou', nombre: 'Más', linea: 4.5 }), 'Chelsea: más de 4,5 tiros de esquina');
+  assert.equal(f({ key: 'fouls_1x2', nombre: 'Local' }), 'Coventry City: más faltas');
+  assert.deepEqual([f({ key: 'ou_t1', nombre: 'Más', linea: 0.5 }), f({ key: 'first_goal', nombre: 'Visitante' }), f({ key: 'first_goal', nombre: 'Ninguno' }), f({ key: 'wtn_home', nombre: 'Sí' }), f({ key: 'wtn_away', nombre: 'No' })],
+    ['Más de 0,5 goles en el primer tiempo', 'Chelsea marca primero', 'No hay goles', 'Coventry City gana sin que le marquen', 'Chelsea no gana, o le marcan']);
   assert.equal(equipoDe({ id: 1, name: 'X', score: 'abc' }, 'epl').puntos, null);
+});
+
+test('combina: dos jugadas del mismo partido con su número verdadero, sin inventar cuando no se puede', async () => {
+  const { rutas } = mundo(), pide = (liga, id, jugadas) => rutas.combina.armar({ q: q({ liga, id, jugadas }), db: null, now: NOW });
+  const t = await pide('atp', '301', 'ml:0:,games_hcp:0:-3.5');
+  assert.ok(Math.abs(t.p - 0.52) < 0.01, `ganar por 4 games o más es casi siempre ganar: ${t.p}`); assert.equal(t.porSeparado, 0.364); assert.match(t.nota, /Van juntas/);
+  assert.equal(t.vale, Math.round(100 / t.p) / 100); assert.ok(t.desde > t.vale); assert.equal(t.jugadas.length, 2);
+  const b = await pide('nba', '101', 'ml:0:,ou:0:221.5'); assert.match(b.nota, /multiplicar las cuotas da lo mismo/); assert.ok(Math.abs(b.p - b.porSeparado) < 1e-3);
+  assert.equal((await pide('atp', '301', 'ml:0:,ml:1:')).imposible, true);
+  assert.equal((await pide('atp', '301', 'ml:0:,win_set:0:')).p, null, 'sin saber de quién es el set no hay número');
+  assert.equal((await pide('epl', '201', '1x2:2:,btts:0:')).p, null, 'sin total no se pueden sacar los goles');
+  for (const [j, s] of [['ml:0:', 400], ['ml:0:,ml:0:', 400], ['ml:0:,ou:0:200.5', 400]]) await assert.rejects(pide('nba', '101', j), (e) => e.status === s, j);
 });

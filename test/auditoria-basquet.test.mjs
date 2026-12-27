@@ -100,7 +100,7 @@ test('registro de jugadores: guarda la versión y la cuota de la casa, y funcion
   assert.deepEqual(propRows(datos, 'nba', casa).map((r) => [r.line, r.casa, typeof r.v]), [[25.5, [24.5, 1.9, 1.85], 'number']]);
   assert.equal(propRows(datos, 'nba')[0].casa, null);
   const guardadas = [], db = { pendingProps: async () => [], upsertProps: async (rows) => { if ('v' in rows[0]) throw new Error('no existe la columna v'); guardadas.push(...rows); } };
-  const r = await runPropsTick({ db, games: async () => [{ id: '9', start: p.start, status: { state: 'pre' } }], props: async () => ({ data: datos }), box: async () => null });
+  const r = await runPropsTick({ db, games: async () => [{ id: '9', start: p.start, status: { state: 'pre' } }], props: async () => ({ data: datos }), box: async () => null }, { leagues: ['nba'] });
   assert.deepEqual([r.frozen, guardadas.length, 'casa' in guardadas[0]], [1, 1, false]);
 });
 
