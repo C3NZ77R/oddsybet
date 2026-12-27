@@ -15,7 +15,7 @@
 // Uso: node scripts/tennis-markets-backtest.mjs (sin red: lee data/).
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM, shapeOf, resurface } from '../lib/tennis.mjs';
+import { finished, uniqueById, eloSnapshot, matchProb, eloStep, setDone, shortSets, matchDistFrom, DAY_FORM, shapeOf, resurface, nuevoElo } from '../lib/tennis.mjs';
 import { challengerSnapshot, circuitSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { marketsFor, picksOf, LINE_BY_LEAGUE, HCP_SLOPE } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
@@ -34,7 +34,7 @@ const loss = (p, y) => -Math.log(Math.max(1e-12, y ? p : 1 - p));
 export function withElo(matches, elo, inTest) {
   const out = [];
   for (const m of finished(matches)) {
-    if (inTest(m) && !m.retired && !shortSets(m) && m.sets.length >= 2 && m.sets.every(setDone)) out.push({ m, p: matchProb(elo, m.a.id, m.b.id, m.surface) });
+    if (inTest(m) && !m.retired && !shortSets(m) && m.sets.length >= 2 && m.sets.every(setDone)) out.push({ m, p: matchProb(elo, m.a.id, m.b.id, m.surface, Date.parse(m.date)) });
     eloStep(elo, m);
   }
   return out;
@@ -113,14 +113,14 @@ async function main() {
   const old = JSON.parse(await readFile(OUT, 'utf8'));
   // El Elo ATP con el Challenger, como producción (lib/markets.mjs); solo se miden los partidos ATP.
   const atpMs = mergedHistory(uniqueById([...eloSnapshot(), ...resurface(JSON.parse(await readFile(ATP, 'utf8')).matches)]), challengerSnapshot());
-  const atp = compare(withElo(atpMs, new Map(), (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === ATP_SEASON), 1, old.atp?.slope ?? 1, 'atp');
+  const atp = compare(withElo(atpMs, nuevoElo('atp'), (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() === ATP_SEASON), 1, old.atp?.slope ?? 1, 'atp');
   const ch = compare(withElo(uniqueById(challengerSnapshot()), circuitElo('men', challengerSnapshot()), (m) => m.level === 'challenger' && m.date >= CH_TEST),
     old.challenger?.slope ?? 1, old.challenger?.slope ?? 1, 'challenger');
   // WTA: el Elo de ESPN. WTA 125: ese Elo más los 125 que solo trae LiveScore, como producción (lib/markets.mjs).
   const wtaMs = finished(uniqueById([...eloSnapshot('wta'), ...resurface(JSON.parse(await readFile(WTA, 'utf8')).matches, 'wta')]));
-  const wta = compare(withElo(wtaMs, new Map(), (m) => new Date(m.date).getUTCFullYear() === ATP_SEASON), old.wta?.slope ?? 1, old.wta?.slope ?? 1, 'wta');
+  const wta = compare(withElo(wtaMs, nuevoElo('wta'), (m) => new Date(m.date).getUTCFullYear() === ATP_SEASON), old.wta?.slope ?? 1, old.wta?.slope ?? 1, 'wta');
   const w125Ms = finished(uniqueById(mergedHistory(wtaMs, circuitSnapshot('women').rows, { level: 'wta125', dedupe: true })));
-  const w125 = compare(withElo(w125Ms, new Map(), (m) => (m.level === 'wta125' || m.ls != null) && m.date >= CH_TEST), old.wta125?.slope ?? 1, old.wta125?.slope ?? 1, 'wta125');
+  const w125 = compare(withElo(w125Ms, nuevoElo('wta125'), (m) => (m.level === 'wta125' || m.ls != null) && m.date >= CH_TEST), old.wta125?.slope ?? 1, old.wta125?.slope ?? 1, 'wta125');
   const all = [['atp', atp], ['challenger', ch], ['wta', wta], ['wta125', w125]];
   for (const [name, r] of all) {
     console.log(`${name}: ${r.n} partidos de prueba, pendiente ${r.slope}, centro ${r.shape.c}, forma del día ${r.shape.sigma}`);

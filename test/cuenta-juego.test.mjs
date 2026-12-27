@@ -34,7 +34,7 @@ const grupo = (f, y, v) => parte(v.slice(1, -1))[y === 'or' ? 'some' : 'every'](
 const UNICA = { oddsy_gems: ['user_id', 'reason', 'ref'], oddsy_stars: ['id'] };
 
 function memoria({ now = NOW } = {}) {
-  const T = { oddsy_predictions: [], oddsy_gems: [], oddsy_video_views: [], oddsy_stars: [], oddsy_star_opens: [], oddsy_accounts: [] };
+  const cupos = new Map(), T = { oddsy_predictions: [], oddsy_gems: [], oddsy_video_views: [], oddsy_stars: [], oddsy_star_opens: [], oddsy_accounts: [], api_cache: [] };
   let n = 0;
   const reloj = { now }, turno = () => new Promise((r) => { setImmediate(r); }); // cede el turno: las peticiones a la vez se entrelazan
   const saldo = (u) => T.oddsy_gems.filter((g) => g.user_id === u).reduce((s, g) => s + g.delta, 0);
@@ -106,6 +106,7 @@ function memoria({ now = NOW } = {}) {
       filas = filas.slice(Number(q.get('offset') ?? 0)).slice(0, Number(q.get('limit') ?? 1000));
       return structuredClone(filas).map((f) => ({ ...f, ...(tabla === 'oddsy_stars' && { p: String(f.pick?.p), oddsy_star_opens: [{ count: T.oddsy_star_opens.filter((o) => o.star_id === f.id).length }] }) }));
     },
+    async bumpReads(dia, [k], [tope]) { const c = `${dia}|${k}`, v = (cupos.get(c) ?? 0) + 1; if (v > tope) return false; cupos.set(c, v); return true; },
     async paged(path) { return (await db.rest(path)).map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k.replace(/_(\w)/g, (_, c) => c.toUpperCase()), v]))); },
   };
   return db;
@@ -367,6 +368,8 @@ test('anuncios: tope por día de Colombia, aparte del de los videos', async () =
   const g = await m.trae(ANA, 'gemas'); assert.deepEqual(g.anuncio, { gemas: PREMIOS.anuncio, vistos: PREMIOS.anunciosPorDia, tope: PREMIOS.anunciosPorDia }); assert.equal(g.hoy.videos, 0);
   m.db.reloj.now = Date.parse('2026-12-27T04:59:00Z'); assert.equal((await otro()).sumo, 0);
   m.db.reloj.now = Date.parse('2026-12-27T05:01:00Z'); assert.equal((await otro()).sumo, PREMIOS.anuncio);
+  m.db.reloj.now = Date.parse('2026-12-28T15:00:00Z'); // ocho avisos distintos a la vez: se pagan los del cupo
+  assert.equal((await Promise.all(Array.from({ length: 8 }, otro))).filter((r) => r.sumo).length, PREMIOS.anunciosPorDia);
   assert.equal(firmaBuena(new URLSearchParams('b=2&a=1'), createHmac('sha256', 'k').update('a=1&b=2').digest('hex'), 'k'), true);
 });
 

@@ -349,3 +349,35 @@ test('picks con línea: fitLineSport aprende cuánto pesa el modelo solo junto a
     assert.equal(applyLine(model, { ...q, sport: 'tennis', side: 0 }), 0.6);
   } finally { LINE.on = false; }
 });
+
+test('la ficha: con la p bien puesta no llega a 20 aunque se mire cada noche; con una p que exagera, sí, y sin ella un ajuste no se prende', async () => {
+  const { vigila, VIGIA } = await import('../lib/learn.mjs'), DIA = 86_400_000;
+  const noches = (data) => { let st = null; for (let k = 40; k >= 0; k -= 4) { const now = NOW - k * DIA; st = vigila(st, data.filter((r) => Date.parse(r.gameStart) < now), 'soccer', { now }); } return st; };
+  const bien = [51, 52, 53].map((seed) => noches(games(700, { seed })));
+  assert.ok(bien.every((s) => s.tope < VIGIA.prende && s.juegos > 100), JSON.stringify(bien.map((s) => [s.tope, s.juegos])));
+  const exagera = games(1500, { seed: 54, truth: (p) => sig(0.4 * logit(p)) }), ficha = noches(exagera);
+  assert.ok(ficha.tope >= VIGIA.prende, String(ficha.tope));
+  // La primera noche no se juzga nada, y repetir la misma noche no cuenta dos veces los partidos.
+  const una = vigila(null, exagera, 'soccer', { now: NOW });
+  assert.deepEqual([una.e, una.juegos], [1, 0]);
+  assert.equal(vigila(ficha, exagera, 'soccer', { now: NOW }).juegos, ficha.juegos);
+  assert.equal(vigila({ ...ficha, v: 99 }, exagera, 'soccer', { now: NOW }).juegos, 0); // otra versión del modelo: de cero
+  const con = (vigia) => learnModel({ soccer: exagera }, { now: NOW, vigia }).sports.soccer;
+  assert.equal(learnModel({ soccer: exagera }, { now: NOW }).sports.soccer.status, 'en_uso');
+  assert.deepEqual([con({}).status, con({}).falta], ['sin_mejora', 'ficha']);
+  assert.equal(con({ soccer: ficha }).status, 'en_uso');
+  const m = learnModel({ soccer: exagera }, { now: NOW, vigia: { soccer: ficha } });
+  assert.deepEqual(parseModel(JSON.parse(JSON.stringify(m))), m); // el estado viaja con el modelo
+});
+
+test('juez cierre: el mismo cambio se mide con mucho menos error que contra el marcador, y frena lo que se aleja del cierre', async () => {
+  const { rollingCheck } = await import('../lib/learn.mjs');
+  const r = rng(61), data = games(1500, { seed: 60, truth: (p) => sig(0.4 * logit(p)) }), cierre = (f) => data.map((d) => ({ ...d, pCierre: sig(f(logit(d.pRaw)) + 0.2 * (r() - 0.5)) }));
+  const sale = { x: () => (d) => sig(0.4 * logit(d.pRaw)) }, buenos = cierre((z) => 0.4 * z);
+  const a = rollingCheck(buenos, sale, { now: NOW }).by.x, b = rollingCheck(buenos, sale, { now: NOW, juez: 'cierre' }).by.x;
+  assert.ok(b.lo > 0 && (a.gain - a.lo) / (b.gain - b.lo) > 3, `${a.gain - a.lo} ${b.gain - b.lo}`);
+  assert.equal(rollingCheck(data, sale, { now: NOW, juez: 'cierre' }), null); // sin cierres no hay juez
+  const ok = fitSport(buenos, { now: NOW }), no = fitSport(cierre((z) => 1.4 * z), { now: NOW });
+  assert.ok(ok.status === 'en_uso' && ok.cierreGain > 0, JSON.stringify(ok));
+  assert.ok(no.status === 'sin_mejora' && no.gainLo > 0 && no.cierreGain < 0, JSON.stringify(no));
+});

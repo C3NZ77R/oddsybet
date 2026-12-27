@@ -215,3 +215,13 @@ test('impliedNormal: mezcla del ganador (moneyline y hándicap) apagada por defe
   close(ms.find((x) => x.key === 'ml').selections[0].p, on.pWin);
   close(ms.find((x) => x.key === 'spread').selections[0].p, 0.5, 1e-4);
 });
+
+test('margenEscalera: con tres peldaños recupera la media y el margen; con dos no se ve', async () => {
+  const { margenEscalera } = await import('../lib/book.mjs'), { propOver } = await import('../public/betmath.js');
+  const over = (media, l) => propOver('normal', media, 36, l), cuota = (l, media, margen) => 1 / (over(media, l) * (1 + margen));
+  const escalera = [18.5, 20.5, 24.5, 29.5].map((l) => [l, cuota(l, 22.3, 0.07)]), r = margenEscalera(escalera, over, [5, 45]);
+  assert.ok(Math.abs(r.media - 22.3) < 0.1 && Math.abs(r.margen - 0.07) < 0.005 && r.error < 1e-3, JSON.stringify(r));
+  const redondas = margenEscalera(escalera.map(([l, o]) => [l, Math.round(o * 100) / 100]), over, [5, 45]);
+  assert.ok(Math.abs(redondas.margen - 0.07) < 0.02, JSON.stringify(redondas));
+  assert.equal(margenEscalera(escalera.slice(0, 2), over, [5, 45]), null);
+});
