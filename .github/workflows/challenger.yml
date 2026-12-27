@@ -1,13 +1,17 @@
-# Dos trabajos, cada uno con sus tests y su propio commit a main (Vercel lo despliega):
+# Tres trabajos; los dos primeros, con sus tests y su propio commit a main (Vercel lo despliega):
 # - opp, cada día (también el lunes): regenera data/opp-nba.json (lo que permite cada rival en los props de la NBA, con
 #   vida media de 45 días: scripts/opp-snapshot.mjs); la foto del día rinde mejor que la del lunes
 #   (scripts/props-outlier-backtest.mjs). Si ESPN falla, el archivo queda como estaba y el trabajo sale en rojo.
 # - snapshot, los lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana y a data/wta125-elo.json
-#   los del WTA 125 (LiveScore guarda ~1 año; lo más viejo solo vive en el repo), recalcula la precisión publicada y la
+#   los del WTA 125 (LiveScore guarda ~1 año; lo más viejo solo vive en el repo), a data/atp-history.json y
+#   data/wta-history.json los de la ATP y la WTA y a data/rank-seed.json el ranking de la semana (ESPN; si no responde, sigue
+#   sin ellos y avisa frescura), recalcula la precisión publicada y la
 #   pendiente móvil de las cuatro ligas de tenis (docs/accuracy.json → atp, challenger, wta, wta125 con su slope; sin red,
 #   solo lee data/) y lo sube si los tests pasan.
 #   Corre aunque opp falle, y un torneo nuevo sin superficie (test/surfaces.test.mjs) no frena el factor del rival.
 #   Si deja de correr, la app pide en vivo hasta 60 días (MAX_LIVE_DAYS).
+# - frescura, cada día: sale en rojo si algún archivo del tenis lleva más de 10 días sin renovarse
+#   (scripts/tennis-frescura.mjs). No sube nada ni frena a los otros dos.
 name: Historial del Challenger
 on:
   schedule:
@@ -51,15 +55,32 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/challenger-snapshot.mjs
+      - run: node scripts/tennis-snapshot.mjs
+        timeout-minutes: 10
+        continue-on-error: true
       - run: node scripts/backtest.mjs atp challenger
       - run: node scripts/tennis-backtest.mjs
       - run: node --test
       - name: Subir a main
         run: |
-          git diff --quiet -- data/challenger-elo.json data/wta125-elo.json docs/accuracy.json && exit 0
+          archivos="data/challenger-elo.json data/wta125-elo.json data/atp-history.json data/wta-history.json data/rank-seed.json docs/accuracy.json"
+          git diff --quiet -- $archivos && exit 0
           git config user.name "Camilo"
           git config user.email "c4milopsd@gmail.com"
-          git add data/challenger-elo.json data/wta125-elo.json docs/accuracy.json
-          git commit -m "Challenger: historial y precisión de la semana"
+          git add $archivos
+          git commit -m "Tenis: historial y precisión de la semana"
           git pull --rebase origin main
           git push origin HEAD:main
+  frescura:
+    needs: snapshot
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main # el commit que acaba de subir snapshot, no el que arrancó el trabajo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/tennis-frescura.mjs

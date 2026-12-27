@@ -6,7 +6,7 @@ import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, day
 import { MODEL_V, versionOf } from '../lib/learn.mjs';
 import { regOf, normEvent } from '../lib/espn.mjs';
 import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
-import { DAY_FORM, SET_LEN, MATCH_SHAPE } from '../lib/tennis.mjs';
+import { ELO, DAY_FORM, SET_LEN, MATCH_SHAPE } from '../lib/tennis.mjs';
 import { RHO } from '../lib/pricing.mjs';
 import { BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK } from '../lib/soccer-tune.mjs';
 import { OUTSIDER, STRENGTH, HOME_EDGE } from '../lib/pool.mjs';
@@ -131,16 +131,17 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
   assert.deepEqual({
     soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO, OUTSIDER, STRENGTH, HOME_EDGE, BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK],
     basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL],
-    tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE, MATCH_SHAPE],
+    tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE, MATCH_SHAPE, ELO],
   }, {
     soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1, { copadelrey: { gf: 0.45, ga: 1.6, w: 3 }, copacolombia: { gf: 0.6, ga: 1.6, w: 12 } }, { europa: 10 }, { libertadores: 20, sudamericana: 20 },
       0.4, { laliga: 0.566, epl: 0.561, colombia: 0.461, seriea: 0.453, bundesliga: 0.618 }, {}, 1],
     basketball: [2, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 },
       { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
-    tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
-      { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } }],
+    tennis: [4, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
+      { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } },
+      { atp: { sets: 0.5, act: [-0.11, 0.04] }, wta: { sets: 0.5, act: [-0.13, 0.032], newDrop: 250 }, challenger: { newDrop: 200 }, wta125: { sets: 0.5, act: [-0.13, 0.032], newDrop: 250 } }],
   });
-  assert.deepEqual(MODEL_V, { basketball: 2, tennis: 3 });
+  assert.deepEqual(MODEL_V, { basketball: 2, tennis: 4 });
 });
 
 test('reasonOf: por poco o lejos, con las señales raras', () => {
@@ -298,15 +299,15 @@ test('relleno sombra: cada día agrega ayer para todas las ligas, y «ayer» cue
 });
 
 test('relleno sombra: al subir la versión de un deporte o agregar una liga, pasada completa solo de esas ligas con la ventana contada desde hoy', async () => {
-  // La cobertura dice tenis 2 (hoy va en la 3) y no conoce a la Euroliga: liga agregada después del primer relleno.
+  // La cobertura dice tenis 2 (hoy va en la 4) y no conoce a la Euroliga: liga agregada después del primer relleno.
   const cov = { ...covNow, atp: 2, challenger: 2, wta: 2, wta125: 2 };
   delete cov.euroliga;
   const db = memDb({ league: 99, from: '20260901', shadow: { cov, done: '20261102' } });
   const asked = new Map(), y = '20261102';
   const tennisDeps = (d) => ({ ...deps(d), games: async (lg, date) => (lg.id === 'atp' && date === y ? [game('t', NOW - 30 * 3_600_000, 'post')] : []),
     results: async (lg, date) => new Map(lg.id === 'atp' && date === y ? [['t', { sets: [[6, 4], [6, 4]], winner: 'a', retired: false }]] : []),
-    pastPicks: async (lg, date) => { (asked.get(lg.id) ?? asked.set(lg.id, []).get(lg.id)).push(date); return { data: lg.id === 'atp' && date === y ? [{ gameId: 't', x: { v: 3 }, picks: [pk('ml', 0.7)] }] : [] }; } });
-  // Ya había una fila sombra de la versión 2 de ese partido: la de la 3 entra con otro id, no choca.
+    pastPicks: async (lg, date) => { (asked.get(lg.id) ?? asked.set(lg.id, []).get(lg.id)).push(date); return { data: lg.id === 'atp' && date === y ? [{ gameId: 't', x: { v: 4 }, picks: [pk('ml', 0.7)] }] : [] }; } });
+  // Ya había una fila sombra de la versión 2 de ese partido: la de la 4 entra con otro id, no choca.
   await db.insertPicks([{ id: 'atp:t:ml:s2', source: 'shadow', status: 'ganada' }]);
   await runTick(tennisDeps(db), { now: NOW });
   assert.deepEqual(db.state().shadow.pass.ids, ['atp', 'challenger', 'wta', 'wta125', 'euroliga']);
@@ -314,7 +315,7 @@ test('relleno sombra: al subir la versión de un deporte o agregar una liga, pas
   assert.deepEqual([...asked.keys()].sort(), ['atp', 'challenger', 'euroliga', 'wta', 'wta125']);
   // La liga nueva se llena desde ayer hasta 120 días atrás de HOY, no con el from/until del primer relleno.
   assert.deepEqual([asked.get('euroliga').length, asked.get('euroliga')[0], asked.get('euroliga').at(-1)], [120, '20261102', '20260706']);
-  assert.deepEqual(db.rows.get('atp:t:ml:s3') && [db.rows.get('atp:t:ml:s3').source, db.rows.get('atp:t:ml:s3').status, db.rows.get('atp:t:ml:s3').x], ['shadow', 'ganada', { v: 3 }]);
+  assert.deepEqual(db.rows.get('atp:t:ml:s4') && [db.rows.get('atp:t:ml:s4').source, db.rows.get('atp:t:ml:s4').status, db.rows.get('atp:t:ml:s4').x], ['shadow', 'ganada', { v: 4 }]);
   assert.ok(db.rows.has('atp:t:ml:s2'));
   assert.deepEqual(db.state().shadow, { cov: covNow, done: '20261102' });
 });

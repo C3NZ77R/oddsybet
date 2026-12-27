@@ -108,6 +108,7 @@
       "curva en el tiempo"
     ]
   },
+  "copas": "Añadido el 2026-12-27 para el examen cerrado: lo que quede en ELO contra lo mismo más los partidos de la Davis y la Billie Jean King (LiveScore), sin superficie. En 2026, ya mirado: WTA -0.0008 (z -1.8), ATP +0.0003 (z 0.7). La copa de febrero de 2027 cae dentro de la ventana. Entra por circuito y con la misma regla.",
   "wta125": {
     "escrito": "2026-12-27, antes de medir ninguno de estos partidos por separado",
     "nota": "ESPN mete los WTA 125 dentro de la WTA y no dice la categoría. Esta es la lista de los que fueron WTA 125 cada año, por el nombre con que ESPN los guarda. En producción el WTA 125 usa el mismo Elo de la WTA, así que aquí se mide la misma historia y solo se cuentan estos partidos.",

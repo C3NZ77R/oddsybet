@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
-import { matchDist, matchDistFrom, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
+import { matchDist, matchDistFrom, setGames, getHistory, getEloHistory, eloFrom, nuevoElo, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
 import { calibrate, mergedHistory, challengerForAtp } from '../lib/challenger.mjs';
 import { getSeasonResults, sources } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
@@ -351,12 +351,12 @@ test('mercados: un partido de tenis terminado se cotiza con el Elo de antes de j
     // el Elo ATP usa la historia larga (data/atp-elo.json), la de 24 meses y el Challenger (como lib/markets.mjs)
     const history = finished(uniqueById(mergedHistory(await getEloHistory(), await challengerForAtp())));
     const m = history.find((x) => x.id === '182677');
-    const p = (elo) => matchProb(elo, m.a.id, m.b.id, m.surface);
+    const p = (o = {}) => matchProb(eloFrom(history, { ...o, elo: nuevoElo('atp') }), m.a.id, m.b.id, m.surface, Date.parse(m.date));
     const ml = sel(pick(data.markets, 'ml'), 'A. Zverev').p; // la de matchDistFrom: reproduce p a 1e-4
     const { slope } = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8')).atp; // la pendiente de la ATP (scripts/backtest.mjs)
     assert.ok(slope >= 0.4 && slope <= 1.4, `pendiente de la ATP: ${slope}`); // móvil (lib/tennis-slope.mjs): puede quedar en 1
-    close(ml, calibrate(p(eloFrom(history, { asOf: Date.parse(m.date) })), slope), 1e-4);
-    assert.ok(p(eloFrom(history)) - ml > 0.01); // con la final ganada, Zverev subía
+    close(ml, calibrate(p({ asOf: Date.parse(m.date) }), slope), 1e-4);
+    assert.ok(p() - ml > 0.005); // con la final ganada, Zverev subía
     assert.deepEqual(data.x, { few: 0, abs: 0 }); // los dos con más de 20 partidos en la historia Elo
   },
 ));
@@ -517,7 +517,7 @@ const dayRoute = (events) => (u) => (/\/rankings$/.test(u.pathname) ? fx('atp-ra
 
 test('tenis: quien sube del Challenger cotiza su primer partido de ESPN con su rating de LiveScore', async () => {
   const history = finished(uniqueById(mergedHistory(await getEloHistory(), await challengerForAtp())));
-  const elo = eloFrom(history);
+  const elo = eloFrom(history, { elo: nuevoElo('atp') });
   // El jugador de LiveScore con mejor rating que ESPN nunca tuvo (ni con otro orden o guion): llega con un id de ESPN nuevo.
   const keys = (n) => [n, n.replace(/-/g, '')].map((x) => normName(x).split(' ').sort().join(' '));
   const inEspn = new Set(history.flatMap((m) => [m.a, m.b]).filter((p) => p.name && !p.id.startsWith('ls')).flatMap((p) => keys(p.name)));
@@ -526,7 +526,7 @@ test('tenis: quien sube del Challenger cotiza su primer partido de ESPN con su r
   await withEspn(dayRoute([espnMatch('900001', 'Some ATP 250', ['990001', lsName], ['990002', 'Nuevo Jugador'])]), async () => {
     const { data } = await getMarkets('atp', { date: '20261201' });
     const { slope } = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8')).atp;
-    const want = calibrate(matchProb(elo, lsId, '990002', data[0].game.surface), slope);
+    const want = calibrate(matchProb(elo, lsId, '990002', data[0].game.surface, Date.parse(data[0].game.start)), slope);
     assert.ok(want > 0.6, `${lsName}: ${want}`);
     close(pick(data[0].markets, 'ml').selections[0].p, want, 1e-4);
   });
