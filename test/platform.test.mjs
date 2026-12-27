@@ -299,8 +299,8 @@ test('servidor: health, config, calibración, v2 y la vista previa de los enlace
   assert.match(og.body, /og:title" content="Props · NBA \| Oddsy Bet"/);
   assert.match(og.body, /url=\/(clasica\.html)?#\/nba\/props"/); // las rutas #/liga/vista viven en la versión clásica (/ también las manda allá)
   const evil = await call('/p/%3Cscript%3E/x');
-  assert.doesNotMatch(evil.body, /<script>/);
-  assert.match(evil.body, /#\/nba\/picks/);
+  assert.equal(evil.status, 302); assert.equal(evil.head.location, '/'); // una liga que no existe: a la portada, sin copiar nada de la dirección
+  assert.match((await call('/p/nba')).body, /#\/nba\/picks/);
 });
 
 test('servidor: ETag y 304 cuando nada cambió', async () => {

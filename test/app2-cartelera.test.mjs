@@ -188,12 +188,12 @@ test('una liga caída o lenta: parcial, y lo demás sale', async (t) => {
   assert.deepEqual(d.partidos.map((p) => p.clave), ['epl-201', 'atp-301']);
   // El cálculo que no alcanza: el partido sale sin él, y al siguiente pedido ya está.
   let suelta; const espera = new Promise((ok) => { suelta = ok; });
-  const lento = mundo({ plazo: 80, sobre: { getMarkets: async (liga, { book, now }) => { if (liga === 'nba') await espera; return { data: [NBA, EPL, ATP].filter((g) => g.league === liga).map(motor(book, now)) }; } } });
+  const lento = mundo({ plazo: 800, sobre: { getMarkets: async (liga, { book, now }) => { if (liga === 'nba') await espera; return { data: [NBA, EPL, ATP].filter((g) => g.league === liga).map(motor(book, now)) }; } } });
   const a = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW });
   assert.equal(a.parcial, true);
   assert.deepEqual(a.partidos.map((p) => [p.clave, !!p.jugada]), [['epl-201', true], ['nba-101', false], ['atp-301', true]]);
-  suelta(); await new Promise((r) => setTimeout(r, 20));
-  const b = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW });
+  suelta(); let b; // lo que tarde: con el computador ocupado, unos milisegundos fijos fallaban a veces
+  for (let i = 0; i < 50 && (!b || b.parcial); i++) { await new Promise((r) => setTimeout(r, 20)); b = await lento.rutas.partidos.armar({ q: q({ dias: '0' }), db: null, now: NOW }); }
   assert.equal(b.parcial, undefined);
   assert.ok(b.partidos.every((p) => p.jugada));
 });

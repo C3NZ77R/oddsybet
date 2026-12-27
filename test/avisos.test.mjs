@@ -31,7 +31,7 @@ function base() {
     async rest(ruta, { method = 'GET', body } = {}) {
       const [tabla, qs = ''] = ruta.split('?'), q = new URLSearchParams(qs), filas = T[tabla];
       const pasa = (f) => [...q].every(([k, v]) => { if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(k)) return true; const i = v.indexOf('.'); return cmp[v.slice(0, i)](f[k], v.slice(i + 1)); });
-      if (method === 'GET') return filas.filter(pasa).slice(0, Number(q.get('limit') ?? 1000)).map((f) => ({ ...f, ...(/track_devices\(/.test(q.get('select')) && { track_devices: T.track_devices.find((d) => d.id === f.device_id) }) }));
+      if (method === 'GET') return filas.filter(pasa).slice(Number(q.get('offset') ?? 0)).slice(0, Number(q.get('limit') ?? 1000)).map((f) => ({ ...f, ...(/track_devices\(/.test(q.get('select')) && { track_devices: T.track_devices.find((d) => d.id === f.device_id) }) }));
       if (method === 'POST') { const [ca, cb] = q.get('on_conflict').split(','), ya = filas.find((f) => f[ca] === body[ca] && f[cb] === body[cb]); if (ya) return [Object.assign(ya, body)]; const f = { id: `al${++n}`, ...body }; filas.push(f); return [f]; }
       const toca = filas.filter(pasa);
       if (method === 'PATCH') { toca.forEach((f) => Object.assign(f, body)); return toca.map((f) => ({ ...f })); }
@@ -213,6 +213,9 @@ test('tope de avisos por celular y de pruebas por día', async () => {
   for (let i = 0; i < TOPE; i++) assert.equal((await t.pide('POST', 'avisos', yo, epl({ clave: `k${i}` }))).status, 200);
   assert.match((await t.pide('POST', 'avisos', yo, epl({ clave: 'uno más' }))).body.error, /hasta 40 avisos/);
   assert.equal((await t.pide('POST', 'avisos', yo, epl({ clave: 'k3', cuota: 1.7 }))).status, 200); // cambiar uno sí se puede
+  const otro = await t.celular(), juntos = await Promise.all(Array.from({ length: TOPE + 20 }, (_, i) => t.pide('POST', 'avisos', otro, epl({ clave: `j${i}` })))); // todos a la vez
+  assert.equal(juntos.filter((r) => r.status === 200).length, TOPE);
+  assert.equal((await t.pide('GET', 'avisos', otro)).body.avisos.length, TOPE);
   for (let i = 0; i < 8; i++) assert.equal((await t.pide('POST', 'prueba', yo)).status, 200);
   assert.equal((await t.pide('POST', 'prueba', yo)).status, 429);
   assert.equal(t.enviados.length, 8);
