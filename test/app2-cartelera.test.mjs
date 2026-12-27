@@ -231,6 +231,24 @@ test('ya empezó: se queda lo que dijimos antes, sin precio; si no lo dijimos, n
   assert.deepEqual([n.gana, n.jugada], [null, null]);
 });
 
+test('la ficha de un partido en juego dice cómo va cada lado ahora, partiendo de lo que dijimos antes; sin eso, null', async () => {
+  const mas = { key: 'ou', label: 'Total de goles 2.5', selections: [sel('Más', 0.55, { line: 2.5 }), sel('Menos', 0.45, { line: 2.5 })] };
+  const con = { getMarkets: async (liga) => ({ data: [{ gameId: '201', ...MERCADOS[201], markets: [...MERCADOS[201].markets, mas] }, { gameId: '301', ...MERCADOS[301] }].filter((x) => (liga === 'atp') === (x.gameId === '301')) }) };
+  const db = base(), antes = mundo({ sobre: con });
+  await antes.rutas.partidos.armar({ q: q(), db, now: NOW });
+  const status = { state: 'in', detail: "67'", name: 'STATUS_SECOND_HALF' }, epl = { ...EPL, status, home: { ...EPL.home, score: 1 }, away: { ...EPL.away, score: 0 } };
+  const atp = { ...ATP, status: { state: 'in', detail: '6-4 2-3' }, home: { ...ATP.home, score: 1 }, away: { ...ATP.away, score: 0 } };
+  const L = { ...epl, period: 2, clock: 4020, progress: 67 / 90, winProb: null, players: [], reds: { home: 0, away: 1 } };
+  const pide = (liga, id, db) => mundo({ juegos: [epl, atp], sobre: { ...con, getLiveGame: async () => L } }).rutas.partido.armar({ q: q({ liga, id }), db, now: NOW + 4.2 * H });
+  const f = (await pide('epl', '201', db)).vivo.enVivo, t = (await pide('atp', '301', db)).vivo;
+  assert.equal(f.de, 'Oddsy');
+  assert.ok(f.gana.local > 0.75, 'gana 1-0 al 67 con uno más: ' + f.gana.local); // antes del partido, 20 %
+  assert.equal(Math.round((f.gana.local + f.gana.empate + f.gana.visitante) * 1000), 1000);
+  assert.equal(t.detalle, 'Set 2');
+  assert.ok(t.enVivo.gana.local > 0.8 && t.enVivo.set.local < 0.7);
+  assert.equal((await pide('epl', '201', null)).vivo.enVivo, null, 'no lo dijimos antes: no se inventa');
+});
+
 test('marcadores: solo lo que se juega o acabó hoy, con números y sets', async () => {
   const a = { ...NBA, start: en(-3), status: { state: 'post', detail: 'Final', name: 'STATUS_FINAL' }, home: { ...NBA.home, score: 110 }, away: { ...NBA.away, score: 104 } };
   const m = { id: '301', date: en(-1), tournament: 'X', surface: 'hard', state: 'in', winner: null, sets: [[6, 4], [2, 3]], a: { id: '3', name: 'Jannik Sinner' }, b: { id: '4', name: 'Zhizhen Zhang' } };
