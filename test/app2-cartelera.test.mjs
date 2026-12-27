@@ -271,9 +271,9 @@ test('partido: ficha de tenis con forma y superficie; el que no existe, 404', as
 });
 
 test('contexto: bajas, forma y números en español', () => {
-  const c = contextoDe({ home: { id: '1', name: 'A' }, away: { id: '2', name: 'B' }, injuries: [{ athlete: { name: 'Fulano' }, teamId: '2', teamAbbr: null, status: 'Out' }, { athlete: null, status: 'Out' }],
+  const c = contextoDe({ home: { id: '1', name: 'A' }, away: { id: '2', name: 'B' }, injuries: [{ athlete: { name: 'Fulano' }, teamId: '2', teamAbbr: null, status: 'Out', date: '2026-12-04T10:00:00Z' }, { athlete: null, status: 'Out' }],
     lastFive: { home: [{ date: 'x', opp: { abbr: 'CHE' }, home: true, score: '2-1', result: 'W' }], away: [{ date: 'y', opp: { abbr: 'ARS' }, home: false, score: '0-0', result: 'T' }] }, teamStats: { home: [{ label: '% de tiros', display: '0.47' }, { label: 'Puntos', display: '113.2' }], away: [] } });
-  assert.deepEqual(c.bajas, [{ jugador: 'Fulano', equipo: 'B', estado: 'Baja' }]);
+  assert.deepEqual(c.bajas, [{ jugador: 'Fulano', equipo: 'B', estado: 'Baja', reporte: '2026-12-04T10:00:00Z' }]);
   assert.deepEqual([c.forma.local[0].resultado, c.forma.visitante[0].resultado], ['G', 'E']);
   assert.deepEqual(c.stats.local, [{ label: '% de tiros', valor: '47' }, { label: 'Puntos', valor: '113.2' }]);
 });
