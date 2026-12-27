@@ -69,7 +69,8 @@
       "act": [
         -0.25,
         0.026
-      ]
+      ],
+      "edad": -0.0217
     }
   },
   "significado": {
@@ -77,7 +78,8 @@
     "sets": "el resultado del Elo baja medio punto por la parte de sets que perdió el ganador: 1 - sets * (perdidos / jugados)",
     "mov": "peso de la diferencia de games (hoy 0.25)",
     "newDrop": "cuánto más abajo arranca quien aparece cuando la historia ya corre (hoy 100; Challenger 200)",
-    "act": "se suma al logit antes de la pendiente: act[0] * diferencia de ln(1 + dias sin jugar, tope 200) + act[1] * diferencia de partidos en los últimos 30 días"
+    "act": "se suma al logit antes de la pendiente: act[0] * diferencia de ln(1 + dias sin jugar, tope 200) + act[1] * diferencia de partidos en los últimos 30 días",
+    "edad": "se suma al logit por cada año que un jugador le lleva al otro; peso de la ATP ajustado en 2022. Añadido al Challenger el 2026-12-27: en 2026 dio -0.0009 (z -1.8, n 7175), que no alcanza"
   },
   "comparaciones": {
     "A, con los valores congelados, 2022 a 2024": [

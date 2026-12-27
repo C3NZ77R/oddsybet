@@ -7,8 +7,8 @@
 // El cerrado se abre una vez: si el Challenger o el WTA 125 pasan, sus valores entran a ELO (lib/tennis.mjs) y sube MODEL_V.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { ELO, eloSnapshot, eloStep, finished, matchProb, resurface, uniqueById } from '../lib/tennis.mjs';
-import { challengerSnapshot, circuitSnapshot, debutantes, mergedHistory, rankSeed } from '../lib/challenger.mjs';
+import { ELO, eloSnapshot, eloStep, finished, matchProb, nacidos, resurface, uniqueById } from '../lib/tennis.mjs';
+import { challengerSnapshot, circuitSnapshot, debutantes, joinByName, mergedHistory, rankSeed } from '../lib/challenger.mjs';
 import { walkSlope } from '../lib/tennis-slope.mjs';
 import { dosColas, holm } from '../lib/pruebas.mjs';
 import { score } from './tennis-lab.mjs';
@@ -19,9 +19,9 @@ const DAY = 86_400_000, WEEK = 7 * DAY;
 /** Lo publicado antes: los valores comunes de lib/tennis.mjs y el arranque propio del Challenger. */
 export const BASE = { atp: {}, wta: {}, wta125: {}, challenger: { newDrop: 200 } };
 
-/** Una pasada por la historia: la p de cada partido que `mide` acepta, con lo de antes. o: { ret, newDrop, seed, …par }. */
-export function pasada(matches, mide, { ret = 0, newDrop, seed, ...par } = {}) {
-  const elo = Object.assign(new Map(), { par }, newDrop != null && { newDrop }, seed && { seed }), out = [];
+/** Una pasada por la historia: la p de cada partido que `mide` acepta, con lo de antes. o: { ret, newDrop, seed, nac, …par }. */
+export function pasada(matches, mide, { ret = 0, newDrop, seed, nac, ...par } = {}) {
+  const elo = Object.assign(new Map(), { par }, newDrop != null && { newDrop }, seed && { seed }, nac && { nac }), out = [];
   for (const m of matches) {
     if (!m.retired && m.winner && mide(m)) out.push({ id: m.id, t: Date.parse(m.date), y: m.winner === 'a' ? 1 : 0, p: matchProb(elo, m.a.id, m.b.id, m.surface, Date.parse(m.date)) });
     eloStep(elo, ret && m.retired && m.winner && m.sets?.length ? { ...m, retired: false } : m); // ret: el retiro con sets jugados cuenta
@@ -47,9 +47,14 @@ export function compara(A, B) {
 const espn = (tour) => finished(uniqueById([...eloSnapshot(tour), ...resurface(J(`../data/${tour}-history.json`).matches, tour)]));
 /** Los torneos WTA 125 que ESPN trae dentro de la WTA, por año (la lista está en el examen: ESPN no dice la categoría). */
 const de125 = (m) => (EXAMEN.wta125.torneos[m.date.slice(0, 4)] ?? []).some((n) => m.tournament.startsWith(n));
+// La edad de los del Challenger: LiveScore no la trae; por nombre, la de los que ESPN conoce.
+const nacidosCh = (ms) => { const de = nacidos('atp'), une = joinByName(J('../data/atp-history.json').matches.flatMap((m) => [m.a, m.b])); return new Map(ms.flatMap((m) => [m.a, m.b]).flatMap((p) => { const t = de.get(une(p.name)); return t == null ? [] : [[p.id, t]]; })); };
 /** Historia y partidos que se miden de cada liga. `cerrado` usa además LiveScore, como producción. */
 export function datos(liga, cerrado = false) {
-  if (liga === 'challenger') { const ms = finished(uniqueById(challengerSnapshot())); return { matches: ms, mide: (m) => m.level === 'challenger', seed: rankSeed('men', debutantes(ms)) }; }
+  if (liga === 'challenger') { const ms = finished(uniqueById(challengerSnapshot())); return { matches: ms, mide: (m) => m.level === 'challenger', seed: rankSeed('men', debutantes(ms)), nac: nacidosCh(ms) }; }
+  return { ...datosEspn(liga, cerrado), nac: nacidos(liga === 'atp' ? 'atp' : 'wta') };
+}
+function datosEspn(liga, cerrado) {
   if (liga === 'atp') return { matches: cerrado ? finished(uniqueById(mergedHistory(espn('atp'), challengerSnapshot()))) : espn('atp'), mide: (m) => m.level !== 'challenger' && m.level !== 'team' };
   if (!cerrado) return { matches: espn('wta'), mide: liga === 'wta125' ? de125 : () => true };
   const ms = finished(uniqueById(mergedHistory(espn('wta'), circuitSnapshot('women').rows, { level: 'wta125', dedupe: true })));
@@ -65,8 +70,8 @@ export function conCopas(matches, liga) {
 
 /** Todas las comparaciones de una liga en una ventana: cada valor solo, todos juntos y todos menos uno. */
 export function examina(liga, { desde, hasta }, { cerrado = false, congelado = EXAMEN.congelado[liga] } = {}) {
-  const { matches, mide, seed } = datos(liga, cerrado), D = Date.parse(desde), H = Date.parse(hasta), antes = (xs) => xs.filter((m) => Date.parse(m.date) < H), ms = antes(matches);
-  const caso = (o, xs = ms) => walkSlope(pasada(xs, (m) => mide(m) && Date.parse(m.date) >= D - 200 * DAY, { ...BASE[liga], seed, ...o }), D);
+  const { matches, mide, seed, nac } = datos(liga, cerrado), D = Date.parse(desde), H = Date.parse(hasta), antes = (xs) => xs.filter((m) => Date.parse(m.date) < H), ms = antes(matches);
+  const caso = (o, xs = ms) => walkSlope(pasada(xs, (m) => mide(m) && Date.parse(m.date) >= D - 200 * DAY, { ...BASE[liga], seed, nac, ...o }), D);
   const base = caso({}), claves = Object.keys(congelado), sin = (k) => Object.fromEntries(Object.entries(congelado).filter(([c]) => c !== k)), out = [];
   const suma = (nombre, o, xs, contra = base) => { const r = caso(o, xs); out.push({ liga, nombre, ...compara(contra, r), ...score(r) }); return r; };
   for (const k of claves) suma(k, { [k]: congelado[k] });

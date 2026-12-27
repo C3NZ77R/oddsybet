@@ -14,6 +14,7 @@ export const ARCHIVOS = {
   'challenger-elo.json': { nombre: 'Challenger', ultimo: (d) => d.rows.at(-1)?.[1], descanso: ['12-01', '01-10'] },
   'wta125-elo.json': { nombre: 'WTA 125', ultimo: (d) => d.rows.at(-1)?.[1], descanso: ['11-10', '01-20'] },
   'rank-seed.json': { nombre: 'ranking semanal', at: (d) => d.semanas?.at(-1)?.at ?? d.at },
+  'tenis-edades.json': { nombre: 'edades' },
 };
 const descansa = ([a, b], t) => { const md = new Date(t).toISOString().slice(5, 10); return md >= a || md <= b; };
 

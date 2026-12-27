@@ -10,8 +10,8 @@ import { debutantes, rankSeed } from '../lib/challenger.mjs';
 const dia = (iso) => Date.parse(`${iso}T12:00:00Z`);
 const datos = (at, ultimo = at) => (f) => (f === 'rank-seed.json' ? { at: '2025-10-29', semanas: [{ at }] } : f.endsWith('history.json') ? { at, matches: [{ date: ultimo }] } : { at, rows: [['x', ultimo]] });
 
-test('datos viejos: 21 días quietos avisan en los cinco archivos; al día, ninguno', () => {
-  assert.equal(viejos(datos('2026-05-01'), dia('2026-05-22')).length, 5);
+test('datos viejos: 21 días quietos avisan en los seis archivos; al día, ninguno', () => {
+  assert.equal(viejos(datos('2026-05-01'), dia('2026-05-22')).length, 6);
   assert.deepEqual(viejos(datos('2026-05-15'), dia('2026-05-22')), []);
   assert.match(viejos(datos('2026-05-01'), dia('2026-05-22'))[0], /ATP: .* lleva 21 días sin renovarse/);
 });

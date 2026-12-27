@@ -139,7 +139,7 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
       { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
     tennis: [4, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
       { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } },
-      { atp: { sets: 0.5, act: [-0.11, 0.04] }, wta: { sets: 0.5, act: [-0.13, 0.032], newDrop: 250 }, challenger: { newDrop: 200 }, wta125: { sets: 0.5, act: [-0.13, 0.032], newDrop: 250 } }],
+      { atp: { sets: 0.5, act: [-0.11, 0.04], edad: -0.0217 }, wta: { sets: 0.5, act: [-0.13, 0.032], edad: -0.0126, newDrop: 250 }, challenger: { newDrop: 200 }, wta125: { sets: 0.5, act: [-0.13, 0.032], newDrop: 250 } }],
   });
   assert.deepEqual(MODEL_V, { basketball: 2, tennis: 4 });
 });

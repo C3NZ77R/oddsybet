@@ -58,12 +58,15 @@ jobs:
       - run: node scripts/tennis-snapshot.mjs
         timeout-minutes: 10
         continue-on-error: true
+      - run: node scripts/tennis-edades.mjs # fecha de nacimiento de los que aparecieron esta semana
+        timeout-minutes: 5
+        continue-on-error: true
       - run: node scripts/backtest.mjs atp challenger
       - run: node scripts/tennis-backtest.mjs
       - run: node --test
       - name: Subir a main
         run: |
-          archivos="data/challenger-elo.json data/wta125-elo.json data/atp-history.json data/wta-history.json data/rank-seed.json docs/accuracy.json"
+          archivos="data/challenger-elo.json data/wta125-elo.json data/atp-history.json data/wta-history.json data/rank-seed.json data/tenis-edades.json docs/accuracy.json"
           git diff --quiet -- $archivos && exit 0
           git config user.name "Camilo"
           git config user.email "c4milopsd@gmail.com"

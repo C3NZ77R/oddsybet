@@ -13,7 +13,7 @@ test('examen cerrado: antes de abril de 2027, o sin los datos completos, se nieg
   assert.match(listo(v, '2027-02-01T00:00Z', Date.parse('2027-02-02')), /mirarlo antes lo daña/);
   assert.match(listo(v, '2027-03-02T00:00Z', Date.parse('2027-04-02')), /refresca/);
   assert.equal(listo(v, '2027-03-31T20:00Z', Date.parse('2027-04-02')), null);
-  assert.deepEqual(EXAMEN.congelado.challenger, { ret: 1, sets: 0.5, mov: 0.4, newDrop: 200, act: [-0.25, 0.026] }, 'lo congelado no se mueve: es lo que juzga el examen');
+  assert.deepEqual(EXAMEN.congelado.challenger, { ret: 1, sets: 0.5, mov: 0.4, newDrop: 200, act: [-0.25, 0.026], edad: -0.0217 }, 'lo congelado no se mueve: es lo que juzga el examen');
 });
 
 test('compara: por partido, agrupado por semana y con el signo de quien mejora', () => {
