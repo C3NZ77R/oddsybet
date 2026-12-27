@@ -1,0 +1,28 @@
+{
+  "escrito": "2026-12-27",
+  "nota": "Valores congelados ANTES de mirar 2022-2024. Se escogieron mirando 2025 y 2026, así que esos dos años no cuentan como prueba. Lo que no tiene historia (Challenger, WTA 125) se examina una sola vez con enero a marzo de 2027.",
+  "ventanas": {
+    "atras": { "ligas": ["atp", "wta"], "desde": "2022-01-01", "hasta": "2025-01-01" },
+    "ajuste": { "desde": "2022-01-01", "hasta": "2023-01-01" },
+    "prueba": { "desde": "2023-01-01", "hasta": "2025-01-01" },
+    "cerrado": { "ligas": ["challenger", "wta125", "atp", "wta"], "desde": "2027-01-01", "hasta": "2027-04-01" }
+  },
+  "regla": "Los dos modelos con la pendiente móvil de producción, mismos partidos. Diferencia de log-loss por partido con el error agrupado por semana: z <= -2.5 y además Holm (5 %) entre todo lo medido. Cada año por separado tiene que bajar. En los mercados de primer set, hándicap y total de games ninguno empeora más de 0.001, y la calibración (ECE) no sube más de 0.005. Un componente entra si pasa solo y si quitarlo del conjunto empeora.",
+  "congelado": {
+    "atp": { "ret": 1, "sets": 0.5, "mov": 0.4, "act": [-0.11, 0.04] },
+    "wta": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 250, "act": [-0.13, 0.032] },
+    "wta125": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 250, "act": [-0.13, 0.032] },
+    "challenger": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 200, "act": [-0.25, 0.026] }
+  },
+  "significado": {
+    "ret": "los partidos con retiro cuentan (los que no se jugaron, no)",
+    "sets": "el resultado del Elo baja medio punto por la parte de sets que perdió el ganador: 1 - sets * (perdidos / jugados)",
+    "mov": "peso de la diferencia de games (hoy 0.25)",
+    "newDrop": "cuánto más abajo arranca quien aparece cuando la historia ya corre (hoy 100; Challenger 200)",
+    "act": "se suma al logit antes de la pendiente: act[0] * diferencia de ln(1 + dias sin jugar, tope 200) + act[1] * diferencia de partidos en los últimos 30 días"
+  },
+  "comparaciones": {
+    "A, con los valores congelados, 2022 a 2024": ["ret", "sets", "mov", "newDrop (WTA)", "act", "todo", "todo menos cada uno"],
+    "B, encima de lo que entre, ajuste 2022 y prueba 2023-2024": ["debut en la clasificación", "pausa que acerca al promedio", "experiencia en cuadro principal", "misma superficie", "a cinco sets", "K de Grand Slam", "Glicko", "cabeza de serie", "en casa", "edad", "puntaje de games", "sede", "actividad en el primer set", "ajuste logístico semanal", "árboles", "curva en el tiempo"]
+  }
+}
