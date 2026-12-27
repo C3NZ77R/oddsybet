@@ -35,7 +35,7 @@ function rows(n, { seed = 1, market = 'dc', league = 'laliga', few = () => 0, tr
     return { ...row, won: r() < truth(pRaw, row) };
   });
 }
-const used = (sport, params) => ({ version: 1, sports: { [sport]: { status: 'en_uso', ...params } } });
+const used = (sport, params) => ({ version: 1, sports: { [sport]: { status: 'en_uso', ...(sport === 'soccer' && { v: MODEL_V.soccer }), ...params } } });
 
 test('applyModel: sin ajuste en uso devuelve p tal cual', () => {
   const q = { sport: 'soccer', league: 'laliga', market: 'dc', p: 0.8, x: {} };
@@ -76,7 +76,7 @@ test('fitSport: un modelo sobreconfiado (dice 80 %, sale ~70 %) aprende b < 1 y 
   assert.ok(r.nTest > 880 && r.nTest < 990); // 28 de 60 días, en 4 tramos
   assert.equal(r.folds, 4);
   assert.ok(r.gainLo > 0 && r.gainLo < r.gain);
-  const p = applyModel({ sports: { soccer: r } }, { sport: 'soccer', league: 'laliga', market: 'dc', p: 0.8, x: {} });
+  const p = applyModel({ sports: { soccer: { ...r, v: MODEL_V.soccer } } }, { sport: 'soccer', league: 'laliga', market: 'dc', p: 0.8, x: {} });
   assert.ok(p > 0.62 && p < 0.74, `p = ${p}`);
 });
 
@@ -160,8 +160,8 @@ test('fitSport: aprende el sesgo de un lado (el Menos sale más de lo prometido 
 
 test('versión del modelo base: un ajuste de otra versión no se aplica y learnModel sella la vigente', () => {
   assert.ok(MODEL_V.tennis >= 2);
-  assert.deepEqual([versionOf('soccer'), versionOf('tennis')], [1, MODEL_V.tennis]);
-  assert.deepEqual([sameVersion('soccer', undefined), sameVersion('tennis', undefined), sameVersion('tennis', MODEL_V.tennis)], [true, false, true]);
+  assert.deepEqual([versionOf('soccer'), versionOf('tennis'), versionOf('otro')], [MODEL_V.soccer, MODEL_V.tennis, 1]);
+  assert.deepEqual([sameVersion('otro', undefined), sameVersion('tennis', undefined), sameVersion('tennis', MODEL_V.tennis)], [true, false, true]);
   const q = { sport: 'tennis', league: 'atp', market: 'ml', side: 0, p: 0.7, x: {} };
   const old = used('tennis', { markets: { ml: { a: -1, b: 1 } } }); // sin v: aprendido del modelo de antes
   assert.equal(inUse(old, 'tennis'), false);
@@ -170,7 +170,7 @@ test('versión del modelo base: un ajuste de otra versión no se aplica y learnM
   assert.equal(inUse(fresh, 'tennis'), true);
   assert.ok(applyModel(fresh, q) < 0.5);
   const m = learnModel({ soccer: rows(50), tennis: rows(50, { league: 'atp', market: 'ml' }) }, { now: NOW });
-  assert.deepEqual([m.sports.soccer.v, m.sports.tennis.v], [1, MODEL_V.tennis]);
+  assert.deepEqual([m.sports.soccer.v, m.sports.tennis.v], [MODEL_V.soccer, MODEL_V.tennis]);
 });
 
 test('binsOf: acierto del registro por mercado y tramo de 10 puntos de la p mostrada; parseModel lo conserva y descarta los rotos sin tumbar el ajuste', () => {
@@ -276,7 +276,7 @@ test('ajuste simétrico: los dos lados de un mercado suman 1, con el logístico 
       assert.ok(Math.abs(sum(model, market, p, x) - 1) < 2.1e-4, `${market} ${p}: ${sum(model, market, p, x)}`);
     }
   };
-  check({ sports: { soccer: s } });
+  check({ sports: { soccer: { ...s, v: MODEL_V.soccer } } });
   check(used('soccer', { sym: 1, markets: { ml: { a: 0, b: 1, s: 0.3 } }, leagues: { l1: -0.2 }, w: { few: -0.3, abs: 0.1 } }));
   const model = used('soccer', { sym: 1, markets: { ml: { a: 0, b: 1, s: 0.3 } } });
   const q = { sport: 'soccer', league: 'l1', market: 'ml', x: {} };

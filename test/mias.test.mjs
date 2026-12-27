@@ -20,6 +20,7 @@ test('fútbol: resultado, empate no válido, doble oportunidad, goles y hándica
     [f('dnb', 'Local'), 1, 1, 'devuelta'], [f('dnb', 'Visitante'), 2, 0, 'perdida'], [f('dc', 'Local o empate'), 0, 0, 'ganada'], [f('dc', 'Local o visitante'), 0, 0, 'perdida'], [f('dc', 'Empate o visitante'), 1, 0, 'perdida'],
     [f('btts', 'Sí'), 1, 1, 'ganada'], [f('btts', 'No'), 3, 0, 'ganada'], [f('ou', 'Más', 2.5), 2, 1, 'ganada'], [f('ou', 'Menos', 3), 2, 1, 'devuelta'], [f('ah', 'Local', -1), 2, 1, 'devuelta'], [f('ah', 'Visitante', 1.5), 2, 1, 'ganada'],
     [f('ou_home', 'Más', 1.5), 2, 0, 'ganada'], [f('ou_away', 'Más', 0.5), 2, 0, 'perdida'], [f('cs', '2-1'), 2, 1, 'ganada'], [f('cs', '1-1'), 2, 1, 'perdida'],
+    [f('wtn_home', 'Sí'), 2, 0, 'ganada'], [f('wtn_home', 'Sí'), 2, 1, 'perdida'], [f('wtn_home', 'No'), 0, 0, 'ganada'], [f('wtn_away', 'Sí'), 0, 1, 'ganada'], [f('wtn_away', 'No'), 0, 1, 'perdida'], [f('ou_t1', 'Más', 0.5), 2, 1, null],
   ];
   for (const [j, l, v, e] of casos) assert.equal(califica(j, fin(l, v)), e, `${j.mercado} ${j.seleccion} ${j.linea ?? ''} con ${l}-${v}`);
 });

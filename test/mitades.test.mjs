@@ -25,6 +25,13 @@ test('da lo mismo que jugar el partido 200.000 veces', () => {
   }
   for (const [k, p] of [['descanso', m.descanso.local], ['voltea', m.descansoFinal['visitante/local']], ['primero', m.primero.local], ['algun', m.algunTiempo.local], ['mas', m.masDescanso[1.5]]]) cerca(v[k] / N, p, 0.005, k);
 });
+test('mitadesDe: lo que ya es un mercado (primer gol, goles del primer tiempo) va con ese mismo número', () => {
+  const de = (t1, p1x2) => marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.1, t1, p1x2 }).map((x) => ({ key: x.key, opciones: x.selections.map((s) => ({ nombre: s.name, p: s.p, linea: s.line ?? 0 })) }));
+  const ms = de(0.45, [0.48, 0.27, 0.25]), x = mitadesDe('epl', ms), t = ms.filter((m) => m.key === 'ou_t1'), gol = ms.find((m) => m.key === 'first_goal').opciones;
+  assert.deepEqual([x.masDescanso[0.5], x.masDescanso[1.5]], t.map((m) => m.opciones[0].p)); assert.deepEqual([x.primero.local, x.primero.nadie, x.primero.visitante], gol.map((o) => o.p));
+  const sin = mitadesDe('epl', de()); assert.ok(Math.abs(sin.masDescanso[0.5] - x.masDescanso[0.5]) < 0.02, 'la cuenta propia queda cerca de la publicada');
+});
+
 test('mitadesDe: desde los mercados publicados; sin 1X2 o sin total no se dice nada', () => {
   const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.1 }).map((x) => ({ key: x.key, opciones: x.selections.map((s) => ({ nombre: s.name, p: s.p, linea: s.line ?? 0 })) })), x = mitadesDe('epl', ms);
   const local = ms.find((k) => k.key === '1x2').opciones[0].p;

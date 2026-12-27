@@ -51,6 +51,7 @@ const MARKETS = {
     { key: 'ou', label: 'Total de goles 2.5', selections: [sel('Más', 0.48, { line: 2.5 }), sel('Menos', 0.52, { line: 2.5 })] },
     { key: 'ou', label: 'Total de goles 3.5', selections: [sel('Más', 0.25, { line: 3.5 }), sel('Menos', 0.75, { line: 3.5 })] },
     { key: 'btts', label: 'Ambos marcan', selections: [sel('Sí', 0.47), sel('No', 0.53)] },
+    { key: 'corners_ou', label: 'Total de córners 9.5', selections: [sel('Más', 0.51, { line: 9.5 }), sel('Menos', 0.49, { line: 9.5 })] },
     { key: 'ah', label: 'Hándicap asiático local -0.75', selections: [sel('Local', 0.38, { line: -0.75 }), sel('Visitante', 0.62, { line: 0.75 })] },
     { key: 'ah', label: 'Hándicap asiático local -0.25', selections: [sel('Local', 0.49, { line: -0.25 }), sel('Visitante', 0.51, { line: 0.25 })] },
     { key: 'cs', label: 'Marcador exacto', selections: [sel('1-0', 0.13), sel('1-1', 0.12), sel('2-0', 0.1), sel('0-0', 0.09), sel('2-1', 0.08)] },
@@ -157,6 +158,7 @@ test('game_markets: con market devuelve todas las líneas de ese mercado; con ga
   const ou = await tools.game_markets({ league: 'colombia', team: 'nacional', market: 'ou' });
   assert.deepEqual(ou.markets.map((m) => m.market), ['Total de goles 1.5', 'Total de goles 2.5', 'Total de goles 3.5']);
   assert.equal(ou.markets[1].options[0], 'Más: 48 % · justa 2.08 · Oddsy 1.98');
+  assert.deepEqual((await tools.game_markets({ league: 'colombia', team: 'nacional', market: 'corners' })).markets.map((m) => m.market), ['Total de córners 9.5']);
   calls.length = 0;
   const byId = await tools.game_markets({ league: 'colombia', gameId: 'c1' });
   assert.equal(byId.game, 'Atlético Nacional vs Millonarios');

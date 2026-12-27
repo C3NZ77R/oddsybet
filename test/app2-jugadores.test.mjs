@@ -19,7 +19,7 @@ const PALMER = persona('296395', 'Cole Palmer', CHE, 'M', '10'), DURANT = person
 // 30 juegos, uno cada dos días hacia atrás desde ayer
 const bitacora = (a, stats, n = 30, desde = NOW - DIA) => ({ athlete: a, games: Array.from({ length: n }, (_, i) => ({ eventId: String(9000 + i), date: iso(desde - i * 2 * DIA), season: 2027, opp: { id: OKC.id, abbr: 'OKC' }, home: i % 2 === 0, result: i % 3 ? 'W' : 'L', teamScore: 2, oppScore: 1, minutes: stats(i).min ?? null, stats: stats(i) })) });
 const nada = async () => [];
-const base = { juegos: nada, props: async () => ({ data: [] }), plantilla: nada, lesiones: nada, log: async () => { throw Object.assign(new Error('ESPN respondió 404'), { status: 404 }); }, equipo: async () => null, equipos: async () => new Map(), alineacion: async () => { throw new Error('sin fila'); },
+const base = { juegos: nada, props: async () => ({ data: [] }), plantilla: nada, lesiones: nada, log: async () => { throw Object.assign(new Error('ESPN respondió 404'), { status: 404 }); }, equipo: async () => null, equipos: async () => new Map(), alineacion: async () => { throw new Error('sin fila'); }, hoy: async () => null,
   libro: async () => null, mercados: async () => ({ data: [] }), ranking: nada, elo: async () => ({ ratings: new Map() }), forma: async () => ({ singles: [], doubles: [] }), circuito: async () => ({ singles: [], doubles: [] }), nombres: () => ({}) };
 const solo = (liga, g) => async (l, d) => (l === liga && d === '20261227' ? [g] : []);
 const FUTBOL = { ...base, juegos: solo('epl', EPL), plantilla: async (l, t) => (t === CHE.id ? [PALMER] : []), props: async () => ({ data: [...prop(EPL, PALMER, 'shots', 'count', 2.5, 0.46, 2.6, 2.9), ...prop(EPL, PALMER, 'yc', 'binary', 0.5, 0.2, 0.2, 0.16)] }) };

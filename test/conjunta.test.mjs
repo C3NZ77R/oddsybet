@@ -14,6 +14,15 @@ test('fútbol: gana local y Más 2.5 sale de la grilla, no de multiplicar', () =
   cerca(r.p, 0.3831, 1e-3); cerca(r.producto, 0.3173, 1e-3);
 });
 
+test('fútbol: gana sin que le marquen y marcador exacto también se cuentan', () => {
+  const c = celdasFutbol(1.6, 1.1), wtn = { key: 'wtn_home', lado: 0 }, uno = { key: 'cs', lado: 0, nombre: '1-0' };
+  cerca(conjunta('soccer', c, [wtn, L]).p, conjunta('soccer', c, [wtn]).p); // si gana sin que le marquen, gana
+  cerca(conjunta('soccer', c, [wtn, { key: 'btts', lado: 0 }]).p, 0); // y no pueden marcar los dos
+  cerca(conjunta('soccer', c, [uno, wtn]).p, conjunta('soccer', c, [uno]).p);
+  assert.equal(conjunta('soccer', c, [{ key: 'cs', lado: 9, nombre: 'Otro' }, L]), null);
+  assert.equal(conjunta('soccer', c, [{ key: 'ou_t1', lado: 0, linea: 0.5 }, L]), null);
+});
+
 test('sueltas: contar los finales da lo mismo que cada mercado publicado, en los tres deportes', () => {
   const casos = [['soccer', celdasFutbol(1.6, 1.1), marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.1 })], ['tennis', celdasTenis(0.63, 3, { c: 0.64, sigma: 0.04 }), marketsFor('tennis', { kind: 'tennis', dist: matchDistFrom(0.63, 3, { c: 0.64, sigma: 0.04 }) })]];
   let vistos = 0;

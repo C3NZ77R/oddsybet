@@ -37,8 +37,8 @@ export const STATS = {
     { key: 'assists', label: 'A', name: 'Asistencias', market: 'player_assists' },
     { key: 'shots', label: 'TIROS', name: 'Tiros', market: 'player_shots' },
     { key: 'sot', label: 'TAP', name: 'Tiros a puerta', market: 'player_shots_on_target' },
-    { key: 'fc', label: 'FC', name: 'Faltas cometidas' },
-    { key: 'fs', label: 'FR', name: 'Faltas recibidas' },
+    { key: 'fc', label: 'FC', name: 'Faltas cometidas', market: 'player_fouls' },
+    { key: 'fs', label: 'FR', name: 'Faltas recibidas', market: 'player_fouls_drawn' },
     { key: 'yc', label: 'TA', name: 'Tarjetas amarillas', market: 'player_to_receive_card' },
   ],
   // Por partido, desde el marcador en sets (sin props de mercado: el tenis se cotiza con matchDist).

@@ -340,6 +340,9 @@ test('comun: el tenista por su nombre corto, la línea en 0 y los tiros de esqui
   assert.equal(t({ key: 'win_set', label: 'J. Sinner gana al menos un set', nombre: 'No' }), 'Sinner no gana ningún set');
   assert.equal(f({ key: 'ah', nombre: 'Visitante', linea: 0 }), 'Gana Chelsea (si empatan, te devuelven)');
   assert.equal(f({ key: 'corners_away_ou', nombre: 'Más', linea: 4.5 }), 'Chelsea: más de 4,5 tiros de esquina');
+  assert.equal(f({ key: 'fouls_1x2', nombre: 'Local' }), 'Coventry City: más faltas');
+  assert.deepEqual([f({ key: 'ou_t1', nombre: 'Más', linea: 0.5 }), f({ key: 'first_goal', nombre: 'Visitante' }), f({ key: 'first_goal', nombre: 'Ninguno' }), f({ key: 'wtn_home', nombre: 'Sí' }), f({ key: 'wtn_away', nombre: 'No' })],
+    ['Más de 0,5 goles en el primer tiempo', 'Chelsea marca primero', 'No hay goles', 'Coventry City gana sin que le marquen', 'Chelsea no gana, o le marcan']);
   assert.equal(equipoDe({ id: 1, name: 'X', score: 'abc' }, 'epl').puntos, null);
 });
 

@@ -79,6 +79,8 @@ test('binarios: la tasa se encoge hacia la base; sin configuración o con k 0 no
   assert.ok(SHRINK.basketball.dd.k > 0 && SHRINK.basketball.td.k === 0);
 });
 
+import { BASE, PESO, PESO_FALTAS } from '../lib/props-futbol.mjs';
+
 test('fútbol: «recibe tarjeta» es Bernoulli con la tasa encogida hacia la de su posición, no un conteo de Poisson', () => {
   const ctx = { league: 'epl', gameId: 'g1', start: '2026-12-20T15:00Z', team: 'ARS', opp: 'CHE' };
   // 20 partidos: amarilla en 5 y una roja directa (sin amarilla) en otro → tarjeta en 6 de 20.
@@ -87,14 +89,16 @@ test('fútbol: «recibe tarjeta» es Bernoulli con la tasa encogida hacia la de 
   const card = (pos) => playerProps(log(pos), 'soccer', ctx).filter((p) => p.market === 'player_to_receive_card');
   const d = card('D');
   assert.deepEqual(d.map((p) => [p.side, p.line, p.kind]), [['Over', 0.5, 'binary'], ['Under', 0.5, 'binary']]);
-  const cfg = SHRINK.soccer.yc, m = propLine(log('D').games.map((g) => (g.stats.yc > 0 || g.stats.rc > 0 ? 1 : 0)), 'binary').mean;
-  near(d[0].p, (20 * m + cfg.k * cfg.pos.D) / (20 + cfg.k));
+  const de = (p) => BASE.yc[p][0], m = propLine(log('D').games.map((g) => (g.stats.yc > 0 || g.stats.rc > 0 ? 1 : 0)), 'binary').mean, k = PESO.yc;
+  // Sin faltas en el registro, la base de su posición baja a la mitad (PESO_FALTAS).
+  const p = (pos) => (20 * m + k * de(pos) * (1 - PESO_FALTAS)) / (20 + k);
+  near(d[0].p, p('D'));
   near(d[0].p + d[1].p, 1);
-  assert.ok(d[0].p > cfg.pos.D && d[0].p < m, `p ${d[0].p}`); // entre la base de su posición y lo observado
+  assert.ok(d[0].p < m, `p ${d[0].p}`); // entre la base de su posición y lo observado
   assert.ok(card('G')[0].p < d[0].p); // el arquero parte de una base más baja
-  near(card('X')[0].p, (20 * m + cfg.k * cfg.base) / (20 + cfg.k)); // posición desconocida: la base global
+  near(card('X')[0].p, p('M')); // posición desconocida: la de los volantes, que es la del medio
   // Los goles siguen como conteo.
-  const scorer = playerProps({ athlete: { id: '9', pos: 'F' }, games: Array.from({ length: 12 }, (_, i) => ({ stats: { goals: i % 3 === 0 ? 1 : 0 } })) }, 'soccer', ctx);
+  const scorer = playerProps({ athlete: { id: '9', pos: 'F' }, games: Array.from({ length: 12 }, (_, i) => ({ stats: { goals: i % 3 === 0 ? 1 : 0, shots: 1 } })) }, 'soccer', ctx); // con un remate: una fila toda en cero sería la banca
   assert.equal(scorer.find((p) => p.stat === 'goals').kind, 'count');
 });
 

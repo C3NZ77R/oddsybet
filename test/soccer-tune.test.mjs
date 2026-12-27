@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shrinkBtts, shrinkRatio, tuneSoccer, BTTS_K, BTTS_BASE, BTTS_BASE_DEFAULT, RATIO_SHRINK, LEAGUE_RHO } from '../lib/soccer-tune.mjs';
+import { shrinkBtts, shrinkRatio, shrinkTotal, tuneSoccer, BTTS_K, BTTS_BASE, BTTS_BASE_DEFAULT, RATIO_SHRINK, LEAGUE_RHO, TOTAL_SHRINK } from '../lib/soccer-tune.mjs';
+import { CONSERVA, puntoDePartida } from '../lib/soccer-prior.mjs';
+import { ratingsFromResults } from '../lib/ratings.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { predict } from '../scripts/backtest.mjs';
 import { bttsBases, leagueRhos, lossesOf, passes, seasonWindows } from '../scripts/team-lab.mjs';
@@ -28,6 +30,28 @@ test('constantes: lo que no mejoró fuera de muestra está apagado', () => {
   assert.equal(RATIO_SHRINK, 1);
   assert.deepEqual(LEAGUE_RHO, {});
   assert.ok(BTTS_K > 0 && BTTS_K < 1);
+});
+
+test('total encogido: la suma va a mitad de camino hacia la media de la liga y la razón de goles no cambia', () => {
+  assert.equal(TOTAL_SHRINK, 0.5);
+  near(shrinkTotal(3.5, 2.7), 3.1);
+  assert.equal(shrinkTotal(3.5, undefined), 3.5); // sin media de liga no hay a dónde encoger
+  const t = tuneSoccer({ ...M, avgT: 2.3 }, 'epl');
+  near(t.lh + t.la, 2.5);
+  near(t.lh / t.la, 1.9 / 0.8);
+  near(tuneSoccer({ ...M, avgT: 2.3 }, 'epl', { totalK: 1 }).lh, 1.9);
+});
+
+test('puntoDePartida: el nivel terminado justo antes del historial, a la mitad; sin nivel que sirva, null', () => {
+  const niveles = { epl: [{ y: 2023, hasta: '2024-05-19T15:00Z', teams: { A: [1.6, 0.6], B: [0.7, 1.4] } }, { y: 2024, hasta: '2025-05-25T15:00Z', teams: { A: [9, 9] } }] };
+  const rs = [{ id: '1', date: '2024-08-16T19:00Z', homeId: 'A', awayId: 'B', homeScore: 1, awayScore: 1 }, { id: '2', date: '2025-08-16T19:00Z', homeId: 'B', awayId: 'C', homeScore: 0, awayScore: 0 }];
+  const c = puntoDePartida('epl', rs, niveles);
+  near(c('A').gf, 1 + CONSERVA * 0.6), near(c('A').ga, 1 - CONSERVA * 0.4);
+  assert.equal(c('C'), undefined); // recién llegado: sigue como antes
+  assert.equal(puntoDePartida('laliga', rs, niveles), null);
+  assert.equal(puntoDePartida('epl', rs.map((r) => ({ ...r, date: '2027-08-16T19:00Z' })), niveles), null); // archivo viejo
+  const de = (centers) => ratingsFromResults(rs, { sport: 'soccer', league: 'epl', asOf: Date.parse('2025-09-01'), ...(centers && { centers }) }).teams.get('A').gf;
+  assert.ok(de(c) > de(null) * 1.1);
 });
 
 test('tuneSoccer: solo toca el modelo de fútbol; base de la liga o la de respaldo', () => {

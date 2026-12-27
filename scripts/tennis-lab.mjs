@@ -7,7 +7,7 @@
 //      node scripts/tennis-lab.mjs --pendiente   (pendiente móvil contra la cruda y la fija, en las cuatro ligas)
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { finished, uniqueById, eloStep, matchProb, eloSnapshot, idsByName, SURFACE } from '../lib/tennis.mjs';
+import { finished, uniqueById, ELO, eloStep, matchProb, eloSnapshot, idsByName, SURFACE } from '../lib/tennis.mjs';
 import { challengerSnapshot, circuitSnapshot, NEW_DROP, calibrate, mergedHistory, rankSeed, SEED } from '../lib/challenger.mjs';
 import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
@@ -31,12 +31,12 @@ export function window(circuit, name, { sealed = false } = {}) {
 }
 
 // Una pasada cronológica: cada partido de un tramo se predice con el Elo de ese momento; después actualiza el Elo.
-// opts llega a eloStep y matchProb (la variante); sin opts, el modelo publicado.
-export function predictWith(matches, inWin, { opts, newDrop, seed } = {}) {
-  const elo = Object.assign(new Map(), newDrop != null && { newDrop }, seed && { seed });
+// opts llega a eloStep (la variante); par, lo propio del circuito (ELO de lib/tennis.mjs); sin nada, el Elo de base.
+export function predictWith(matches, inWin, { opts, newDrop, seed, par } = {}) {
+  const elo = Object.assign(new Map(), par && { par }, newDrop != null && { newDrop }, seed && { seed });
   const out = [];
   for (const m of matches) {
-    if (!m.retired && m.winner && inWin(m)) out.push({ id: m.id, p: matchProb(elo, m.a.id, m.b.id, m.surface, opts), y: m.winner === 'a' ? 1 : 0, t: Date.parse(m.date) });
+    if (!m.retired && m.winner && inWin(m)) out.push({ id: m.id, p: matchProb(elo, m.a.id, m.b.id, m.surface, Date.parse(m.date)), y: m.winner === 'a' ? 1 : 0, t: Date.parse(m.date) });
     eloStep(elo, m, opts);
   }
   return out;
@@ -62,6 +62,8 @@ export function score(preds, slope = 1) {
   };
 }
 
+// Error estándar de una pendiente: 1/√Σ logit(p)²·q(1−q), con q la p ya calibrada.
+export const slopeSe = (preds, c) => 1 / Math.sqrt(preds.reduce((s, { p }) => { const z = Math.log(p / (1 - p)), q = calibrate(p, c); return s + z * z * q * (1 - q); }, 0));
 export const slopeFit = bestSlope; // la rejilla común (0.4 a 1.4) de lib/tennis-slope.mjs
 
 // PRNG con semilla (mulberry32): el bootstrap da lo mismo cada vez.
@@ -95,13 +97,15 @@ export function bootDiff(a, b, n = 1000, seed = 1) {
 }
 
 // Regla de entrada: ATP y Challenger bajan ≥ 0.001; WTA no sube más de 0.0005; algún intervalo entero bajo 0; la
-// pendiente de cada circuito igual o más cerca de 1. results[c] = { diff, lo, hi, slopeOld, slopeNew }.
+// pendiente de cada circuito no se aleja de 1 más que su error estándar (slopeSe). Antes pedía «igual o más cerca» y habría
+// rechazado una mejora clara de la ATP porque la pendiente pasó de 0,99 a 1,04 con un error de 0,05: puro azar.
+// results[c] = { diff, lo, hi, slopeOld, slopeNew, slopeSe }.
 export function passes(results) {
   const { atp, challenger, wta } = results;
   if (!(atp.diff <= -0.001 && challenger.diff <= -0.001)) return false;
   if (wta && wta.diff > 0.0005) return false;
   if (![atp, challenger, wta].filter(Boolean).some((r) => r.hi < 0)) return false;
-  return [atp, challenger, wta].filter(Boolean).every((r) => Math.abs(1 - r.slopeNew) <= Math.abs(1 - r.slopeOld) + 1e-9);
+  return [atp, challenger, wta].filter(Boolean).every((r) => Math.abs(1 - r.slopeNew) <= Math.abs(1 - r.slopeOld) + (r.slopeSe ?? 0) + 1e-9);
 }
 
 // ---------- datos ----------
@@ -111,8 +115,8 @@ async function circuits() {
   const atpFull = await read('atp'), wtaFull = await read('wta');
   return {
     // El ATP de producción: con el Challenger (Task 4, ya en el modelo).
-    atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))) },
-    wta: { matches: finished(uniqueById([...eloSnapshot('wta'), ...wtaFull])) },
+    atp: { matches: finished(uniqueById(mergedHistory([...eloSnapshot('atp'), ...atpFull], challengerSnapshot()))), par: ELO.atp },
+    wta: { matches: finished(uniqueById([...eloSnapshot('wta'), ...wtaFull])), par: ELO.wta, newDrop: ELO.wta.newDrop },
     // El Challenger de producción: con la siembra por ranking (lib/challenger.mjs: SEED).
     challenger: { matches: finished(uniqueById(challengerSnapshot())), newDrop: NEW_DROP, seed: rankSeed('men', challengerSnapshot().flatMap((m) => [m.a, m.b])) },
   };
@@ -124,17 +128,17 @@ export function compare(c, circuit, variant, { test = 'dev', sealed = false, tes
   const inTest = testWin ?? window(circuit, test, { sealed });
   // Una historia alterna puede traer su propio arranque: { matches, newDrop, seed } en vez de la lista sola.
   const run = (opts, alt = c) => {
-    const { matches: ms, newDrop, seed } = Array.isArray(alt) ? { ...c, matches: alt } : alt;
-    const f = predictWith(ms, fit, { opts, newDrop, seed });
-    const t = predictWith(ms, inTest, { opts, newDrop, seed });
+    const { matches: ms, newDrop, seed, par } = Array.isArray(alt) ? { ...c, matches: alt } : alt;
+    const f = predictWith(ms, fit, { opts, newDrop, seed, par });
+    const t = predictWith(ms, inTest, { opts, newDrop, seed, par });
     const slope = slopeFit(f);
-    return { slope, preds: t.map((r) => ({ ...r, p: calibrate(r.p, slope) })), m: score(t, slope) };
+    return { slope, se: slopeSe(f, slope), preds: t.map((r) => ({ ...r, p: calibrate(r.p, slope) })), m: score(t, slope) };
   };
   // Una variante de datos ({ data: 'unido' }) cambia la historia del circuito que la tenga; los demás quedan iguales.
   const old = run(undefined);
   const neu = variant === undefined ? old : variant.data ? (c[variant.data] ? run(undefined, c[variant.data]) : old) : run(variant);
   const boot = bootDiff(old.preds, neu.preds);
-  return { n: old.m.n, old: old.m, neu: neu.m, slopeOld: old.slope, slopeNew: neu.slope, diff: boot.mean, lo: boot.lo, hi: boot.hi };
+  return { n: old.m.n, old: old.m, neu: neu.m, slopeOld: old.slope, slopeNew: neu.slope, slopeSe: neu.se, diff: boot.mean, lo: boot.lo, hi: boot.hi };
 }
 
 // Variantes: lo que se compara contra el modelo publicado. Los valores salen de --ajustar (solo el tramo de ajuste).
@@ -222,7 +226,7 @@ function slopes(data) {
   for (const [k, c] of Object.entries({ ...data, wta125: w125 })) {
     const [since, from] = SLOPE_FROM[k];
     const lvl = k === 'challenger' ? (m) => m.level === 'challenger' : k === 'wta125' ? (m) => m.level === 'wta125' : (m) => m.level !== 'challenger';
-    const r = slopeReport(predictWith(c.matches, (m) => lvl(m) && m.date >= since, { newDrop: c.newDrop, seed: c.seed }), Date.parse(from));
+    const r = slopeReport(predictWith(c.matches, (m) => lvl(m) && m.date >= since, { newDrop: k === 'wta125' ? ELO.wta125.newDrop : c.newDrop, seed: c.seed, par: k === 'wta125' ? ELO.wta125 : c.par }), Date.parse(from));
     console.log(`${k.padEnd(10)} n=${r.n} desde ${from}  log-loss cruda ${r.raw.toFixed(4)}  fija (${r.fixed}) ${r.fixedLL.toFixed(4)}  móvil ${r.rolling.toFixed(4)}  pendiente de hoy ${r.now}`);
   }
 }

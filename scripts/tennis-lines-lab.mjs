@@ -6,7 +6,7 @@
 // Lo decidido con esto está en LINE_BY, LINE_BY_LEAGUE y HCP_SLOPE (lib/markets.mjs).
 // Uso: node scripts/tennis-lines-lab.mjs (sin red: data/*.json). Tarda un par de minutos (matchDistFrom por cada p).
 import { readFile } from 'node:fs/promises';
-import { eloSnapshot, finished, uniqueById, matchDistFrom, shapeOf, resurface } from '../lib/tennis.mjs';
+import { eloSnapshot, finished, uniqueById, matchDistFrom, shapeOf, resurface, nuevoElo } from '../lib/tennis.mjs';
 import { challengerSnapshot, circuitSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { marketsFor, picksOf } from '../lib/markets.mjs';
 import { publishable } from '../lib/pricing.mjs';
@@ -57,10 +57,10 @@ const ch = uniqueById(challengerSnapshot()), w125 = finished(uniqueById(mergedHi
 const is125 = (m) => m.level === 'wta125' || m.ls != null;
 let LEAGUE = null; // la liga que se está midiendo
 const LEAGUES = {
-  atp: { ms: atpMs, elo: () => new Map(), fit: (m) => m.level !== 'challenger' && year(m) === 2025, test: (m) => m.level !== 'challenger' && year(m) === 2026 },
-  wta: { ms: wtaMs, elo: () => new Map(), fit: (m) => year(m) === 2025, test: (m) => year(m) === 2026 },
+  atp: { ms: atpMs, elo: () => nuevoElo('atp'), fit: (m) => m.level !== 'challenger' && year(m) === 2025, test: (m) => m.level !== 'challenger' && year(m) === 2026 },
+  wta: { ms: wtaMs, elo: () => nuevoElo('wta'), fit: (m) => year(m) === 2025, test: (m) => year(m) === 2026 },
   challenger: { ms: ch, elo: () => circuitElo('men', challengerSnapshot()), fit: (m) => m.level === 'challenger' && m.date < '2026-05-01' && m.date >= '2025-05-01', test: (m) => m.level === 'challenger' && m.date >= '2026-05-01' },
-  wta125: { ms: w125, elo: () => new Map(), fit: (m) => is125(m) && m.date < '2026-05-01' && m.date >= '2025-05-01', test: (m) => is125(m) && m.date >= '2026-05-01' },
+  wta125: { ms: w125, elo: () => nuevoElo('wta125'), fit: (m) => is125(m) && m.date < '2026-05-01' && m.date >= '2025-05-01', test: (m) => is125(m) && m.date >= '2026-05-01' },
 };
 const MEAN = { games: 'mean', hcp: 'mean' }, MEDIAN = { games: 'median', hcp: 'median' };
 for (const [id, L] of Object.entries(LEAGUES)) {
