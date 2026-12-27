@@ -3,7 +3,26 @@
 //   authFetch(url, init) → fetch normal; con 401 «sesion» renueva (POST /api/auth/refresh) y repite una vez.
 //   Si no hay forma de seguir, avisa con el evento 'oddsy:auth' ({ detail: 'out' | 'perfil' }) y app.js lleva a entrar.
 
-let current; // undefined: sin preguntar · null: sin sesión · { user, account, needsProfile, terms }
+// Entrar, crear la cuenta y el perfil se hacen en la versión nueva (/): las pantallas de aquí no saben de usuario ni apodo.
+const NUEVAS = { entrar: 'entrar', registro: 'entrar-crear', recuperar: 'entrar-olvide', 'cuenta/perfil': 'entrar-datos', 'cuenta/nueva-clave': 'entrar-nueva' };
+export function enLaNueva(hash) {
+  const r = hash.match(/^#\/(entrar|registro|recuperar|cuenta(?:\/[\w-]*)?)\/?(?:\?|$)/)?.[1];
+  return r ? `/#${NUEVAS[r] ?? 'cuenta'}` : null;
+}
+let going = false;
+if (globalThis.location && globalThis.addEventListener) {
+  const go = (e) => {
+    const to = enLaNueva(location.hash);
+    if (!to) return;
+    going = true;
+    e?.stopImmediatePropagation(); // este oyente va antes que el router de app.js, que cambiaría la dirección otra vez
+    location.replace(to);
+  };
+  addEventListener('hashchange', go);
+  go();
+}
+
+let current; // undefined: sin preguntar · null: sin sesión · { user, account, needsProfile }
 let pending = null;
 let refreshing = null;
 const listeners = new Set();
@@ -14,12 +33,16 @@ async function readCode(res) {
 }
 
 export async function load({ fresh = false } = {}) {
+  if (going) return new Promise(() => {}); // ya va para la versión nueva
   if (current !== undefined && !fresh) return current;
   pending ??= (async () => {
     try {
       const res = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
       if (res.status === 401) current = null;
-      else if (res.ok) current = await res.json();
+      else if (res.ok) {
+        const yo = await res.json(); // la forma nueva (docs/oddsy-2.md) en la que usan estas pantallas
+        current = { user: { email: yo.correo, providers: yo.metodos }, account: { birthdate: yo.nacimiento, marketing: yo.marketing }, needsProfile: !yo.completo };
+      }
       else {
         const body = await res.json().catch(() => ({}));
         throw Object.assign(new Error(body.error || `El servidor respondió ${res.status}.`), { status: res.status, code: body.code });

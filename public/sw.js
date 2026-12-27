@@ -1,15 +1,21 @@
-// Service worker de Oddsy: caché sin conexión, avisos de las apuestas seguidas, el pantallazo o el texto compartido desde
-// otra app (share_target del manifiesto), avisos de versión nueva, reintentos sin red y precarga de los picks del día.
+// Service worker de Oddsy: caché sin conexión, avisos (cuotas y apuestas seguidas), el pantallazo o el texto compartido
+// desde otra app (share_target del manifiesto), versión nueva, reintentos sin red y precarga de las jugadas del día.
 //
+// Dos páginas en el mismo sitio: / (Oddsy 2.0) y /clasica.html (la versión anterior, rutas #/liga/vista).
 // Cachés por versión: scripts/build.mjs estampa VERSION (hash de public/) y PRECACHE en cada despliegue. Con VERSION
-// 'dev' (local, sin build) lo estático va primero a la red para no servir código viejo mientras se programa.
+// 'dev' (local, sin build) todo va primero a la red para no servir código viejo mientras se programa.
 // Los mismos nombres usa takeSharedTicket en track.js.
 const VERSION = 'dev';
-const PRECACHE = ['/', '/offline.html'];
+const PRECACHE = ['/', '/clasica.html', '/offline.html'];
+// Las páginas de la app: salen de la misma versión que sus módulos.
+const PAGES = { '/': '/', '/index.html': '/', '/clasica.html': '/clasica.html' };
 const SHARE_PATH = '/compartir-ticket', SHARE_CACHE = 'oddsy-share', SHARED_TICKET = '/ticket-compartido', SHARED_TEXT = '/ticket-compartido-texto';
-const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api', API_MAX = 60;
-// Lo que nunca se guarda: en vivo cambia cada segundo, el chat y el seguimiento son personales.
-const NO_CACHE = /^\/api\/(live|plays|chat|track|picklog|betano|health|rum|errors)/;
+// API_CACHE lleva número: en la primera («oddsy-api») el service worker anterior pudo guardar lo de la cuenta, y al activar se borra.
+const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api-2', API_MAX = 80;
+// Lo que nunca se guarda: en vivo cambia cada segundo; la cuenta, el chat y el seguimiento son personales.
+const NO_CACHE = /^\/api\/(live|plays|chat|track|picklog|betano|health|rum|errors|auth|cuenta|app\/marcadores)/;
+// Los avisos de apuestas seguidas no traen otra dirección: viven en la versión clásica.
+const BETS_URL = '/clasica.html#/mis-apuestas';
 const KV_DB = 'oddsy-sw', OUTBOX = 'oddsy-outbox';
 // Lo que en la CDN dura media hora o más (server.mjs, EDGE_S): si la copia guardada es reciente se muestra al instante y
 // se renueva por detrás, sin esperar a la red (con mala señal, antes se esperaba hasta 15 s). [ruta, edad máxima en ms]
@@ -19,9 +25,11 @@ self.addEventListener('install', (event) => {
   // Sin skipWaiting en una versión nueva: la página muestra «Hay una versión nueva» y lo pide (message SKIP_WAITING),
   // así nunca se mezclan módulos de dos despliegues. La primera instalación sí entra directo.
   event.waitUntil((async () => {
-    const cache = await caches.open(STATIC_CACHE);
-    await cache.addAll(PRECACHE).catch(() => {}); // sin red al instalar: se llena con el uso
-    if (!self.registration?.active) await self.skipWaiting();
+    const cache = await caches.open(STATIC_CACHE), files = PRECACHE.map((u) => new Request(u, { cache: 'no-cache' }));
+    // Actualización: entra completa o no entra (si falla un archivo, sigue la versión anterior y se intenta otra vez).
+    if (self.registration?.active) return cache.addAll(files);
+    await Promise.all(files.map((f) => cache.add(f).catch(() => {}))); // primera vez y con mala señal: lo que falte se llena con el uso
+    await self.skipWaiting();
   })());
 });
 // Sin claim(), la página que activó los avisos no queda controlada hasta recargar y navigate() del clic falla.
@@ -41,14 +49,16 @@ self.addEventListener('fetch', (event) => {
   const req = event.request, url = new URL(req.url);
   if (req.method === 'POST' && url.pathname === SHARE_PATH) return event.respondWith(shared(req));
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // POST, CDN de terceros: directo a la red
+  // Los videos pesan y el reproductor los pide por trozos (Range → 206, que Cache Storage no guarda): los lleva el navegador.
+  if (url.pathname.startsWith('/v2/video/') || req.headers.has('range')) return;
   if (url.pathname.startsWith('/api/')) {
     if (NO_CACHE.test(url.pathname)) return;
     // «Actualizar» y los refrescos piden cache: 'no-cache' (api.js): esos van siempre a la red.
     const fresh = SWR.find(([rx]) => rx.test(url.pathname))?.[1];
     if (fresh && req.cache !== 'no-cache' && req.cache !== 'reload') return event.respondWith(staleWhileRevalidate(event, req, fresh));
-    return event.respondWith(networkFirst(req, API_CACHE, API_MAX));
+    return event.respondWith(networkFirst(req, API_CACHE, API_MAX, event));
   }
-  if (req.mode === 'navigate') return event.respondWith(page(req));
+  if (req.mode === 'navigate') return event.respondWith(page(req, url));
   if (VERSION === 'dev') return event.respondWith(networkFirst(req, STATIC_CACHE));
   event.respondWith(cacheFirst(req));
 });
@@ -64,26 +74,29 @@ async function shared(req) {
     const text = [form.get('title'), form.get('text'), form.get('url')].filter((v) => typeof v === 'string' && v.trim()).join('\n').slice(0, 4000);
     if (text) await cache.put(SHARED_TEXT, new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } }));
   }
-  return Response.redirect(new URL('/#/mis-apuestas', self.location.origin).href, 303);
+  return Response.redirect(target(BETS_URL), 303);
 }
 
-async function networkFirst(req, name, max) {
+async function networkFirst(req, name, max, event) {
   const cache = await caches.open(name);
-  try {
-    const res = await fetch(req);
+  let res, fail;
+  try { res = await fetch(req); } catch (err) { fail = err; }
+  // Oddsy 2.0: si el servidor falla (5xx), también sirve lo último que se guardó.
+  if (res && !(res.status >= 500 && req.url.includes('/api/app/'))) {
     if (res.ok) {
       await cache.put(req, res.clone());
       if (max) trim(cache, max);
     }
     return res;
-  } catch (err) {
-    const hit = await cache.match(req);
-    if (!hit) throw err;
-    // La página sabe que es una copia guardada (api.js lo avisa con «Sin conexión: datos de las HH:MM»).
-    const headers = new Headers(hit.headers);
-    headers.set('x-oddsy-offline', hit.headers.get('date') || '1');
-    return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
   }
+  const hit = await cache.match(req);
+  if (!hit) { if (res) return res; throw fail; }
+  // La página sabe que es una copia guardada: la clásica por la cabecera (api.js) y la 2.0 por el mensaje (version.js).
+  const at = hit.headers.get('date');
+  if (event?.clientId) self.clients?.get(event.clientId).then((c) => c?.postMessage({ type: 'copia', at })).catch(() => {});
+  const headers = new Headers(hit.headers);
+  headers.set('x-oddsy-offline', at || '1');
+  return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
 }
 async function staleWhileRevalidate(event, req, maxAge) {
   const cache = await caches.open(API_CACHE);
@@ -105,17 +118,31 @@ async function cacheFirst(req) {
   if (res.ok) cache.put(req, res.clone());
   return res;
 }
-// Navegación: red primero (index.html cambia con cada despliegue); sin red, el shell guardado o la página sin conexión.
-async function page(req) {
+// Navegación. Las dos páginas de la app salen de la caché de esta versión, como sus módulos: con la red primero, tras un
+// despliegue llegaría el HTML nuevo con módulos viejos. La versión nueva entra al aceptarla o al cerrar Oddsy del todo.
+// Lo demás (legales, /p/…) va a la red y, sin red, a su copia o a la página sin conexión.
+async function page(req, url) {
+  const cache = await caches.open(STATIC_CACHE), app = PAGES[url.pathname];
+  const own = () => (app ? cache.match(app) : cache.match(req, { ignoreSearch: true }));
+  const hit = app && VERSION !== 'dev' ? await own() : null;
+  if (hit) return hit;
   try {
     return await fetch(req);
   } catch {
-    const cache = await caches.open(STATIC_CACHE);
-    return (await cache.match('/')) ?? (await cache.match('/offline.html')) ?? new Response('Sin conexión', { status: 503 });
+    return (await own()) ?? (await cache.match('/offline.html')) ?? new Response('Sin conexión', { status: 503 });
   }
 }
 
 // ---------- avisos ----------
+// A dónde lleva un aviso: solo a este sitio. Los que se mandaron con las rutas de antes (/#/…) van directo a la clásica.
+function target(to) {
+  let url = null;
+  try { url = new URL(to || BETS_URL, self.location.origin); } catch { /* mal escrita: la de siempre */ }
+  if (url?.origin !== self.location.origin) url = new URL(BETS_URL, self.location.origin);
+  if (PAGES[url.pathname] === '/' && url.hash.startsWith('#/')) url.pathname = '/clasica.html';
+  return url.href;
+}
+
 self.addEventListener('push', (event) => {
   let msg = {};
   try {
@@ -130,11 +157,11 @@ self.addEventListener('push', (event) => {
       tag, // el aviso nuevo de una apuesta reemplaza al anterior en la bandeja
       renotify: !!tag, // y aun así suena: si no, el reemplazo llega callado
       timestamp: Date.now(),
-      data: { url: msg.url || '/#/mis-apuestas', bet: msg.bet ?? null },
+      data: { url: target(msg.url), bet: msg.bet ?? null },
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png', // sin esto, Android pinta un cuadro blanco en la barra de estado
       // Silenciar solo existe mientras la apuesta sigue: un aviso final no tiene nada que callar.
-      actions: msg.bet && !msg.final ? [{ action: 'open', title: 'Ver apuesta' }, { action: 'mute', title: 'Silenciar' }] : [{ action: 'open', title: 'Ver apuesta' }],
+      actions: [{ action: 'open', title: msg.bet ? 'Ver apuesta' : 'Abrir' }, ...(msg.bet && !msg.final ? [{ action: 'mute', title: 'Silenciar' }] : [])],
       lang: 'es-CO',
     }),
     // Número en el ícono: apuestas que siguen en juego en este celular (lo manda el tick).
@@ -142,19 +169,18 @@ self.addEventListener('push', (event) => {
   ]));
 });
 
-// Tocar el aviso: enfoca una ventana de Oddsy abierta y la lleva a "Mis apuestas"; si no hay, abre una.
+// Tocar el aviso: enfoca una ventana de Oddsy abierta (mejor si ya está en esa página) y la lleva allá; si no hay, abre una.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'mute') return event.waitUntil(mute(event.notification.data?.bet));
-  const url = new URL(event.notification.data?.url || '/#/mis-apuestas', self.location.origin).href;
+  const url = target(event.notification.data?.url), page = new URL(url).pathname;
   event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
-    if (win) {
-      await win.focus();
-      return win.navigate(url).catch(() => win.postMessage({ type: 'open', url }));
-    }
-    return self.clients.openWindow(url);
+    const wins = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((w) => new URL(w.url).origin === self.location.origin);
+    const there = wins.find((w) => new URL(w.url).pathname === page), win = there ?? wins[0];
+    if (!win) return self.clients.openWindow(url);
+    await win.focus();
+    // Sin control sobre esa ventana, navigate() falla: si ya está en la página, ella misma va; si no, se abre otra.
+    return win.navigate(url).catch(() => (there ? win.postMessage({ type: 'open', url }) : self.clients.openWindow(url)));
   })());
 });
 
@@ -189,18 +215,19 @@ async function flush() {
   }
 }
 
-// ---------- precarga de los picks del día (Periodic Background Sync, Android instalado) ----------
+// ---------- precarga de las jugadas del día (Periodic Background Sync, Android instalado) ----------
 self.addEventListener('periodicsync', (event) => {
   if (event.tag !== 'oddsy-picks') return;
   event.waitUntil((async () => {
-    const leagues = [...new Set(['nba', (await kvGet('league')) || 'nba'])];
+    // kv 'league' lo deja la versión clásica (pwa.js): quien no la usa no descarga lo suyo.
+    const league = await kvGet('league'), leagues = league ? [league] : [];
     const cache = await caches.open(API_CACHE);
-    // Las mismas URL que pide Mejores apuestas (views/picks.js): hoy y los dos días siguientes, más el registro. Antes se
-    // guardaba /api/picks sin fecha, que la vista nunca pide: la precarga no servía al abrir.
+    // Las mismas URL que piden Hoy (2.0) y Mejores apuestas de la clásica (views/picks.js): hoy y los dos días siguientes,
+    // más el registro.
     const pad = (n) => String(n).padStart(2, '0'), t = new Date();
     const days = [0, 1, 2].map((i) => new Date(t.getFullYear(), t.getMonth(), t.getDate() + i)).map((d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`);
     const q = (o) => String(new URLSearchParams(o));
-    const urls = leagues.flatMap((league) => [...days.flatMap((date) => [`/api/games?${q({ league, date })}`, `/api/picks?${q({ league, date })}`]), `/api/record?${q({ league })}`]);
+    const urls = ['/api/app/jugadas', ...leagues.flatMap((league) => [...days.flatMap((date) => [`/api/games?${q({ league, date })}`, `/api/picks?${q({ league, date })}`]), `/api/record?${q({ league })}`])];
     await Promise.all(urls.map(async (url) => {
       const req = new Request(url);
       const res = await fetch(req).catch(() => null);

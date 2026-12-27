@@ -1,0 +1,46 @@
+/* ¿Quién gana? Botones de un partido. Normal · .compacto (listas) · .grande (columnas sobre un fondo --campo) */
+.voto{container-type:inline-size;display:grid;gap:10px}
+.voto-t{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px}.voto-t b{font-size:19px;font-weight:750;letter-spacing:-.02em}.voto.sin-titulo .voto-t{display:none}
+.voto-lados{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.voto.tres .voto-lados{grid-template-columns:minmax(0,1fr) minmax(66px,.62fr) minmax(0,1fr)}
+.voto-lado{position:relative;display:grid;justify-items:center;grid-template-rows:auto 1fr auto;gap:5px;min-height:128px;padding:14px 8px 12px;border:0;border-radius:18px;background:var(--panel2);color:var(--ink);text-align:center;line-height:1.15;overflow:hidden;isolation:isolate;-webkit-tap-highlight-color:transparent;transition:background .18s,color .18s,transform .12s}
+button.voto-lado:hover{background:color-mix(in srgb,var(--campo) 26%,var(--panel2))}button.voto-lado:active{transform:scale(.97)}
+.voto-lado.empate{padding-inline:4px}
+.voto-n{align-self:center;font-size:15px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance}
+.voto-p{font-size:26px;font-weight:800;line-height:1;letter-spacing:-.04em}.voto-p i{font-style:normal;font-size:.62em;margin-left:.06em}
+.voto-g{color:inherit;font-size:13px;line-height:1.2}.voto-g:empty{display:none}
+.voto-x{width:42px;height:42px;fill:none;stroke:currentColor;stroke-width:4.5;stroke-linecap:round;opacity:.62}
+.voto-m{position:absolute;top:8px;right:8px;width:24px;height:24px;padding:4px;border-radius:50%;background:var(--campo-ink);fill:none;stroke:var(--campo);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;transform:scale(0);transition:transform .22s cubic-bezier(.3,1.6,.5,1)}
+.voto-lado[aria-pressed=true],.voto-lado.mio{background:var(--campo);color:var(--campo-ink)}.voto-lado[aria-pressed=true] .voto-m,div.voto-lado .voto-m{transform:none}
+.voto-lado.gano:not(.mio){box-shadow:inset 0 0 0 2px var(--ink)}.voto-lado.gano:not(.mio) .voto-m{background:var(--ink);stroke:var(--bg)}
+.voto-pie{font-size:14px;color:var(--muted);line-height:1.35}.voto-pie.mio{color:var(--ink);font-weight:600}.voto-pie.si{color:var(--si);font-weight:700}.voto-pie.no{color:var(--no);font-weight:700}.voto-pie span{font-weight:500;color:var(--muted)}
+/* el empate elegido: la marca ocupa el lugar del signo igual */
+.voto-lado.empate:is([aria-pressed=true],.mio,.gano) .voto-x{visibility:hidden}.voto-lado.empate .voto-m{top:23px;right:calc(50% - 12px)}
+/* lista: escudo afuera, nombre y número hacia el centro, como en una planilla */
+.voto.compacto{gap:7px}.voto.compacto .voto-t{display:none}.voto.compacto .voto-lados{gap:6px}
+.voto.compacto .voto-lado{grid-template-rows:none;align-content:center;min-height:60px;padding:8px 11px;border-radius:15px;gap:1px 10px;align-items:center;justify-items:start;text-align:left;grid-template-columns:auto minmax(0,1fr)}
+.voto.compacto .voto-lado>:is(.escudo){grid-row:1/4}.voto.compacto .visitante{grid-template-columns:minmax(0,1fr) auto;justify-items:end;text-align:right}.voto.compacto .visitante>.escudo{grid-column:2}.voto.compacto .visitante>:is(.voto-n,.voto-p,.voto-g){grid-column:1}
+
+.voto.compacto .empate .voto-m{top:-1px;right:-1px}.voto.compacto .empate{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;padding-inline:4px}.voto.compacto .voto-x{display:none}
+.voto.compacto .voto-n{font-size:14px}.voto.compacto .voto-p{font-size:17px}.voto.compacto .voto-p i{font-size:13px}.voto.compacto .voto-m{width:19px;height:19px;padding:3px;top:-1px;right:-1px;border-radius:0 0 0 10px}.voto.compacto .visitante .voto-m{right:auto;left:-1px;border-radius:0 0 10px 0}
+.voto.compacto[data-fase=abierto] .voto-pie,.voto.compacto .voto-pie span{display:none}
+@container (min-width:461px){.voto.compacto .local{padding-right:21px}.voto.compacto .visitante{padding-left:21px}.voto.compacto.tres .voto-lados{grid-template-columns:minmax(0,1fr) minmax(66px,.45fr) minmax(0,1fr)}}
+/* tres columnas en un celular: escudo y número arriba, el nombre con todo el ancho abajo */
+@container (max-width:460px){.voto.compacto.tres .voto-lado{padding:9px 9px 8px;gap:4px 8px;align-content:start}.voto.compacto.tres .empate{align-content:center}.voto.compacto.tres :is(.local,.visitante)>:is(.escudo,.voto-p){grid-row:1}.voto.compacto.tres :is(.local,.visitante)>.voto-n{grid-row:2;grid-column:1/-1}.voto.compacto.tres :is(.local,.visitante)>.voto-g{grid-row:3;grid-column:1/-1}.voto.compacto.tres .escudo{width:26px;height:26px}}
+/* un nombre de una sola palabra muy larga no cabe en tres columnas angostas: va la sigla */
+@container (max-width:460px){.voto.tres .voto-n.l:not([data-s=""]){font-size:0}.voto.tres .voto-n.l:not([data-s=""])::after{content:attr(data-s);font-size:15px}}
+/* muy angosto: sin escudos, la marca arriba en el centro y los equipos con su sigla si son tres */
+@container (max-width:300px){.voto.compacto .escudo{display:none}.voto.compacto .voto-lado:is(.local,.visitante,.empate){grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;align-content:center;gap:1px;padding:19px 2px 9px}.voto.compacto :is(.local,.visitante,.empate) .voto-m{top:0;left:calc(50% - 14px);right:auto;width:28px;height:16px;padding:2px 0;border-radius:0 0 9px 9px}
+.voto.compacto.tres :is(.local,.visitante)>:is(.voto-n,.voto-p,.voto-g){grid-area:auto}.voto.compacto.tres :is(.local,.visitante) .voto-n:not([data-s=""]){font-size:0}.voto.compacto.tres :is(.local,.visitante) .voto-n:not([data-s=""])::after{content:attr(data-s);font-size:15px}}
+/* columnas: el nivel de cada una es nuestra estimación; la elegida se llena */
+.voto.grande{display:block}.voto.grande :is(.voto-t,.voto-pie){display:none}.voto.grande .voto-lados{height:var(--alto,300px)}
+.voto.grande .voto-lado{min-height:0;height:100%;border-radius:24px;padding:16px 10px;color:var(--campo-ink);background:color-mix(in srgb,var(--campo-ink) 9%,var(--campo));grid-template-rows:auto 1fr auto auto;align-content:stretch}
+.voto.grande button.voto-lado:hover{background:color-mix(in srgb,var(--campo-ink) 15%,var(--campo))}
+.voto.grande .voto-lado::before{content:"";position:absolute;z-index:-1;inset:auto 0 0;height:calc(var(--p,0)*100%);background:color-mix(in srgb,var(--campo-ink) 19%,transparent);transition:height .3s cubic-bezier(.2,.8,.2,1),background .2s}
+.voto.grande .voto-lado>:is(.escudo,.voto-x){grid-row:1}.voto.grande .voto-p{grid-row:3;font-size:clamp(34px,14.5cqw,88px);line-height:.86;letter-spacing:-.06em}.voto.grande .voto-p i{font-size:.46em;letter-spacing:0;vertical-align:.72em}
+.voto.grande .voto-n{grid-row:4;min-height:2.3em;display:grid;place-items:center;font-size:17px}.voto.grande.dos .voto-p{font-size:clamp(52px,21cqw,120px)}.voto.grande.dos .voto-n{font-size:19px}.voto.grande .voto-g{display:none}
+.voto.grande .empate .voto-p{font-size:clamp(26px,9.5cqw,60px)}.voto.grande .empate .voto-n{font-size:15px}
+.voto.grande .voto-lado:is([aria-pressed=true],.mio){background:color-mix(in srgb,var(--campo-ink) 9%,var(--campo));color:#fff}.voto.grande .voto-lado:is([aria-pressed=true],.mio)::before{height:100%;background:var(--campo-ink)}
+.voto.grande .voto-m{top:14px;right:14px;width:30px;height:30px;padding:5px;background:var(--campo);stroke:var(--campo-ink)}.voto.grande .empate .voto-m{top:20px;right:calc(50% - 15px)}
+@container (max-width:460px){.voto.grande.tres :is(.local,.visitante) .voto-m{top:7px;right:7px;width:24px;height:24px;padding:4px}}
+.voto.grande :focus-visible{outline-color:var(--campo-ink);outline-offset:3px;border-radius:24px}
+@media(forced-colors:active){.voto-lado[aria-pressed=true],.voto-lado.mio{outline:3px solid Highlight}}

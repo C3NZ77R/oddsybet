@@ -260,13 +260,15 @@ test('picks del día: dayText resume las apuestas más probables para WhatsApp',
 });
 
 // ---------- PWA (seguimiento de apuestas: avisos con Oddsy cerrado) ----------
-test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker válido', async () => {
+test('PWA: manifiesto, íconos en disco, enlaces en las dos páginas y service worker válido', async () => {
   const { readFileSync } = await import('node:fs');
   const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
   const pub = (f) => new URL(`../public/${f}`, import.meta.url);
   const m = JSON.parse(readFileSync(pub('manifest.webmanifest'), 'utf8'));
   assert.equal(m.display, 'standalone');
-  assert.equal(m.start_url, '/#/nba/picks');
+  assert.equal(m.start_url, '/#hoy');
+  assert.equal(m.id, '/', 'el id no cambia: si no, la app instalada sería otra');
   const size = (src) => { const png = readFileSync(pub(src.replace(/^\//, ''))); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
   for (const px of [192, 512]) {
     const icon = m.icons.find((i) => i.sizes === `${px}x${px}`);
@@ -280,11 +282,14 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   assert.equal(readFileSync(pub(mono.src.slice(1)))[25], 6, 'monocromo con alfa (RGBA)');
   for (const s of m.shortcuts) assert.deepEqual(size(s.icons[0].src), [96, 96]);
   assert.equal(new Set(m.shortcuts.map((s) => s.icons[0].src)).size, m.shortcuts.length, 'un ícono distinto por atajo');
-  const html = readFileSync(pub('index.html'), 'utf8');
-  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest"/);
-  assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon\.png"/);
+  const pages = ['index.html', 'clasica.html'].map((f) => readFileSync(pub(f), 'utf8')), clasica = pages[1];
+  for (const html of pages) {
+    assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/);
+    assert.doesNotMatch(html, /<script>|onclick=/, 'sin scripts en línea: la CSP los bloquea');
+  }
   assert.deepEqual(size('icons/apple-touch-icon.png'), [180, 180]);
-  execFileSync(process.execPath, ['--check', new URL('../public/sw.js', import.meta.url).pathname]);
+  execFileSync(process.execPath, ['--check', fileURLToPath(pub('sw.js'))]);
   const sw = readFileSync(pub('sw.js'), 'utf8');
   assert.match(sw, /addEventListener\('push'/);
   assert.match(sw, /addEventListener\('notificationclick'/);
@@ -294,10 +299,9 @@ test('PWA: manifiesto, íconos en disco, enlaces en index.html y service worker 
   assert.ok(readFileSync(pub('offline.html'), 'utf8').includes('offline.js'));
   assert.ok(sw.includes(`SHARE_PATH = '${m.share_target.action}'`), 'share_target apunta a la ruta que atiende sw.js');
   assert.equal(m.share_target.params.files[0].name, 'ticket');
-  for (const s of m.shortcuts) assert.match(s.url, /^\/#\/(nba\/(picks|live)|mis-apuestas)$/);
-  assert.match(html, /<script src="boot\.js"><\/script>/); // al cargar: instalable y listo para recibir pantallazos
+  for (const s of m.shortcuts) assert.match(s.url, /^\/#(hoy|predice|mias)$/);
+  assert.match(clasica, /<script src="\/boot\.js"><\/script>/); // al cargar: instalable y listo para recibir pantallazos
   assert.match(readFileSync(pub('boot.js'), 'utf8'), /serviceWorker\?\.register\(['"]\/sw\.js['"]\)/); // también minificado (comillas dobles)
-  assert.doesNotMatch(html, /<script>|onclick=/, 'sin scripts en línea: la CSP los bloquea');
   assert.match(sw, /clients\.claim\(\)/); // navigate() del clic necesita controlar la página abierta
 });
 

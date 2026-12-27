@@ -3,9 +3,9 @@
     "collect": {
       "url": [
         "http://127.0.0.1:5173/offline.html",
-        "http://127.0.0.1:5173/#/precision",
-        "http://127.0.0.1:5173/#/nba/picks",
-        "http://127.0.0.1:5173/#/nba/games"
+        "http://127.0.0.1:5173/",
+        "http://127.0.0.1:5173/clasica.html#/precision",
+        "http://127.0.0.1:5173/clasica.html#/nba/games"
       ],
       "numberOfRuns": 2,
       "settings": {

@@ -13,7 +13,7 @@
   "navigationDividerColorDark": "#000000",
   "backgroundColor": "#000000",
   "enableNotifications": true,
-  "startUrl": "/#/nba/picks",
+  "startUrl": "/#hoy",
   "iconUrl": "https://oddsybet.vercel.app/icons/icon-512.png",
   "maskableIconUrl": "https://oddsybet.vercel.app/icons/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
@@ -27,19 +27,19 @@
     {
       "name": "Mejores apuestas",
       "shortName": "Mejores",
-      "url": "https://oddsybet.vercel.app/#/nba/picks",
+      "url": "https://oddsybet.vercel.app/#hoy",
       "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-picks.png"
     },
     {
       "name": "Mis apuestas",
       "shortName": "Mis apuestas",
-      "url": "https://oddsybet.vercel.app/#/mis-apuestas",
+      "url": "https://oddsybet.vercel.app/#mias",
       "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-bets.png"
     },
     {
       "name": "En vivo",
       "shortName": "En vivo",
-      "url": "https://oddsybet.vercel.app/#/nba/live",
+      "url": "https://oddsybet.vercel.app/#predice",
       "chosenIconUrl": "https://oddsybet.vercel.app/icons/shortcut-live.png"
     }
   ],

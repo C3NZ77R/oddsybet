@@ -95,8 +95,8 @@ test('una herramienta desconocida responde con error y no tumba el chat', async 
   assert.match(bodies[1].contents.at(-1).parts[0].functionResponse.response.error, /herramienta/i);
 });
 
-test('el prompt fija el umbral de segura y la regla de la cuota justa', () => {
-  assert.match(SYSTEM, /segura \(>= 80 %\)/);
+test('el prompt fija el umbral de muy probable y la regla de la cuota justa', () => {
+  assert.match(SYSTEM, /muy probable \(>= 80 %\)/);
   assert.match(SYSTEM, /cuota justa ronda fair/);
   assert.match(SYSTEM, /copia el campo verdict/);
   assert.match(SYSTEM, /nunca inventes partidos/);

@@ -296,7 +296,7 @@ test('servidor: health, config, calibración, v2 y la vista previa de los enlace
   const og = await call('/p/nba/props');
   assert.equal(og.status, 200);
   assert.match(og.body, /og:title" content="Props · NBA \| Oddsy Bet"/);
-  assert.match(og.body, /url=\/#\/nba\/props"/);
+  assert.match(og.body, /url=\/(clasica\.html)?#\/nba\/props"/); // las rutas #/liga/vista viven en la versión clásica (/ también las manda allá)
   const evil = await call('/p/%3Cscript%3E/x');
   assert.doesNotMatch(evil.body, /<script>/);
   assert.match(evil.body, /#\/nba\/picks/);
@@ -337,7 +337,7 @@ test('service worker: picks recientes salen de la copia y se renuevan por detrá
     return out;
   };
   const url = 'https://oddsybet.vercel.app/api/picks?league=nba&date=20261220';
-  const api = await caches.open('oddsy-api');
+  const api = await caches.open('oddsy-api-2');
   await api.put(url, new Response('"copia"', { headers: { date: new Date(Date.now() - 60_000).toUTCString() } }));
   assert.equal(await fire(url), '"copia"'); // un minuto: al instante…
   assert.equal(fetched.length, 1); // …y se pidió de nuevo por detrás

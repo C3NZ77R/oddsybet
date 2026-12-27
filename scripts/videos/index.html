@@ -1,0 +1,19 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Videos cortos de Oddsy</title>
+<style>html,body{margin:0;background:#111;color:#f3f6f8;font:16px Inter,system-ui}canvas{display:block;height:min(100vh,1280px)}nav{position:fixed;left:min(58vh,740px);top:16px;display:grid;gap:8px;width:300px}</style>
+<canvas id="c" width="720" height="1280"></canvas>
+<script type="module">
+import * as M from './motor.js';
+const q = new URLSearchParams(location.search), id = q.get('id'), nuevo = (o) => { const c = new OffscreenCanvas(M.W, M.H), x = c.getContext('2d', { willReadFrequently: true, alpha: false, ...o }); x.textRendering = 'geometricPrecision'; x.fontKerning = 'normal'; return [c, x]; };
+const [suma, S] = nuevo({ colorType: 'float16' }), [hoja, D] = nuevo(), SUB = 8;
+for (const f of ['inter-latin.woff2', 'inter-latin-ext.woff2']) { const ff = new FontFace('Inter', `url(/fuentes/${f})`, { weight: '400 800', ...(f.includes('ext') ? { unicodeRange: 'U+0100-02BA' } : {}) }); document.fonts.add(await ff.load()); }
+const v = id ? (await import(`./escenas/${id}.js`)).default : null;
+const pinta = (t, fn = v.dibujar) => { D.save(); M.usar(D); fn(t); D.restore(); };
+// Un cuadro = promedio de 8 instantes dentro de medio cuadro de obturador (desenfoque de movimiento real)
+const cuadro = n => { for (let k = 0; k < SUB; k++) { pinta(Math.min(v.dur - .001, (n + k / SUB * .5) / M.FPS)); S.globalAlpha = 1 / (k + 1); S.drawImage(hoja, 0, 0); } S.globalAlpha = 1; };
+const manda = (ruta) => fetch(ruta, { method: 'POST', body: S.getImageData(0, 0, M.W, M.H).data }).then(r => { if (!r.ok) throw Error(ruta + ' ' + r.status); });
+window.listo = !!v; window.dur = v?.dur;
+window.rodar = async (destino) => { const N = Math.round(v.dur * M.FPS); for (let n = 0; n < N; n++) { cuadro(n); await manda(`${destino}/${n}`); } return [...M.avisos]; };
+window.sueltos = async (destino, ts) => { for (const t of ts) { cuadro(Math.round(t * M.FPS)); await manda(`${destino}/${t}`); } return [...M.avisos]; };
+window.portada = async (destino) => { pinta(0, v.portada); S.drawImage(hoja, 0, 0); await manda(destino + '/0'); return [...M.avisos]; };
+if (v && !q.has('sin')) { const c = document.getElementById('c').getContext('2d'); let t = 0, va = true, u = performance.now(); addEventListener('keydown', e => { if (e.key === ' ') va = !va; if (e.key === 'ArrowRight') t += 1 / 30; if (e.key === 'ArrowLeft') t -= 1 / 30; }); const bucle = n => { if (va) t = (t + (n - u) / 1000) % v.dur; u = n; pinta(t); c.drawImage(hoja, 0, 0); requestAnimationFrame(bucle); }; requestAnimationFrame(bucle); }
+</script></html>

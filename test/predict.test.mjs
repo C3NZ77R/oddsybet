@@ -15,7 +15,7 @@ test('findPicks une nombres, texto del pick y ordena por probabilidad', async ()
   assert.deepEqual(r.leagues, ['colombia']);
   assert.equal(r.picks.length, 1); // c2 ya empezó: fuera; de c1 solo el pick más probable
   assert.equal(r.picks[0].game, 'Atlético Nacional vs Millonarios');
-  assert.equal(r.picks[0].verdict, 'segura');
+  assert.equal(r.picks[0].verdict, 'muy probable');
   assert.equal(r.picks[0].pick, 'Gana Atlético Nacional');
   assert.deepEqual([r.picks[0].p, r.picks[0].minOdds, r.picks[0].fair, r.picks[0].record.n], [0.82, 1.29, 1.22, 40]);
   const ou = await findPicks({ league: 'colombia', market: 'ou' }, { picksOf, gamesOf });
@@ -66,7 +66,7 @@ test('normName y filterPicks son puros', () => {
 });
 
 test('verdictOf y oddsNote: umbrales fijos y aviso cuando la cuota pedida supera la justa', () => {
-  assert.deepEqual([verdictOf(0.8), verdictOf(0.79), verdictOf(0.6), verdictOf(0.59)], ['segura', 'posible', 'posible', 'arriesgada']);
+  assert.deepEqual([verdictOf(0.8), verdictOf(0.79), verdictOf(0.6), verdictOf(0.59)], ['muy probable', 'probable', 'probable', 'arriesgada']);
   assert.equal(oddsNote([{ p: 0.82, fair: 1.22 }], 1.7), 'Ningún pick llega a la cuota 1.70 con su probabilidad: a 82 % la cuota justa ronda 1.22. Una casa rara vez paga más que la justa.');
   assert.equal(oddsNote([{ p: 0.82, fair: 1.22 }], 1.2), '');
   assert.equal(oddsNote([], 1.7), '');

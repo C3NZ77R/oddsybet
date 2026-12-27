@@ -1,0 +1,33 @@
+/* Mis avisos: el precio que pediste contra el que pagan, y si este celular suena de verdad */
+.p-avisos .titular h1{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .28em}.p-avisos .gordo{font-size:clamp(84px,25vw,132px);line-height:.86;letter-spacing:-.07em;color:var(--teal);margin-left:-.03em}
+.p-avisos .cuerpo{display:grid;gap:18px}.p-avisos .cuerpo>.titular{margin-bottom:2px}.p-avisos .lado,.p-avisos .centro{display:grid;gap:14px;align-content:start}
+/* este celular */
+.p-avisos .celular{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;background:var(--panel);border-radius:var(--r);padding:20px}
+.p-avisos .celular .cam{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);color:var(--muted)}.p-avisos .cam svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.p-avisos .celular p{font-size:15px;color:var(--muted);margin-top:5px}.p-avisos .celular>ol,.p-avisos .celular>.boton{grid-column:1/-1}
+.p-avisos .celular ol,.hoja .p-avisos-explica ol{list-style:decimal;padding-left:22px;display:grid;gap:8px}
+.p-avisos .celular.suena{background:var(--campo-futbol);color:var(--campo-ink)}.p-avisos .celular.suena p{color:inherit}.p-avisos .suena .cam{background:var(--campo-ink);color:var(--campo-futbol)}.p-avisos .suena :focus-visible{outline-color:var(--campo-ink)}
+/* silencio de noche */
+.p-avisos .silencio{background:var(--panel);border-radius:var(--r);padding:8px 20px;display:grid;gap:10px}.p-avisos .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;border:0;background:none;padding:8px 0;min-height:60px;text-align:left;width:100%}.p-avisos .sw small{display:block;line-height:1.35}
+.p-avisos .sw i{flex:none;width:56px;height:32px;border-radius:16px;background:var(--panel2);box-shadow:inset 0 0 0 2px var(--muted);position:relative}.p-avisos .sw i::before{content:"";position:absolute;left:6px;top:6px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:translate .2s}
+.p-avisos .sw[aria-checked=true] i{background:var(--teal);box-shadow:none}.p-avisos .sw[aria-checked=true] i::before{translate:24px 0;background:var(--bg)}.p-avisos .horas{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-bottom:12px}
+/* cada aviso */
+.p-avisos .lista{display:grid;gap:14px}.p-avisos .aviso{background:var(--panel);border-radius:var(--r);padding:20px;display:grid;gap:14px}
+.p-avisos .quien{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}.p-avisos .dib{display:flex;color:var(--muted)}.p-avisos .dib .escudo+.escudo{margin-left:-12px}.p-avisos .quien .dib>svg:not([class]){width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.p-avisos h3 a{text-decoration:none;display:inline-block;padding-block:3px;position:relative;overflow-wrap:anywhere}.p-avisos h3 a::after{content:"";position:absolute;inset:-9px 0}.p-avisos h3 a:hover{text-decoration:underline;text-underline-offset:3px}
+.p-avisos .aviso dl{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px}.p-avisos dt{font-size:14px;color:var(--muted)}.p-avisos dd{font-size:clamp(28px,9vw,40px);line-height:1;font-weight:800;letter-spacing:-.05em}.p-avisos .tuyo dd{color:var(--teal)}
+.p-avisos .aviso .regla{padding-bottom:34px;margin-top:-6px}.p-avisos .dice{font-size:16px}.p-avisos .texto{border:0;background:none;padding:0;min-height:44px;font-weight:650;color:var(--teal);text-decoration:underline;text-underline-offset:3px}.p-avisos .si,.hoja .p-avisos-hoja .si{color:var(--si)}
+.p-avisos .donde{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--muted);margin-top:-6px}.p-avisos .donde::before{content:"";width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--muted);flex:none}.p-avisos .donde.suena{color:var(--si)}.p-avisos .donde.suena::before{background:var(--si);box-shadow:none}
+.p-avisos .aviso .botones{display:grid;grid-template-columns:1fr auto}
+.p-avisos .quitado{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 20px;border-radius:var(--r);background:var(--panel);color:var(--muted)}.p-avisos .quitado .boton{flex:none}
+/* les falta poco */
+.p-avisos .cerca{margin-top:22px}.p-avisos .cerca li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}.p-avisos .cerca .boton{grid-column:1/-1;justify-self:start}.p-avisos .cerca .dib{padding-top:3px}.p-avisos .cuanto{font-size:15px;margin-top:4px}
+/* ya pasaron */
+.p-avisos .viejos{margin-top:14px;border-top:1px solid var(--line)}.p-avisos .viejos summary{min-height:52px;display:flex;align-items:center;font-weight:650;cursor:pointer}.p-avisos .viejos li{display:flex;justify-content:space-between;gap:14px;padding:10px 0;font-size:15px}.p-avisos .viejos li .menor{display:block}.p-avisos .viejos li>span{flex:none;font-weight:650}.p-avisos .viejos .boton{margin:10px 0}
+.p-avisos .centro>.nota{margin-top:12px}.p-avisos .nota a{color:var(--teal)}
+@media(min-width:900px){.p-avisos .titular h1{font-size:44px}.p-avisos .aviso dl{justify-content:start;gap:44px}}
+@media(min-width:1000px){.p-avisos .cuerpo{grid-template-columns:minmax(0,1fr) 340px;gap:8px 32px}.p-avisos .cuerpo>.titular{grid-column:1/-1}.p-avisos .lado{grid-column:2;grid-row:2;position:sticky;top:72px}.p-avisos .centro{grid-column:1;grid-row:2}.p-avisos .cerca li{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.p-avisos .cerca .boton{grid-column:3}}
+/* la hoja «Avísame cuando pague» (js/avisos.js), la misma en toda la app */
+.hoja .p-avisos-hoja,.hoja .p-avisos-explica{display:grid;gap:12px}
+.hoja .p-avisos-hoja .tuyo{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:4px}.hoja .p-avisos-hoja .tuyo output{font-size:clamp(68px,21vw,92px);line-height:1;font-weight:800;letter-spacing:-.065em;min-width:2.3em;text-align:center}
+.hoja .p-avisos-hoja .tuyo button{width:52px;height:52px;border:0;border-radius:50%;background:var(--panel2);font-size:26px;font-weight:600;line-height:1;flex:none}.hoja .p-avisos-hoja .regla{margin-top:-8px;padding-bottom:32px}.hoja .p-avisos-hoja .dice{min-height:3em}.hoja .p-avisos-hoja .boton:disabled{opacity:.5;cursor:default}

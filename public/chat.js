@@ -25,7 +25,7 @@ export const outgoing = (msgs) => msgs.filter((m) => !m.error).slice(-12).map((m
 // ---------- formato seguro de las respuestas ----------
 // El texto del modelo nunca pasa por innerHTML: se parte en bloques y trozos, y renderReply arma nodos con textContent.
 // Solo se entiende **negrita**, *cursiva*, listas y enlaces a secciones de la app; cualquier otra cosa queda como texto.
-const SAFE_HREF = /^#\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,4}$/; // rutas internas (#/nba/picks); nada de http:, javascript: ni parámetros
+const SAFE_HREF = /^#\/[a-z0-9-]+(?:\/[a-z0-9-]+){0,4}$/, NUEVA = /^#[a-z]{2,12}(?:-[a-z0-9-]{1,60})?$/; // rutas de esta versión (#/nba/picks) y pantallas de Oddsy 2.0 (#hoy, en /); nada de http:, javascript: ni parámetros
 const INLINE = /\*\*([^*\n]+?)\*\*|\*([^*\s](?:[^*\n]*[^*\s])?)\*|\[([^\]\n]{1,80})\]\(([^)\s]{1,200})\)/g;
 
 /** Una línea → [{ t: 'text' | 'b' | 'i', v } | { t: 'link', v, href }]. */
@@ -39,6 +39,7 @@ export function parseInline(line) {
     if (m[1] != null) out.push({ t: 'b', v: m[1] });
     else if (m[2] != null) out.push({ t: 'i', v: m[2] });
     else if (SAFE_HREF.test(m[4])) out.push({ t: 'link', v: m[3], href: m[4] });
+    else if (NUEVA.test(m[4])) out.push({ t: 'link', v: m[3], href: `/${m[4]}` });
     else text(m[3]); // enlace a otra parte: queda solo su texto, sin dirección
     last = m.index + m[0].length;
   }

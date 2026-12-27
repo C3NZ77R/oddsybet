@@ -1,0 +1,23 @@
+/* Tabla de rachas */
+.p-ranking .filtros{margin-bottom:12px}
+.p-ranking .tabla{display:grid;gap:8px}
+.p-ranking .tabla li{display:grid;grid-template-columns:34px auto minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:12px 16px 12px 10px;border-radius:var(--r2);background:var(--panel)}
+.p-ranking .puesto{font-size:20px;font-weight:800;text-align:center}
+.p-ranking .quien{display:grid;gap:1px}.p-ranking .quien b{font-size:17px;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}.p-ranking .quien small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-ranking em{font-style:normal;font-size:13px;font-weight:750;padding:1px 8px 2px;border-radius:999px;background:var(--teal);color:var(--bg);vertical-align:.1em}
+.p-ranking .cuenta{display:flex;gap:0 12px}.p-ranking .tabla li:not(.lider) .cuenta{grid-column:3/-1}
+.p-ranking .r{text-align:right;line-height:1}.p-ranking .r b{display:block;font-size:30px;font-weight:800;letter-spacing:-.05em}.p-ranking .r small{font-size:13px}
+.p-ranking .tabla .yo{box-shadow:inset 0 0 0 2px var(--teal)}
+/* el primero: el aro de Oddsy como corona y su racha en gigante */
+.p-ranking .tabla .lider{grid-template-columns:auto minmax(0,1fr);gap:4px 16px;padding:20px 18px;border-radius:28px;background:var(--panel2)}
+.p-ranking .corona{position:relative;padding:8px;border-radius:50%;background:var(--marca)}.p-ranking .corona .avatar{box-shadow:0 0 0 4px var(--panel2)}.p-ranking .corona>b{position:absolute;right:-4px;bottom:-2px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:18px;font-weight:800;box-shadow:0 0 0 4px var(--panel2)}
+.p-ranking .lider .quien b{font-size:26px;letter-spacing:-.03em}.p-ranking .lider .racha{grid-column:1/-1;display:flex;align-items:baseline;gap:20px;font-size:24px;font-weight:750;letter-spacing:-.02em;margin-top:14px}.p-ranking .enorme{font-size:clamp(128px,40vw,190px);line-height:.78;font-weight:800;letter-spacing:-.08em;margin-left:-.03em}.p-ranking .lider .cuenta{grid-column:1/-1;font-size:15px;margin-top:10px}
+.p-ranking .nota{margin-top:16px}.p-ranking .corta{font-size:16px;color:var(--ink)}
+/* tu puesto, siempre a la mano */
+.p-ranking .mio{position:sticky;z-index:5;bottom:calc(74px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:10px 12px 10px 18px;border-radius:20px;background:var(--ink);color:var(--bg);box-shadow:var(--sombra);font-weight:650;line-height:1.25}
+.p-ranking .mio.con{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;padding-right:18px}.p-ranking .mio small{color:inherit;opacity:.82;font-weight:500}.p-ranking .mio .quien small{display:flex;gap:0 12px}.p-ranking .mio .puesto{font-size:24px}.p-ranking .mio .boton{flex:none}.p-ranking .mio .boton:not(.suave){background:var(--bg);color:var(--ink)}
+/* estreno: un podio vacío */
+.p-ranking .estreno{display:grid;justify-items:start;gap:14px;padding:0 20px 26px;border-radius:28px;background:var(--campo-tenis);color:var(--campo-ink);overflow:hidden}.p-ranking .estreno h2{font-size:clamp(34px,10vw,52px);line-height:.98;letter-spacing:-.045em;font-weight:800}.p-ranking .estreno p{font-size:17px;max-width:44ch}
+.p-ranking .estreno ol{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:8px;justify-self:stretch;height:250px;margin:24px 0 8px}.p-ranking .estreno li{display:grid;align-content:start;justify-content:center;padding-top:10px;height:58%;border-radius:20px 20px 0 0;background:color-mix(in srgb,var(--campo-ink) 14%,transparent);font-size:56px;line-height:1;font-weight:800;letter-spacing:-.06em}.p-ranking .estreno li:nth-child(2){height:100%;background:var(--campo-ink);color:var(--campo-tenis);font-size:120px;padding-top:18px}.p-ranking .estreno li:nth-child(3){height:42%}
+@media(min-width:700px){.p-ranking .tabla .lider{grid-template-columns:auto minmax(0,1fr) auto;padding:26px 30px}.p-ranking .lider .racha{grid-column:3;grid-row:1/3;margin:0}.p-ranking .lider .cuenta{grid-column:1/3}.p-ranking .tabla li:not(.lider){grid-template-columns:44px auto minmax(0,1fr) auto 86px}.p-ranking .tabla li:not(.lider) .cuenta{grid-column:4;grid-row:1}
+ .p-ranking .estreno{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 36px;padding:0 36px;grid-template-rows:1fr auto 1fr}.p-ranking .estreno ol{grid-column:2;grid-row:1/4;height:380px;margin:36px 0 0}.p-ranking .estreno h2{align-self:end}.p-ranking .estreno .boton{align-self:start}}
+@media(min-width:900px){.p-ranking .mio{bottom:20px}}

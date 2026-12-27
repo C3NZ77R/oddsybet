@@ -1,0 +1,66 @@
+/* Tenis. La cancha cambia de color con el piso y la red se corre según lo que gana cada uno. */
+.p-tenis{--cemento:light-dark(#8fbdf5,#79b0f7);--arcilla:light-dark(#f0986f,#ee8b5e);--cesped:light-dark(#9ad67a,#8ccf69);--techo:light-dark(#c3b2f4,#b5a1f2);--raya:color-mix(in srgb,#fff 48%,transparent);--orilla:16px}
+.p-tenis .s-cemento{--piso:var(--cemento)}.p-tenis .s-arcilla{--piso:var(--arcilla)}.p-tenis .s-cesped{--piso:var(--cesped)}.p-tenis .s-techo{--piso:var(--techo)}
+.p-tenis .chapa{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--piso);flex:none}
+.p-tenis .titular.segundo{margin-top:44px}.p-tenis .titular.segundo h1{font-size:clamp(26px,5.6vw,34px)}
+/* ── cancha ── */
+.p-tenis .duelo{display:grid;gap:14px}.p-tenis .mandos{display:flex;justify-content:space-between;align-items:center;gap:8px}.p-tenis .mandos .filtros{margin:0;padding:0;flex:none}
+.p-tenis .cancha-t{display:flex;height:264px;margin-inline:-16px;background:var(--piso);color:var(--campo-ink);overflow:hidden;transition:background .35s}
+.p-tenis .mitad{flex:var(--p,.5) 1 0;min-width:124px;position:relative;isolation:isolate;display:grid;grid-template-rows:auto 1fr auto;gap:6px;padding:28px 16px 24px;border:0;background:none;color:inherit;text-align:left;transition:flex-grow .55s cubic-bezier(.2,.8,.2,1)}
+.p-tenis .mitad:last-child{text-align:right;justify-items:end}
+.p-tenis .mitad::before,.p-tenis .mitad::after{content:"";position:absolute;z-index:-1;inset:var(--orilla) 0 var(--orilla) 6px;border:2px solid var(--raya);border-right:0}
+.p-tenis .mitad::after{left:auto;width:32%;border-block:0;background:linear-gradient(var(--raya),var(--raya)) center/100% 2px no-repeat}
+.p-tenis .mitad:last-child::before{inset:var(--orilla) 6px var(--orilla) 0;border-right:2px solid var(--raya);border-left:0}.p-tenis .mitad:last-child::after{left:0;right:auto;border-left:0;border-right:2px solid var(--raya)}
+.p-tenis .mitad:not(.va){background:color-mix(in srgb,var(--campo-ink) 13%,transparent)}
+.p-tenis .mitad:focus-visible{outline-color:var(--campo-ink);outline-offset:-6px;border-radius:14px}
+.p-tenis .red{flex:none;width:5px;background:var(--campo-ink);box-shadow:0 0 0 2px var(--raya)}
+.p-tenis .quien{display:flex;align-items:center;gap:10px;max-width:100%}.p-tenis .quien>span{display:grid}.p-tenis .mitad:last-child .quien{flex-direction:row-reverse}
+.p-tenis .quien b{font-size:19px;font-weight:800;line-height:1.1;letter-spacing:-.025em;overflow-wrap:anywhere}.p-tenis .quien small{color:inherit;font-size:13px;line-height:1.25}
+.p-tenis .cifra{align-self:center;font-weight:800;font-size:clamp(50px,17vw,88px);line-height:.86;letter-spacing:-.065em}.p-tenis .cifra i{font-style:normal;font-size:.42em;letter-spacing:0;margin-left:.08em}
+.p-tenis .mitad:not(.va) .cifra{font-size:clamp(38px,11.5vw,60px)}
+.p-tenis .cambia{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700}.p-tenis .cambia svg,.p-tenis .ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:1079px){.p-tenis .quien,.p-tenis .mitad:last-child .quien{flex-direction:column;align-items:flex-start;gap:7px}.p-tenis .mitad:last-child .quien{align-items:flex-end}}
+@media(max-width:699px){.p-tenis .cancha-t{height:304px}}
+.p-tenis .sups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.p-tenis .sup{display:grid;gap:2px;justify-items:start;align-content:center;min-height:66px;padding:8px 10px;border:0;border-radius:16px;background:var(--panel2);text-align:left;line-height:1.2}
+.p-tenis .sup span{font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap}.p-tenis .sup b{font-size:16px;font-weight:750;min-height:1.2em}
+.p-tenis .sup[aria-pressed=true]{background:var(--piso);color:var(--campo-ink)}.p-tenis .sup[aria-pressed=true] span{color:inherit}
+.p-tenis .resultado{display:grid;gap:14px;margin-top:6px}.p-tenis [data-lectura]{display:grid;gap:22px}
+.p-tenis .dicho{font-size:19px;line-height:1.4;letter-spacing:-.012em;max-width:56ch;text-wrap:pretty}
+.p-tenis .espera{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.p-tenis .espera p{display:grid;gap:6px;align-content:start}.p-tenis .espera b{font-size:44px;font-weight:800;line-height:.9;letter-spacing:-.055em}.p-tenis .espera span{font-weight:650;line-height:1.3}.p-tenis .espera small{display:block;font-weight:400;line-height:1.35;margin-top:3px}
+.p-tenis .reparto{display:grid;gap:10px}.p-tenis .reparto ul{display:grid;gap:8px}.p-tenis .reparto li{display:grid;grid-template-columns:minmax(96px,9.5em) minmax(0,1fr) 28px;align-items:center;gap:12px;font-size:15px}.p-tenis .reparto li b{font-weight:600;overflow-wrap:anywhere;line-height:1.2}
+.p-tenis .reparto li i{height:14px}.p-tenis .reparto s{display:block;height:100%;border-radius:4px;background:var(--ink)}.p-tenis .reparto li.b s{background:var(--muted)}.p-tenis .reparto li .num{text-align:right;font-weight:700}
+.p-tenis .ojo{display:grid;gap:8px}.p-tenis .ojo:empty{display:none}.p-tenis .ojo li{padding:12px 16px;border-radius:14px;background:var(--panel2);font-size:15px;line-height:1.4;max-width:68ch}
+.p-tenis .historia{display:grid;gap:12px}.p-tenis .historia:empty{display:none}.p-tenis .historia .panel{display:grid;gap:14px;align-content:start}
+.p-tenis .cuentas{display:flex;align-items:flex-end;gap:12px;font-size:14px;font-weight:600}.p-tenis .cuentas>span:not(.tira){display:grid;gap:4px;line-height:1.15}.p-tenis .cuentas>span:last-child{text-align:right}.p-tenis .cuentas b{font-size:36px;font-weight:800;line-height:.9;letter-spacing:-.05em}
+.p-tenis .tira{flex:1;display:flex;gap:3px;height:10px;align-self:center}.p-tenis .tira i{border-radius:4px;background:var(--ink)}.p-tenis .tira i+i{background:var(--muted)}
+.p-tenis .cara ul{display:grid;gap:12px}.p-tenis .cara li{display:flex;gap:11px;align-items:flex-start;font-size:15px;line-height:1.35}.p-tenis .cara li .chapa{margin-top:3px}.p-tenis .cara li small{display:block}
+.p-tenis table{width:100%;border-collapse:collapse;font-size:15px}.p-tenis th,.p-tenis td{padding:9px 0;text-align:right;font-weight:500}.p-tenis th:first-child{text-align:left}.p-tenis tbody th{font-weight:600}.p-tenis tbody th .chapa{margin-right:9px;vertical-align:-2px}.p-tenis thead th{font-size:14px;color:var(--muted);padding-top:0}.p-tenis tbody tr{border-top:1px solid var(--line)}
+.p-tenis .forma{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;font-size:15px}.p-tenis .forma b{font-weight:650}.p-tenis .forma small{grid-column:1/-1}.p-tenis .forma span{display:flex;gap:4px}
+.p-tenis .forma i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800;background:var(--panel2);color:var(--muted)}.p-tenis .forma i.g{background:var(--ink);color:var(--panel)}
+/* ── lo que viene ── */
+.p-tenis .seccion{margin-top:52px}.p-tenis .dos{display:grid;gap:30px}
+.p-tenis .torneos{display:grid;align-content:start}.p-tenis .torneo{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 14px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}.p-tenis .torneo:first-child{border-top:0;padding-top:4px}
+.p-tenis .torneo time{display:grid;justify-items:center;font-size:14px;color:var(--muted);line-height:1.15}.p-tenis .torneo time b{font-size:27px;font-weight:800;color:var(--ink);line-height:1;letter-spacing:-.05em}
+.p-tenis .torneo p{font-size:15px;font-weight:600;line-height:1.45}.p-tenis .torneo p .chapa{width:12px;height:12px;margin-right:7px;vertical-align:-1px}.p-tenis .torneo small{display:block;line-height:1.4}
+.p-tenis .cruces{display:grid;gap:10px;align-content:start}.p-tenis .cruces h4{margin:8px 0 0;font-size:15px;font-weight:650;color:var(--muted)}.p-tenis .cruces ul{display:grid;gap:8px}.p-tenis .cruce{width:100%;display:grid;gap:9px;padding:14px 16px;border:0;border-radius:18px;background:var(--panel);text-align:left}.p-tenis .cruce:hover{background:var(--panel2)}
+.p-tenis .cruce>span{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:11px;align-items:center;color:var(--muted)}.p-tenis .cruce>span b{font-weight:600;line-height:1.2}.p-tenis .cruce>span i{font-style:normal;font-weight:700;font-size:18px}.p-tenis .cruce>.va{color:var(--ink)}.p-tenis .cruce>.va :is(b,i){font-weight:800}
+/* ── ranking ── */
+.p-tenis .orden .chapa{width:12px;height:12px}.p-tenis .filas{display:grid}.p-tenis .filas li{display:grid;grid-template-columns:32px minmax(0,1fr) auto 44px;gap:8px;align-items:center;min-height:64px;border-top:1px solid var(--line)}.p-tenis .filas li:first-child{border-top:0}.p-tenis .filas .mudo{display:block;padding:18px 0}
+.p-tenis .lugar{font-size:17px;font-weight:750;text-align:center}.p-tenis .filas a{display:flex;align-items:center;gap:12px;min-height:56px;text-decoration:none}.p-tenis .filas a>span{display:grid;line-height:1.25}.p-tenis .filas a b{font-weight:650}.p-tenis .filas a:hover b{text-decoration:underline;text-underline-offset:3px}
+.p-tenis .filas li>:nth-child(3):is(.ico){grid-column:4}.p-tenis .filas .ico{color:var(--muted)}.p-tenis .cambio{font-weight:700;font-size:15px;white-space:nowrap}.p-tenis .cambio.sube{color:var(--si)}.p-tenis .cambio.baja{color:var(--no)}
+/* ── hoy ── */
+.p-tenis .hoy-l{display:grid;gap:12px}.p-tenis .hoy-p{display:grid;gap:12px;padding:16px;align-content:start}.p-tenis .meta{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:14px;color:var(--muted)}.p-tenis .vivo{color:var(--ink)}.p-tenis [data-hoy]>.boton{margin-top:12px}
+.p-tenis .jugada-t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;min-height:52px;text-decoration:none}.p-tenis .jugada-t>span:not(.ver){display:grid;line-height:1.3}.p-tenis .jugada-t>.num{text-align:right}.p-tenis .jugada-t>.num b{font-size:21px;font-weight:800}.p-tenis .jugada-t .ver{grid-column:1/-1;font-size:14px}
+.p-tenis .mas-t{min-height:44px;display:inline-flex;align-items:center;color:var(--teal);font-weight:650;text-decoration:none;justify-self:start}
+/* ── qué tan bien nos va ── */
+.p-tenis .franco{display:grid;gap:12px;align-content:start;justify-items:start}.p-tenis .franco p{max-width:56ch;text-wrap:pretty}.p-tenis .franco p:first-child{font-size:18px}
+.p-tenis .prueba{display:grid;gap:16px}.p-tenis .prueba ul{display:grid;gap:18px}.p-tenis .prueba li h3{font-size:16px;display:inline;margin-right:8px}.p-tenis .barras{display:grid;grid-template-columns:68px minmax(0,1fr) 28px;gap:5px 10px;align-items:center;font-size:14px;margin-top:7px}
+.p-tenis .barras i{height:9px;border-radius:4px;background:var(--panel2);overflow:hidden}.p-tenis .barras i b{display:block;height:100%;background:var(--muted)}.p-tenis .barras i.real b{background:var(--ink)}.p-tenis .barras .num{text-align:right}
+/* ── hoja para elegir ── */
+.hoja .p-tenis-elige{display:grid;gap:12px}.hoja .p-tenis-elige ul{display:grid;max-height:56dvh;overflow:auto;margin-inline:-8px}.hoja .p-tenis-elige li.mudo{padding:16px 8px}
+.hoja .p-tenis-elige li button{width:100%;display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 8px;border:0;border-radius:14px;background:none;text-align:left}.hoja .p-tenis-elige li button:hover,.hoja .p-tenis-elige li button:focus-visible{background:var(--panel2)}.hoja .p-tenis-elige li button:focus-visible{outline-offset:-3px}.hoja .p-tenis-elige li span{display:grid;line-height:1.25}.hoja .p-tenis-elige li b{font-weight:650}
+@media(min-width:700px){.p-tenis .cancha-t{height:320px;margin-inline:0;border-radius:28px}.p-tenis .cancha-t{--orilla:24px}.p-tenis .mitad{padding:40px 34px 34px}.p-tenis .sup{padding-inline:16px}.p-tenis .sup span{font-size:15px}.p-tenis .sup b{font-size:19px}
+ .p-tenis .historia{grid-template-columns:repeat(2,minmax(0,1fr))}.p-tenis [data-lectura]{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:44px}.p-tenis .dicho{grid-column:1/-1;font-size:22px}.p-tenis .hoy-l{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:379px){.p-tenis .sup{padding-inline:7px}.p-tenis .sup span{font-size:13px;letter-spacing:-.02em}.p-tenis .mandos .filtro{padding-inline:13px}}
+@media(min-width:1080px){.p-tenis .dos{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px}}

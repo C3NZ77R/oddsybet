@@ -2,7 +2,7 @@
 // flujo de lib/auth.mjs contra un Supabase simulado y las cabeceras de seguridad.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac, generateKeyPairSync, createSign } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync, createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cleanEmail, passwordProblem, checkBirthdate, createAuth, cookie, TERMS_VERSION } from '../lib/auth.mjs';
 import { createVerifier, decode, parseCookies, isPublicApi, ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/jwt.mjs';
@@ -138,230 +138,396 @@ test('candado: rutas abiertas, sin sesión 401, sin perfil 403, origen ajeno 403
 });
 
 // ---------- flujo contra un Supabase simulado ----------
+const OPS = { eq: (x, v) => String(x) === v, gt: (x, v) => String(x) > v, lt: (x, v) => String(x) < v, is: (x) => x == null, in: (x, v) => v.slice(1, -1).split(',').includes(String(x)) };
+const filtra = (rows, q) => rows.filter((r) => [...q].every(([k, e]) => /^(select|order|limit|offset|on_conflict)$/.test(k) || OPS[e.slice(0, e.indexOf('.'))](r[k], e.slice(e.indexOf('.') + 1))));
 function fakeSupabase() {
-  const users = new Map(), accounts = new Map(), consents = [], hits = new Map(), calls = [];
+  const users = new Map(), hits = new Map(), calls = [], correos = [], codigos = new Map(), refresh = new Map(), archivos = new Set();
+  const T = Object.fromEntries(['oddsy_accounts', 'oddsy_consents', 'oddsy_creators', 'oddsy_predictions', 'oddsy_gems', 'oddsy_video_views', 'oddsy_star_opens', 'oddsy_messages', 'api_cache'].map((t) => [t, []]));
+  const sb = { users, T, calls, correos, archivos, caido: false, falla: {}, cuenta: (id) => T.oddsy_accounts.find((a) => a.user_id === id), usuario: (email) => [...users.values()].find((x) => x.email === email) };
   let n = 0;
-  const tokFor = (u) => hs256(claims({ sub: u.id, app_metadata: u.app_metadata }));
-  const session = (u) => ({ access_token: tokFor(u), refresh_token: `rt-${u.id}-${++n}`, expires_in: 3600, user: u });
-  const refresh = new Map();
   const json = (b, status = 200) => new Response(b === undefined ? null : JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
-  const fetch = async (input, init = {}) => {
-    const u = new URL(input);
-    const body = init.body ? JSON.parse(init.body) : null;
-    const auth = init.headers?.authorization ?? '';
-    calls.push(`${init.method ?? 'GET'} ${u.pathname}${u.search}`);
-    const p = u.pathname;
-    if (p === '/auth/v1/signup') {
-      const exists = [...users.values()].find((x) => x.email === body.email);
-      if (exists) return json({ id: 'aaaaaaaa-0000-4000-8000-000000000000', email: body.email, identities: [] }); // usuario de mentira
-      const user = { id: `${String(++n).padStart(8, '0')}-2222-4333-8444-555555555555`, email: body.email, password: body.password, created_at: new Date().toISOString(), app_metadata: { provider: 'email', providers: ['email'] }, identities: [{}], confirmed: false, challenge: body.code_challenge };
-      users.set(user.id, user);
-      return json(user);
-    }
-    if (p === '/auth/v1/token') {
-      const grant = u.searchParams.get('grant_type');
-      if (grant === 'password') {
-        const user = [...users.values()].find((x) => x.email === body.email && x.password === body.password);
-        if (!user) return json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
-        if (!user.confirmed) return json({ error_code: 'email_not_confirmed' }, 400);
-        const s = session(user); refresh.set(s.refresh_token, user.id); return json(s);
-      }
-      if (grant === 'refresh_token') {
-        const id = refresh.get(body.refresh_token);
-        if (!id) return json({ error_code: 'refresh_token_not_found' }, 400);
-        refresh.delete(body.refresh_token);
-        const s = session(users.get(id)); refresh.set(s.refresh_token, id); return json(s);
-      }
-      if (grant === 'pkce') {
-        const user = [...users.values()].find((x) => x.code === body.auth_code);
-        const { createHash } = await import('node:crypto');
-        if (!user || createHash('sha256').update(body.code_verifier).digest('base64url') !== user.challenge) return json({ error_code: 'flow_state_not_found' }, 400);
-        user.confirmed = true;
-        const s = session(user); refresh.set(s.refresh_token, user.id); return json(s);
-      }
-    }
-    if (p === '/auth/v1/user') {
-      const tok = auth.replace('Bearer ', '');
-      const payload = decode(tok)?.payload;
-      const user = payload && users.get(payload.sub);
-      if (!user) return json({}, 401);
-      if (init.method === 'PUT') { user.password = body.password; return json(user); }
-      return json(user);
-    }
-    if (p === '/auth/v1/logout') return json(undefined, 204);
-    if (p === '/auth/v1/recover' || p === '/auth/v1/resend') return json({});
-    if (p.startsWith('/auth/v1/admin/users/')) {
-      assert.equal(auth, 'Bearer service', 'solo con la service role key');
-      const id = p.split('/').pop();
-      if (init.method === 'DELETE') { users.delete(id); accounts.delete(id); return json({}); }
-      const user = users.get(id);
-      if (!user) return json({}, 404);
-      user.app_metadata = { ...user.app_metadata, ...body.app_metadata };
-      return json(user);
-    }
-    if (p === '/rest/v1/rpc/oddsy_auth_bump') {
-      let ok = true;
-      body.p_keys.forEach((k, i) => { const c = (hits.get(k) ?? 0) + 1; hits.set(k, c); if (c > body.p_limits[i]) ok = false; });
-      return json(ok);
-    }
-    if (p === '/rest/v1/oddsy_accounts') {
-      assert.equal(auth, 'Bearer service');
-      if ((init.method ?? 'GET') === 'GET') { const id = u.searchParams.get('user_id').slice(3); return json(accounts.has(id) ? [accounts.get(id)] : []); }
-      if (init.method === 'POST') { assert.match(init.headers.prefer, /merge-duplicates/); if (!users.has(body.user_id)) return json({ code: '23503' }, 409); accounts.set(body.user_id, { ...accounts.get(body.user_id), ...body, created_at: 'hoy' }); return json(undefined, 201); }
-      if (init.method === 'PATCH') { const id = u.searchParams.get('user_id').slice(3); Object.assign(accounts.get(id), body); return json(undefined, 204); }
-      if (init.method === 'DELETE') { accounts.delete(u.searchParams.get('user_id').slice(3)); return json(undefined, 204); }
-    }
-    if (p === '/rest/v1/oddsy_consents') {
-      if (init.method === 'POST') { consents.push(...[].concat(body)); return json(undefined, 201); }
-      if (init.method === 'DELETE') return json(undefined, 204);
-      return json(consents.filter((c) => c.user_id === u.searchParams.get('user_id').slice(3)));
-    }
-    return json({ error: `ruta simulada desconocida ${p}` }, 404);
+  const session = (u) => { const rt = `rt-${++n}`; refresh.set(rt, u.id); return { access_token: hs256(claims({ sub: u.id, email: u.email, app_metadata: u.app_metadata })), refresh_token: rt, expires_in: 3600, user: u }; };
+  sb.crea = (u) => { const user = { id: `${String(++n).padStart(8, '0')}-2222-4333-8444-555555555555`, created_at: new Date().toISOString(), email_confirmed_at: null, app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [{}], ...u }; users.set(user.id, user); return user; };
+  sb.bienvenidas = new Set();
+  sb.entra = (u) => { const s = session(u); return `${ACCESS_COOKIE}=${s.access_token}; ${REFRESH_COOKIE}=${s.refresh_token}`; };
+  const codigo = (u, reto) => { const c = `codigo-${++n}-del-correo`; codigos.set(c, { u, reto }); return c; };
+  // La persona toca el enlace del correo: GoTrue confirma y vuelve con ?code= solo si quien lo pidió mandó code_challenge;
+  // si no, la sesión va en el # y al servidor no le llega nada.
+  sb.abre = (m) => { m.u.email_confirmed_at ??= new Date().toISOString(); return new URLSearchParams({ next: m.tipo, ...(m.reto && { code: codigo(m.u, m.reto) }) }); };
+  // Google: une la cuenta por correo; si no estaba confirmada, quita la clave de quien la creó.
+  sb.google = (email, reto) => {
+    const u = sb.usuario(email) ?? sb.crea({ email, app_metadata: { provider: 'google', providers: [] } });
+    if (!u.email_confirmed_at) { u.app_metadata = { ...u.app_metadata, provider: 'google', providers: [] }; delete u.password; }
+    u.email_confirmed_at ??= new Date(Date.now() + 1000).toISOString(); u.app_metadata.providers = [...new Set([...u.app_metadata.providers, 'google'])];
+    return new URLSearchParams({ next: 'google', code: codigo(u, reto) });
   };
-  return { fetch, users, accounts, consents, calls };
+  const correo = (tipo, u, b) => correos.push({ tipo, u, reto: b.code_challenge ?? null });
+  const RPC = {
+    oddsy_auth_bump: (b) => { let ok = true; b.p_keys.forEach((k, i) => { const c = (hits.get(k) ?? 0) + 1; hits.set(k, c); if (c > b.p_limits[i]) ok = false; }); return ok; },
+    oddsy_gem_balance: (b) => T.oddsy_gems.filter((g) => g.user_id === b.p_user).reduce((s, g) => s + g.delta, 0),
+    oddsy_gem_add: (b) => { const ya = T.oddsy_gems.some((g) => g.user_id === b.p_user && g.reason === b.p_reason && g.ref === b.p_ref); if (!ya) T.oddsy_gems.push({ id: ++n, user_id: b.p_user, delta: b.p_delta, reason: b.p_reason, ref: b.p_ref }); return { added: !ya, balance: RPC.oddsy_gem_balance(b) }; },
+    oddsy_welcome: (b) => { if (sb.bienvenidas.has(b.p_huella)) return { added: false, balance: RPC.oddsy_gem_balance(b) }; sb.bienvenidas.add(b.p_huella); return RPC.oddsy_gem_add({ ...b, p_reason: 'bienvenida', p_ref: 'bienvenida' }); },
+    oddsy_forget: (b) => { for (const t of Object.keys(T)) if (!['oddsy_messages', 'api_cache', 'oddsy_creators'].includes(t)) T[t] = T[t].filter((r) => r.user_id !== b.p_user); return null; },
+  };
+  sb.fetch = async (input, init = {}) => {
+    const u = new URL(input), p = u.pathname, m = init.method ?? 'GET', q = u.searchParams, auth = init.headers?.authorization ?? '';
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
+    calls.push(`${m} ${p}${u.search}`);
+    if (sb.caido) return json({ msg: 'caído' }, 503);
+    for (const [k, r] of Object.entries(sb.falla)) if (p.endsWith(k)) return json(r[1], r[0]);
+    if (p === '/auth/v1/signup') {
+      const ya = sb.usuario(body.email);
+      if (ya?.email_confirmed_at) return json({ id: 'aaaaaaaa-0000-4000-8000-000000000000', email: body.email, identities: [] }); // usuario de mentira
+      const user = ya ?? sb.crea({ email: body.email, password: body.password });
+      correo('confirm', user, body);
+      return json(user);
+    }
+    if (p === '/auth/v1/resend' || p === '/auth/v1/recover') { const x = sb.usuario(body.email); if (x) correo(p.endsWith('resend') ? 'confirm' : 'recovery', x, body); return json({}); }
+    if (p === '/auth/v1/token') {
+      const grant = q.get('grant_type');
+      if (grant === 'password') {
+        const user = sb.usuario(body.email);
+        if (!user?.password || user.password !== body.password) return json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
+        return user.email_confirmed_at ? json(session(user)) : json({ error_code: 'email_not_confirmed' }, 400);
+      }
+      if (grant === 'refresh_token') { const id = refresh.get(body.refresh_token); refresh.delete(body.refresh_token); return users.has(id) ? json(session(users.get(id))) : json({ error_code: 'refresh_token_not_found' }, 400); }
+      const c = codigos.get(body.auth_code); codigos.delete(body.auth_code);
+      return c && createHash('sha256').update(body.code_verifier).digest('base64url') === c.reto ? json(session(c.u)) : json({ error_code: 'bad_code_verifier' }, 400);
+    }
+    if (p === '/auth/v1/user') { const user = users.get(decode(auth.replace('Bearer ', ''))?.payload?.sub); if (!user) return json({}, 401); if (m === 'PUT') user.password = body.password; return json(user); }
+    if (p === '/auth/v1/logout') return json(undefined, 204);
+    assert.equal(auth, 'Bearer service', `${p}: solo con la service role key`);
+    if (p.startsWith('/auth/v1/admin/users/')) {
+      const user = users.get(p.split('/').pop());
+      if (!user) return json({}, 404);
+      if (m === 'DELETE') users.delete(user.id);
+      if (m === 'PUT') { user.app_metadata = { ...user.app_metadata, ...body.app_metadata }; if (body.password) user.password = body.password; }
+      return json(user);
+    }
+    if (p.startsWith('/storage/v1/object/oddsy-avatars')) { if (m === 'POST') archivos.add(p.split('/').pop()); else body.prefixes.forEach((f) => archivos.delete(f)); return json({}); }
+    if (p.startsWith('/rest/v1/rpc/')) return json(RPC[p.split('/').pop()](body));
+    const t = p.replace('/rest/v1/', '');
+    if (!T[t]) return json({ error: `ruta simulada desconocida ${p}` }, 404);
+    if (m === 'GET') return json(filtra(T[t], q));
+    if (m === 'DELETE') { const fuera = filtra(T[t], q); T[t] = T[t].filter((r) => !fuera.includes(r)); return json(undefined, 204); }
+    if (m === 'PATCH') { filtra(T[t], q).forEach((r) => Object.assign(r, body)); return json(undefined, 204); }
+    for (const fila of [].concat(body)) {
+      if (t === 'oddsy_accounts') {
+        if (!users.has(fila.user_id)) return json({ code: '23503' }, 409);
+        if (fila.username && T[t].some((r) => r.username === fila.username && r.user_id !== fila.user_id)) return json({ code: '23505' }, 409);
+      }
+      const clave = q.get('on_conflict'), ya = clave && T[t].find((r) => r[clave] === fila[clave]);
+      if (ya) Object.assign(ya, fila); else T[t].push({ ...(t === 'oddsy_accounts' && { role: 'usuario', publico: true, avatar_path: null, created_at: new Date().toISOString() }), ...fila });
+    }
+    return json(undefined, 201);
+  };
+  return sb;
 }
 
 const env = { url: URL_, anonKey: 'anon', serviceKey: 'service', jwtSecret: SECRET, siteUrl: 'https://oddsybet.vercel.app' };
 const jar = (cookies = []) => Object.fromEntries(cookies.map((c) => c.split(';')[0].split('=')).filter(([, v]) => v).map(([k, v]) => [k, decodeURIComponent(v)]));
 const cookieHeader = (j) => Object.entries(j).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ');
+const CLAVE = 'tigre-azul-del-77';
+const alta = (extra = {}) => ({ email: 'ana@correo.co', password: CLAVE, username: 'ana_77', nombre: 'Ana María', apodo: 'Anita', birthdate: '1990-05-01', acceptTerms: true, acceptPrivacy: true, avatar: 'a3', ...extra });
+const arma = (opts = {}) => {
+  const sb = fakeSupabase(), auth = createAuth({ env, fetch: sb.fetch, hashSalt: 'sal', sueloMs: 0, ...opts });
+  const post = (path, body, cookie = '', ip = '1.2.3.4', headers = {}) => auth.handle({ method: 'POST', path, body, ip, headers: { cookie, 'user-agent': 'test', ...headers } });
+  const get = (path, cookie = '', query = undefined, headers = {}) => auth.handle({ method: 'GET', path, query, headers: { cookie, ...headers } });
+  // Registro y enlace abierto en el mismo navegador → las cookies de la sesión.
+  const nueva = async (extra) => { const r = await post('signup', alta(extra)); const cb = await get('callback', cookieHeader(jar(r.cookies)), sb.abre(sb.correos.at(-1))); assert.equal(cb.location, '/#entrar-confirmado'); return cookieHeader(jar(cb.cookies)); };
+  // Entrar con Google → las cookies de la sesión.
+  const google = async (email) => { const g = await get('google'); const cb = await get('callback', cookieHeader(jar(g.cookies)), sb.google(email, new URL(g.location).searchParams.get('code_challenge'))); assert.equal(cb.location, '/#entrar-listo'); return cookieHeader(jar(cb.cookies)); };
+  return { sb, auth, post, get, nueva, google };
+};
 
-test('auth: registro → confirmación (PKCE) → sesión → perfil en el token → exportar → eliminar', async () => {
-  const sb = fakeSupabase();
-  const auth = createAuth({ env, fetch: sb.fetch, hashSalt: 'sal' });
-  const base = { email: 'ana@correo.co', password: 'tigre-azul-del-77', birthdate: '1990-05-01', acceptTerms: true, acceptPrivacy: true };
+test('auth: registro → confirmación (PKCE) → sesión → yo → exportar → eliminar', async () => {
+  const { nueva, sb, post, get } = arma();
+  assert.equal((await post('signup', alta({ birthdate: '2015-01-01' }))).body.code, 'menor');
+  for (const [malo, campo] of [[{ acceptPrivacy: false }, 'terminos'], [{ password: 'corta' }, 'password'], [{ username: 'a b' }, 'username'], [{ username: undefined }, 'username'], [{ nombre: ' ' }, 'nombre'], [{ apodo: 'x' }, 'apodo'], [{ avatar: 'a13' }, 'avatar'], [{ birthdate: '1990-02-30' }, 'nacimiento'], [{ email: 'ana' }, 'email']]) {
+    const r = await post('signup', alta(malo));
+    assert.deepEqual([r.status, r.body.campo], [400, campo], JSON.stringify(malo));
+  }
+  assert.ok(!sb.calls.length, 'lo inválido no llega a Supabase');
 
-  assert.equal((await auth.handle({ method: 'POST', path: 'signup', body: { ...base, birthdate: '2015-01-01' } })).body.code, 'menor');
-  assert.equal((await auth.handle({ method: 'POST', path: 'signup', body: { ...base, acceptPrivacy: false } })).status, 400);
-  assert.equal((await auth.handle({ method: 'POST', path: 'signup', body: { ...base, password: 'corta' } })).status, 400);
-  assert.ok(!sb.calls.some((c) => c.includes('/signup')), 'lo inválido no llega a Supabase');
-
-  const r = await auth.handle({ method: 'POST', path: 'signup', body: base, ip: '1.2.3.4', headers: { 'user-agent': 'test' } });
-  assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { ok: true, confirm: true });
+  const r = await post('signup', alta({ username: ' Ana_77 ' }));
+  assert.deepEqual([r.status, r.body], [200, { ok: true, confirm: true }]);
   assert.ok(sb.calls.some((c) => c.startsWith('POST /auth/v1/signup?redirect_to=https%3A%2F%2Foddsybet.vercel.app%2Fapi%2Fauth%2Fcallback%3Fnext%3Dconfirm')));
-  const user = [...sb.users.values()][0];
-  assert.equal(sb.accounts.get(user.id).birthdate, '1990-05-01');
-  assert.equal(user.app_metadata.oddsy.v, TERMS_VERSION);
-  assert.equal(user.app_metadata.oddsy.createdHere, true);
-  assert.deepEqual(sb.consents.map((c) => [c.kind, c.granted]), [['terms', true], ['privacy', true], ['marketing', false]]);
-  assert.ok(sb.consents.every((c) => c.ip_hash && c.ip_hash !== '1.2.3.4'), 'la IP no se guarda');
-
-  // Mismo correo otra vez: misma respuesta, nada guardado (no se revela que existe).
-  const again = await auth.handle({ method: 'POST', path: 'signup', body: base, ip: '1.2.3.5' });
-  assert.deepEqual(again.body, { ok: true, confirm: true });
-  assert.equal(sb.accounts.size, 1);
-
-  // Sin confirmar no entra.
-  assert.equal((await auth.handle({ method: 'POST', path: 'login', body: { email: base.email, password: base.password } })).body.code, 'confirmar');
+  const user = sb.usuario('ana@correo.co');
+  const { username, nombre, apodo, avatar, birthdate, role } = sb.cuenta(user.id);
+  assert.deepEqual({ username, nombre, apodo, avatar, birthdate, role }, { username: 'ana_77', nombre: 'Ana María', apodo: 'Anita', avatar: 'a3', birthdate: '1990-05-01', role: 'usuario' });
+  assert.deepEqual(user.app_metadata.oddsy, { v: TERMS_VERSION, adult: true, createdHere: true });
+  assert.deepEqual(sb.T.oddsy_consents.map((c) => [c.kind, c.granted]), [['terms', true], ['privacy', true], ['marketing', false]]);
+  assert.ok(sb.T.oddsy_consents.every((c) => c.ip_hash && c.ip_hash !== '1.2.3.4'), 'la IP no se guarda');
+  assert.equal(sb.T.oddsy_gems.length, 0, 'las gemas son para quien confirma');
+  assert.equal((await post('login', { email: user.email, password: CLAVE })).body.code, 'confirmar'); // sin confirmar no entra
 
   // El enlace del correo vuelve con ?code=; el verificador está en la cookie del registro.
-  user.code = 'codigo-del-correo-123';
-  let j = jar(r.cookies);
-  const cb = await auth.handle({ method: 'GET', path: 'callback', query: new URLSearchParams({ next: 'confirm', code: user.code }), headers: { cookie: cookieHeader(j) } });
-  assert.equal(cb.status, 302);
-  assert.equal(cb.location, '/#/cuenta?aviso=confirmado');
-  j = { ...j, ...jar(cb.cookies) };
+  const cb = await get('callback', cookieHeader(jar(r.cookies)), sb.abre(sb.correos[0]));
+  assert.deepEqual([cb.status, cb.location], [302, '/#entrar-confirmado']);
+  const j = jar(cb.cookies), c = cookieHeader(j);
   assert.ok(j[ACCESS_COOKIE] && j[REFRESH_COOKIE]);
-  assert.ok(cb.cookies.every((c) => /HttpOnly/.test(c) && /Secure/.test(c) && /SameSite=Lax/.test(c)));
+  assert.ok(cb.cookies.every((x) => /HttpOnly/.test(x) && /Secure/.test(x) && /SameSite=Lax/.test(x)));
 
-  const me = await auth.handle({ method: 'GET', path: 'me', headers: { cookie: cookieHeader(j) } });
+  sb.T.oddsy_predictions.push(...['ganada', 'perdida', 'ganada', 'ganada', 'nula', 'pendiente'].map((status, id) => ({ id, user_id: user.id, status })), { id: 9, user_id: 'otra', status: 'perdida' });
+  const me = await get('me', c);
   assert.equal(me.status, 200);
-  assert.equal(me.body.user.email, base.email);
-  assert.equal(me.body.needsProfile, false);
-  assert.ok(!JSON.stringify(me.body).includes('access_token') && !JSON.stringify(me.body).includes(j[REFRESH_COOKIE]), 'el navegador nunca ve los tokens');
+  assert.deepEqual(me.body, { completo: true, falta: [], correo: 'ana@correo.co', confirmado: true, metodos: ['email'], username: 'ana_77', nombre: 'Ana María', apodo: 'Anita', nacimiento: '1990-05-01', avatar: 'a3', foto: null, publico: true, marketing: false, creador: false,
+    desde: sb.cuenta(user.id).created_at, gemas: { saldo: 40, infinitas: false }, racha: { actual: 2, mejor: 2, ganadas: 3, perdidas: 1, nulas: 1, pendientes: 1 } });
+  assert.equal((await get('me', c)).body.gemas.saldo, 40, 'la bienvenida es una sola vez');
+  assert.ok(!JSON.stringify(me.body).includes(j[REFRESH_COOKIE]), 'el navegador nunca ve los tokens');
 
-  const ex = await auth.handle({ method: 'GET', path: 'export', headers: { cookie: cookieHeader(j) } });
+  sb.cuenta(user.id).avatar_path = 'mi-foto.webp'; sb.archivos.add('mi-foto.webp');
+  sb.T.oddsy_messages.push({ id: 1, user_id: user.id, contact: 'ana@correo.co', body: 'Hola' });
+  const ex = await get('export', c);
   assert.equal(ex.download, 'oddsy-mis-datos.json');
-  assert.equal(ex.body.perfil.fechaNacimiento, '1990-05-01');
+  assert.deepEqual([ex.body.perfil.usuario, ex.body.perfil.fechaNacimiento, ex.body.predicciones.length, ex.body.gemas.length, ex.body.mensajes.length, ex.body.autorizaciones.length, ex.body.videos, ex.body.estrellas], ['ana_77', '1990-05-01', 6, 1, 1, 3, [], []]);
+  assert.match(ex.body.perfil.foto, /mi-foto\.webp$/);
 
-  assert.equal((await auth.handle({ method: 'POST', path: 'delete', body: { password: 'mala' }, headers: { cookie: cookieHeader(j) } })).status, 400);
-  const del = await auth.handle({ method: 'POST', path: 'delete', body: { password: base.password }, headers: { cookie: cookieHeader(j) } });
+  assert.equal((await post('delete', { password: 'mala' }, c)).status, 400);
+  const del = await post('delete', { password: CLAVE }, c);
   assert.equal(del.status, 200);
-  assert.equal(sb.users.size, 0);
-  assert.ok(del.cookies.every((c) => /Max-Age=0/.test(c)));
+  assert.deepEqual([sb.users.size, sb.archivos.size, sb.T.oddsy_messages.length, sb.T.oddsy_accounts.length, sb.T.oddsy_gems.length, sb.T.oddsy_predictions.length], [0, 0, 0, 0, 0, 1]);
+  assert.ok(del.cookies.every((x) => /Max-Age=0/.test(x)));
+  // Vuelve con el mismo correo: la bienvenida no se repite.
+  const otra = await nueva({ username: 'ana_vuelve' });
+  assert.deepEqual([(await get('me', otra)).body.completo, (await get('me', otra)).body.gemas.saldo], [true, 0]);
+});
+
+test('auth: reenviar el correo también usa PKCE: el enlace nuevo y el primero sirven en ese navegador', async () => {
+  const { sb, post, get } = arma();
+  const r = await post('signup', alta()), c = cookieHeader(jar(r.cookies));
+  const re = await post('resend', { email: 'ana@correo.co' }, c);
+  assert.equal(re.status, 200);
+  assert.ok(sb.correos[1].reto, 'sin code_challenge la sesión vuelve en el # y el servidor no la ve');
+  assert.equal(sb.correos[1].reto, sb.correos[0].reto);
+  assert.equal((await get('callback', cookieHeader(jar(re.cookies)), sb.abre(sb.correos[1]))).location, '/#entrar-confirmado');
+  // Desde un navegador que no se registró (sin cookie) también queda listo para entrar.
+  const otro = await post('resend', { email: 'ana@correo.co' });
+  assert.equal((await get('callback', cookieHeader(jar(otro.cookies)), sb.abre(sb.correos[2]))).location, '/#entrar-confirmado');
+  // Abierto en otro equipo, o sin código: el correo sí quedó confirmado y se dice, sin iniciar sesión.
+  for (const q of [sb.abre(sb.correos[0]), new URLSearchParams({ next: 'confirm' })]) { const x = await get('callback', '', q); assert.equal(x.location, '/#entrar-confirmado-otro'); assert.ok(!jar(x.cookies)[ACCESS_COOKIE]); }
+  // Exista o no el correo, y aunque Supabase frene los envíos, la respuesta es la misma.
+  sb.falla = { '/resend': [429, { error_code: 'over_email_send_rate_limit' }], '/recover': [429, { error_code: 'over_email_send_rate_limit' }] };
+  for (const [ruta, email] of [['resend', 'nadie@x.co'], ['recover', 'nadie@x.co'], ['recover', 'ana@correo.co']]) assert.deepEqual((await post(ruta, { email })).body, { ok: true });
 });
 
 test('auth: entrar, renovar con el refresh token, sesión vencida, límite de intentos y callback sin redirección abierta', async () => {
-  const sb = fakeSupabase();
-  const auth = createAuth({ env, fetch: sb.fetch, hashSalt: 'sal' });
-  await auth.handle({ method: 'POST', path: 'signup', body: { email: 'leo@x.co', password: 'tigre-azul-del-77', birthdate: '1980-01-01', acceptTerms: true, acceptPrivacy: true } });
-  [...sb.users.values()][0].confirmed = true;
-
-  const bad = await auth.handle({ method: 'POST', path: 'login', body: { email: 'leo@x.co', password: 'mala' }, ip: '9.9.9.9' });
+  const { sb, auth, post, get, nueva } = arma();
+  await nueva();
+  const bad = await post('login', { email: 'ana@correo.co', password: 'mala' }, '', '9.9.9.9');
   assert.equal(bad.body.error, 'Correo o contraseña incorrectos.');
-  const nobody = await auth.handle({ method: 'POST', path: 'login', body: { email: 'nadie@x.co', password: 'mala' }, ip: '9.9.9.9' });
-  assert.equal(nobody.body.error, bad.body.error, 'el mismo mensaje exista o no el correo');
+  assert.deepEqual((await post('login', { email: 'nadie@x.co', password: 'mala' }, '', '9.9.9.9')).body, bad.body, 'lo mismo exista o no el correo');
+  const ok = await post('login', { email: 'ANA@correo.co', password: CLAVE }, '', '9.9.9.9');
+  assert.deepEqual([ok.status, ok.body.username, ok.body.completo], [200, 'ana_77', true]);
+  const rt = `${REFRESH_COOKIE}=${jar(ok.cookies)[REFRESH_COOKIE]}`;
 
-  const ok = await auth.handle({ method: 'POST', path: 'login', body: { email: 'LEO@x.co', password: 'tigre-azul-del-77' }, ip: '9.9.9.9' });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.body.needsProfile, false);
-  const j = jar(ok.cookies);
-
-  // Sin access token (venció y el navegador lo borró): /me renueva con el refresh token y entrega cookies nuevas.
-  const me = await auth.handle({ method: 'GET', path: 'me', headers: { cookie: `${REFRESH_COOKIE}=${j[REFRESH_COOKIE]}` } });
-  assert.equal(me.status, 200);
-  assert.ok(jar(me.cookies)[ACCESS_COOKIE]);
-  // El refresh token viejo ya rotó: otra vez con él → 401 y se borran las cookies.
-  const stale = await auth.handle({ method: 'GET', path: 'me', headers: { cookie: `${REFRESH_COOKIE}=${j[REFRESH_COOKIE]}` } });
+  // Supabase caído no cierra la sesión: 502 y las cookies se quedan.
+  sb.caido = true;
+  for (const r of [await get('me', rt), await post('refresh', {}, rt), await get('me', cookieHeader(jar(ok.cookies)))]) { assert.equal(r.status, 502); assert.ok(!r.cookies?.length); }
+  sb.caido = false;
+  // Sin access token (venció y el navegador lo borró) se renueva solo. El refresh token rota: las cookies nuevas van aunque
+  // la respuesta sea un error.
+  const pw = await post('password', { password: 'corta' }, rt);
+  assert.equal(pw.status, 400);
+  const j = jar(pw.cookies);
+  assert.ok(j[ACCESS_COOKIE] && j[REFRESH_COOKIE]);
+  assert.equal((await get('me', `${REFRESH_COOKIE}=${j[REFRESH_COOKIE]}`)).status, 200);
+  const stale = await get('me', rt); // el viejo ya no vale: 401 y se borran las cookies
   assert.equal(stale.status, 401);
   assert.ok(stale.cookies.every((c) => /Max-Age=0/.test(c)));
-  assert.equal((await auth.handle({ method: 'GET', path: 'me' })).status, 401);
+  assert.deepEqual([(await get('me')).status, (await get('me')).body.code], [401, 'sesion']);
 
-  // 8 intentos por correo cada 15 min (ya van 2 a leo@x.co con el login bueno).
+  // Quien falla mucho desde una IP se frena solo; el dueño del correo entra desde la suya.
   let last;
-  for (let i = 0; i < 8; i++) last = await auth.handle({ method: 'POST', path: 'login', body: { email: 'leo@x.co', password: 'mala' }, ip: `10.0.0.${i}` });
+  for (let i = 0; i < 9; i++) last = await post('login', { email: 'ana@correo.co', password: 'mala' }, '', '10.0.0.1');
   assert.equal(last.status, 429);
+  assert.equal((await post('login', { email: 'ana@correo.co', password: CLAVE }, '', '10.0.0.2')).status, 200);
+  for (let i = 0; i < 40; i++) last = await post('login', { email: 'ana@correo.co', password: 'mala' }, '', `10.0.1.${i}`);
+  assert.equal(last.status, 429, 'y repartido entre muchas IP también para');
 
-  // ?next= ajeno no redirige afuera; sin verificador, a entrar.
-  const cb = await auth.handle({ method: 'GET', path: 'callback', query: new URLSearchParams({ next: 'https://malo.example', code: 'abcdefgh123' }) });
-  assert.equal(cb.status, 302);
-  assert.match(cb.location, /^\/#\/entrar/);
-  const g = await auth.handle({ method: 'GET', path: 'google', headers: { host: 'x' } });
-  assert.equal(g.status, 302);
+  // ?next= ajeno no redirige afuera.
+  for (const next of ['https://malo.example', '//malo.example', '__proto__', 'constructor']) { const cb = await get('callback', '', new URLSearchParams({ next, code: 'abcdefgh123' })); assert.deepEqual([cb.status, cb.location], [302, '/#entrar-error-google']); }
+  assert.equal((await get('callback', '', new URLSearchParams({ next: 'recovery', error: 'access_denied' }))).location, '/#entrar-error-enlace');
+  const g = await get('google', '', undefined, { host: 'x' });
   assert.ok(g.location.startsWith(`${URL_}/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Foddsybet.vercel.app%2Fapi%2Fauth%2Fcallback%3Fnext%3Dgoogle&code_challenge=`));
   assert.match(g.location, /code_challenge_method=s256/);
-
-  assert.equal((await auth.handle({ method: 'GET', path: 'nada' })).status, 404);
+  assert.equal((await get('nada')).status, 404);
+  assert.equal((await auth.handle({ method: 'POST', path: 'me' })).status, 404);
   assert.equal(createAuth({ env: { url: URL_ } }), null, 'sin llaves no hay cuentas');
 });
 
+test('auth: sin SITE_URL, un Host inventado no cambia a dónde lleva el enlace del correo', async () => {
+  const sin = { env: { ...env, siteUrl: undefined }, hosts: ['oddsybet.vercel.app', 'rama.vercel.app'] };
+  const vuelve = async (headers) => new URL((await arma(sin).get('google', '', undefined, headers)).location).searchParams.get('redirect_to');
+  assert.equal(await vuelve({ host: 'rama.vercel.app' }), 'https://rama.vercel.app/api/auth/callback?next=google');
+  assert.equal(await vuelve({ host: 'localhost:5173' }), 'http://localhost:5173/api/auth/callback?next=google');
+  for (const h of [{ host: 'malo.example' }, { host: 'oddsybet.vercel.app', 'x-forwarded-host': 'malo.example' }, { host: 'localhost.malo.example' }, {}]) assert.equal(await vuelve(h), 'https://oddsybet.vercel.app/api/auth/callback?next=google');
+});
+
 test('auth: entrar con Google sin perfil → completarlo (+18) lo pone en el token; la fecha no se cambia después', async () => {
-  const sb = fakeSupabase();
-  const auth = createAuth({ env, fetch: sb.fetch, hashSalt: 'sal' });
-  // Usuario de Google sin cuenta de Oddsy (como llega del callback).
-  const id = '99999999-2222-4333-8444-555555555555';
-  sb.users.set(id, { id, email: 'g@gmail.com', created_at: new Date().toISOString(), app_metadata: { provider: 'google', providers: ['google'] }, confirmed: true });
-  const s = { access_token: hs256(claims({ sub: id, app_metadata: sb.users.get(id).app_metadata })), refresh_token: 'rt-g' };
-  const cookies = `${ACCESS_COOKIE}=${s.access_token}; ${REFRESH_COOKIE}=rt-g`;
+  const { sb, post, get, google } = arma();
+  const cookies = await google('g@gmail.com'), id = sb.usuario('g@gmail.com').id;
   const gate = createGate({ env, fetch: sb.fetch, required: true });
   assert.equal((await gate({ method: 'GET', pathname: '/api/picks', headers: H({ cookie: cookies }) })).body.code, 'perfil');
 
-  const me = await auth.handle({ method: 'GET', path: 'me', headers: { cookie: cookies } });
-  assert.equal(me.body.needsProfile, true);
-  assert.equal((await auth.handle({ method: 'POST', path: 'profile', body: { birthdate: '2010-01-01', acceptTerms: true, acceptPrivacy: true }, headers: { cookie: cookies } })).body.code, 'menor');
-  assert.equal(sb.accounts.size, 0);
-  const p = await auth.handle({ method: 'POST', path: 'profile', body: { birthdate: '1995-03-03', acceptTerms: true, acceptPrivacy: true, marketing: true }, headers: { cookie: cookies } });
+  sb.users.get(id).user_metadata = { full_name: 'Gabriela Ruiz', role: 'creador' };
+  const me = (await get('me', cookies)).body;
+  assert.deepEqual([me.completo, me.falta, me.metodos, me.nombre, me.gemas.saldo, me.creador], [false, ['username', 'nombre', 'apodo', 'nacimiento', 'terminos'], ['google'], 'Gabriela Ruiz', 0, false]);
+  const datos = { username: 'gabi', nombre: 'Gabi', apodo: 'Gabi', birthdate: '1995-03-03', acceptTerms: true, acceptPrivacy: true, marketing: true };
+  assert.equal((await post('profile', { ...datos, birthdate: '2010-01-01' }, cookies)).body.code, 'menor');
+  assert.equal(sb.T.oddsy_accounts.length, 0);
+  const p = await post('profile', datos, cookies);
   assert.equal(p.status, 200);
-  assert.equal(sb.accounts.get(id).marketing_opt_in, true);
-  assert.equal(sb.users.get(id).app_metadata.oddsy.v, TERMS_VERSION);
-  assert.equal((await auth.handle({ method: 'POST', path: 'profile', body: { birthdate: '1990-03-03', acceptTerms: true, acceptPrivacy: true }, headers: { cookie: cookies } })).status, 400);
+  assert.equal(sb.cuenta(id).marketing_opt_in, true);
+  assert.equal(sb.T.oddsy_gems.length, 1);
+  const c = cookieHeader(jar(p.cookies));
+  assert.equal(await gate({ method: 'GET', pathname: '/api/picks', headers: H({ cookie: c }) }), null, 'el token nuevo ya pasa el candado');
+  assert.equal((await post('profile', { ...datos, birthdate: '1990-03-03' }, c)).body.campo, 'nacimiento');
+  assert.equal((await post('profile', { apodo: 'La Gabi' }, c)).status, 200, 'lo que ya está se puede omitir');
+  assert.deepEqual([sb.cuenta(id).apodo, sb.cuenta(id).username, sb.T.oddsy_gems.length, sb.T.oddsy_consents.length], ['La Gabi', 'gabi', 1, 3]);
+  assert.equal((await post('delete', {}, c)).status, 400); // sin contraseña (Google): pide escribir ELIMINAR
+});
 
-  // Eliminar sin contraseña (Google): pide escribir ELIMINAR.
-  assert.equal((await auth.handle({ method: 'POST', path: 'delete', body: {}, headers: { cookie: cookies } })).status, 400);
+test('auth: usuario en uso, apartado 48 h sin confirmar, y la carrera la decide la base', async () => {
+  const { sb, post, nueva, google } = arma();
+  await post('signup', alta());
+  const r = await post('signup', alta({ email: 'otra@x.co' }));
+  assert.deepEqual([r.status, r.body.code, r.body.campo], [409, 'usuario', 'username']);
+  assert.ok(r.body.sugerencias.length && !r.body.sugerencias.includes('ana_77'));
+  assert.equal(sb.usuario('otra@x.co'), undefined, 'no se crea nada');
+  // El mismo correo sin confirmar puede volver a registrarse: vale la última clave, no la de quien llegó primero.
+  assert.equal((await post('signup', alta({ password: 'luna-verde-del-88' }))).status, 200);
+  assert.equal(sb.usuario('ana@correo.co').password, 'luna-verde-del-88');
+  // Pasado el plazo se suelta; el de una cuenta confirmada, nunca.
+  const ana = sb.usuario('ana@correo.co'), vieja = new Date(Date.now() - 49 * 3600_000).toISOString();
+  sb.cuenta(ana.id).created_at = vieja;
+  await nueva({ email: 'otra@x.co' });
+  assert.deepEqual([sb.cuenta(ana.id).username, sb.cuenta(sb.usuario('otra@x.co').id).username], [null, 'ana_77']);
+  sb.cuenta(sb.usuario('otra@x.co').id).created_at = vieja;
+  assert.equal((await post('signup', alta({ email: 'tres@x.co' }), '', '5.5.5.5')).status, 409);
+  // Dos a la vez: uno se lo queda, el otro 409 con ideas.
+  const [a, b] = [await google('a@x.co'), await google('b@x.co')];
+  const dos = await Promise.all([a, b].map((c) => post('profile', { username: 'unico', nombre: 'Uno', apodo: 'Uno', birthdate: '1990-01-01', acceptTerms: true, acceptPrivacy: true }, c)));
+  assert.deepEqual(dos.map((x) => x.status).sort(), [200, 409]);
+  assert.equal(sb.T.oddsy_accounts.filter((x) => x.username === 'unico').length, 1);
+});
+
+test('auth: registrarse con un correo que ya tiene cuenta no lo delata', async () => {
+  const { sb, auth, post, nueva } = arma();
+  await nueva();
+  const antes = structuredClone(sb.T.oddsy_accounts);
+  const r = await post('signup', alta({ username: 'espia', password: 'clave-del-espia-9' }));
+  assert.deepEqual(r.body, { ok: true, confirm: true });
+  assert.ok(r.cookies.length, 'con la misma cookie que un registro nuevo');
+  assert.deepEqual(sb.T.oddsy_accounts, antes);
+  assert.equal(sb.usuario('ana@correo.co').password, CLAVE);
+  assert.equal(await auth.usuarios.libre('espia'), false, 'el usuario pedido queda apartado, como en un registro nuevo');
+  assert.equal(await auth.usuarios.libre('espia', { correo: 'ana@correo.co' }), true);
+  assert.ok(!JSON.stringify(sb.T.api_cache).includes('ana@correo.co'), 'sin guardar el correo');
+});
+
+test('auth: errores de correo de Supabase, en claro; AUTH_CORREO=off deja solo Google', async () => {
+  const { sb, post, get } = arma();
+  for (const [code, status, rx] of [['email_address_not_authorized', 400, /entra con Google/], ['email_address_invalid', 400, /esa dirección/], ['over_email_send_rate_limit', 429, /muchos correos/], ['weak_password', 422, /contraseña/i]]) {
+    sb.falla = { '/signup': [status, { error_code: code, msg: 'x' }] };
+    const r = await post('signup', alta({ email: `${code}@x.co` }));
+    assert.ok(r.status >= 400 && r.status < 500, code);
+    assert.match(r.body.error, rx, code);
+  }
+  assert.deepEqual((await get('config')).body, { google: true, correo: true });
+  const off = arma({ correo: false });
+  assert.deepEqual((await off.get('config')).body, { google: true, correo: false });
+  for (const ruta of ['signup', 'recover', 'resend']) assert.deepEqual([(await off.post(ruta, alta())).status, (await off.post(ruta, alta())).body.code], [403, 'correo']);
+});
+
+test('creador: solo el correo confirmado que está en oddsy_creators, y lo pierde al salir de la lista', async () => {
+  const { sb, post, get, nueva, google } = arma();
+  sb.T.oddsy_creators.push({ email: 'jefe@oddsy.co' });
+  const es = async (c) => (await get('me', c)).body.creador;
+
+  // Intentos de colarse: el cuerpo, los metadatos que cada quien edita, correos parecidos y un correo sin confirmar.
+  const c = await nueva({ role: 'creador', creador: true, email_confirmed_at: '2026-01-01', app_metadata: { role: 'creador' } }), ana = sb.usuario('ana@correo.co');
+  ana.user_metadata = { role: 'creador', creador: true, email: 'jefe@oddsy.co', email_verified: true };
+  await post('profile', { role: 'creador', user_id: 'x', apodo: 'Jefa' }, c);
+  assert.equal(await es(c), false);
+  assert.equal(sb.cuenta(ana.id).role, 'usuario');
+  for (const email of ['jefe@oddsy.co ', 'jefe@oddsy.co\u200b', 'jefe+1@oddsy.co', 'jefe@oddsy.com', 'x,jefe@oddsy.co', '*@oddsy.co', '\u{1d423}efe@oddsy.co']) { ana.email = email; ana.app_metadata.oddsy_buzon = email.toLowerCase(); assert.equal(await es(c), false, email); }
+  ana.email = 'jefe@oddsy.co'; ana.app_metadata.oddsy_buzon = 'ana@correo.co';
+  assert.equal(await es(c), false, 'haber probado otro buzón no sirve');
+  ana.app_metadata.oddsy_buzon = 'jefe@oddsy.co'; ana.email_confirmed_at = null; ana.confirmed_at = '2026-01-01'; ana.phone_confirmed_at = '2026-01-01';
+  assert.equal(await es(c), false, 'sin email_confirmed_at, nunca');
+  ana.email = 'ana@correo.co'; ana.email_confirmed_at = '2026-01-01';
+
+  // Mayúsculas: el mismo correo. Con gemas sin límite.
+  const g = await google('Jefe@Oddsy.co');
+  assert.equal(await es(g), false, 'sin perfil todavía no');
+  const p = await post('profile', { username: 'mandamas', nombre: 'Jefe', apodo: 'Jefe', birthdate: '1990-01-01', acceptTerms: true, acceptPrivacy: true }, g);
+  const yo = (await get('me', cookieHeader(jar(p.cookies)))).body;
+  assert.deepEqual([yo.creador, yo.gemas.infinitas], [true, true]);
+  const jefe = sb.cuenta(sb.usuario('Jefe@Oddsy.co').id);
+  assert.equal(jefe.role, 'creador');
+  // La base no responde: no se le quita ni se le da a nadie.
+  sb.falla = { '/oddsy_creators': [500, {}] };
+  assert.equal(await es(sb.entra(sb.usuario('Jefe@Oddsy.co'))), true); assert.equal(await es(c), false);
+  sb.falla = {};
+  // Sale de la lista: lo pierde al renovar la sesión, sin esperar a que pida /me.
+  sb.T.oddsy_creators.length = 0;
+  await post('refresh', {}, sb.entra(sb.usuario('Jefe@Oddsy.co')));
+  assert.equal(jefe.role, 'usuario');
+});
+
+test('creador: que el dueño toque «confirmar» en un registro ajeno no le da nada a quien se registró', async () => {
+  const { sb, post, get, google } = arma();
+  sb.T.oddsy_creators.push({ email: 'jefe@oddsy.co' });
+  await post('signup', alta({ email: 'jefe@oddsy.co', username: 'intruso' }));
+  assert.equal((await get('callback', '', sb.abre(sb.correos[0]))).location, '/#entrar-confirmado-otro'); // lo abre el dueño, en su navegador
+  const malo = await post('login', { email: 'jefe@oddsy.co', password: CLAVE });
+  assert.deepEqual([malo.status, malo.body.creador, malo.body.confirmado], [200, false, true]);
+  // El dueño entra con Google: es el creador, y la clave del intruso deja de servir.
+  assert.equal((await get('me', await google('jefe@oddsy.co'))).body.creador, true);
+  assert.equal((await post('login', { email: 'jefe@oddsy.co', password: CLAVE })).status, 400);
+  assert.ok(sb.calls.includes('POST /auth/v1/logout?scope=others'));
+
+  // Lo mismo en una cuenta cualquiera: la clave que puso otro en el correo de Luz se acaba cuando Luz entra con Google.
+  await post('signup', alta({ email: 'luz@x.co', username: 'intruso3' }));
+  await get('callback', '', sb.abre(sb.correos.at(-1)));
+  assert.equal((await post('login', { email: 'luz@x.co', password: CLAVE })).status, 200);
+  await google('luz@x.co');
+  assert.equal((await post('login', { email: 'luz@x.co', password: CLAVE })).status, 400);
+  // Si la identidad es de la otra aplicación del proyecto, su clave no se toca.
+  sb.crea({ email: 'otra@x.co', password: 'otra-app-clave-1', email_confirmed_at: '2025-01-01', created_at: '2025-01-01T00:00:00Z', app_metadata: { providers: ['email'], otra: 1 } });
+  await google('otra@x.co');
+  assert.equal((await post('login', { email: 'otra@x.co', password: 'otra-app-clave-1' })).status, 200);
+
+  // Si nunca se confirmó, además se va el perfil que puso el otro. Al dueño le toca llenar el suyo.
+  await post('signup', alta({ email: 'eva@x.co', username: 'intruso2' }));
+  const eva = (await get('me', await google('eva@x.co'))).body;
+  assert.deepEqual([eva.completo, eva.username, eva.metodos], [false, null, ['google']]);
+
+  // Con correo y clave sí es creador quien abre el enlace en el navegador donde lo pidió.
+  sb.T.oddsy_creators.push({ email: 'ana@correo.co' });
+  const r = await post('signup', alta({ username: 'la_ana' }), '', '6.6.6.6');
+  const cb = await get('callback', cookieHeader(jar(r.cookies)), sb.abre(sb.correos.at(-1)));
+  assert.equal((await get('me', cookieHeader(jar(cb.cookies)))).body.creador, true);
 });
 
 test('auth: con un proyecto compartido, eliminar una cuenta que no nació en Oddsy borra solo lo de Oddsy', async () => {
-  const sb = fakeSupabase();
-  const auth = createAuth({ env, fetch: sb.fetch, hashSalt: 'sal' });
-  const id = '77777777-2222-4333-8444-555555555555';
-  sb.users.set(id, { id, email: 'v@x.co', password: 'otra-app-clave-1', confirmed: true, created_at: '2025-01-01T00:00:00Z', app_metadata: { providers: ['email'], oddsy: { v: TERMS_VERSION, adult: true, createdHere: false } } });
-  sb.accounts.set(id, { user_id: id, birthdate: '1990-01-01' });
-  const cookies = `${ACCESS_COOKIE}=${hs256(claims({ sub: id }))}`;
-  const r = await auth.handle({ method: 'POST', path: 'delete', body: { password: 'otra-app-clave-1' }, headers: { cookie: cookies } });
+  const { sb, post } = arma();
+  const u = sb.crea({ email: 'v@x.co', password: 'otra-app-clave-1', email_confirmed_at: '2025-01-01', created_at: '2025-01-01T00:00:00Z', app_metadata: { providers: ['email'], otra: 1, oddsy: { v: TERMS_VERSION, adult: true, createdHere: false } } });
+  sb.T.oddsy_accounts.push({ user_id: u.id, birthdate: '1990-01-01', avatar_path: 'f.png' }); sb.archivos.add('f.png');
+  sb.T.oddsy_gems.push({ user_id: u.id, delta: 5 }); sb.T.oddsy_messages.push({ user_id: u.id, body: 'x' });
+  const r = await post('delete', { password: 'otra-app-clave-1' }, sb.entra(u));
   assert.equal(r.status, 200);
-  assert.ok(sb.users.has(id), 'la identidad de la otra aplicación sigue');
-  assert.equal(sb.accounts.size, 0);
-  assert.equal(sb.users.get(id).app_metadata.oddsy, null);
+  assert.ok(sb.users.has(u.id), 'la identidad de la otra aplicación sigue');
+  assert.deepEqual([sb.T.oddsy_accounts.length, sb.T.oddsy_gems.length, sb.T.oddsy_messages.length, sb.archivos.size], [0, 0, 0, 0]);
+  assert.deepEqual([u.app_metadata.oddsy, u.app_metadata.oddsy_buzon, u.app_metadata.otra], [null, null, 1]);
+  // Tampoco se le cambia la clave si alguien intenta registrarse con su correo.
+  assert.equal(u.password, 'otra-app-clave-1');
+});
+
+test('sesión de la versión clásica: lo de cuentas se abre en la nueva', async () => {
+  const { enLaNueva } = await import('../public/session.js');
+  for (const [de, a] of [['#/entrar', '/#entrar'], ['#/registro', '/#entrar-crear'], ['#/recuperar', '/#entrar-olvide'], ['#/cuenta', '/#cuenta'], ['#/cuenta?aviso=confirmado', '/#cuenta'], ['#/cuenta/perfil', '/#entrar-datos'], ['#/cuenta/nueva-clave', '/#entrar-nueva'], ['#/cuenta/eliminar', '/#cuenta'], ['#/nba/picks', null], ['#/entrarx', null], ['', null]]) assert.equal(enLaNueva(de), a, de);
 });
 
 // ---------- servidor ----------
@@ -396,7 +562,7 @@ test('servidor: app pone las cabeceras de seguridad y cierra el API sin sesión;
 });
 
 test('páginas legales: existen, sin scripts y enlazadas desde la app y el registro', () => {
-  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/clasica.html', import.meta.url), 'utf8');
   const view = readFileSync(new URL('../public/views/cuenta.js', import.meta.url), 'utf8');
   for (const f of ['terminos', 'privacidad', 'juego-responsable', 'cookies']) {
     const page = readFileSync(new URL(`../public/legal/${f}.html`, import.meta.url), 'utf8');

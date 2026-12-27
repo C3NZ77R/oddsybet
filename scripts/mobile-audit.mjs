@@ -194,7 +194,7 @@ for (const [name, type] of DEVICES) {
     let hash = r.hash;
     if (r.from) {
       if (!links[r.from] && r.hash0) {
-        await open(page, BASE + r.hash0);
+        await open(page, BASE + '/clasica.html' + r.hash0);
         links[r.from] = await page.$eval(r.sel, (a) => a.getAttribute('href')).catch(() => null);
       }
       hash = links[r.from];
@@ -202,7 +202,7 @@ for (const [name, type] of DEVICES) {
     }
     const t0 = Date.now();
     await page.goto('about:blank');
-    await open(page, BASE + '/' + hash);
+    await open(page, BASE + '/clasica.html' + hash);
     const ms = Date.now() - t0;
     if (r.slip) {
       const sel = await page.$('#view [data-pick]');

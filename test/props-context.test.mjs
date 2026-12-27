@@ -151,7 +151,7 @@ test('backtest: fitShrink elige k en train y lo evalúa en test; la rejilla cubr
 });
 
 test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot tiene los 30 equipos en las 15 estadísticas', () => {
-  const yml = readFileSync(new URL('../.github/workflows/challenger.yml', import.meta.url), 'utf8');
+  const yml = readFileSync(new URL('../.github/workflows/challenger.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // en Windows git lo deja con CRLF
   assert.match(yml, /node scripts\/opp-snapshot\.mjs nba/);
   assert.match(yml, /git add [^\n]*data\/opp-nba\.json/);
   const crons = [...yml.matchAll(/cron: '([^']+)'/g)].map((m) => m[1].split(' ')[4]);

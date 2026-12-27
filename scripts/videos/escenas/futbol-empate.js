@@ -1,0 +1,30 @@
+import { C, E, H, W, balon, barre, boleto, caja, camiseta, con, conteo, disco, equis, firma, flechaVuelta, fondo, g, giro, hex, iris, lineas, mz, pr, raya, recorte, sube, txt, visto } from '../motor.js';
+
+const cancha = (alto = 170) => { fondo(C.futbol2); g.fillStyle = C.futbol; for (let i = 0; i < 8; i += 2) g.fillRect(0, i * alto, W, alto); };
+// La línea de la mitad de la cancha se abre y forma la X
+function duelo(t) { cancha(); const y = 700, x = pr(t, 2.35, 3.1, E.va), l = pr(t, -.2, .6, E.sale), a = pr(t, 1.0, 1.25, E.sale) - pr(t, 1.45, 1.7), b = pr(t, 1.55, 1.8, E.sale) - pr(t, 2.05, 2.3);
+  g.lineWidth = 10; g.strokeStyle = C.texto; g.beginPath(); g.arc(W / 2, y, 156, 0, 7); g.stroke(); raya(W / 2, 340, W / 2, y - 156, 10, C.texto); raya(W / 2, y + 156, W / 2, H, 10, C.texto);
+  const lx = mz(156, 108, x); if (x > 0) disco(W / 2, y, 151 * x, C.tinta); for (const s of [-1, 1]) con(() => raya(0, -lx, 0, lx, mz(10, 44, x), C.texto, x > .1 ? 'round' : 'butt'), { x: W / 2, y, rot: s * x * Math.PI / 4 });
+  const sep = mz(0, 22, x), jm = mz(1.12, .98, x); camiseta('futbol', mz(-200, 156 - sep, l), y, jm * (1 + a * .12), C.texto, 9, C.tinta, { rot: -a * .06 }); camiseta('futbol', mz(W + 200, W - 156 + sep, l), y, jm * (1 + b * .12), C.tinta, 9, C.texto, { rot: b * .06 });
+  lineas(t, ['¿Quién gana?'], { y: 208, tam: 98, color: C.tinta, de: -.35, a: 2.45 }); lineas(t, ['Te falta uno:', 'el empate.'], { y: 176, tam: 104, color: C.tinta, de: 2.45, a: 9 });
+  lineas(t, ['El local'], { x: 56, y: 1000, tam: 54, color: C.tinta, de: .75, a: 9 }); lineas(t, ['El visitante'], { x: W - 56, y: 1000, alin: 'right', tam: 54, color: C.tinta, de: 1.35, a: 9 }); }
+
+function tres(t) { fondo('#000'); lineas(t, ['Un partido tiene', 'tres finales'], { y: 160, tam: 80, de: .05, a: 9 });
+  [['1', 'local', C.texto, C.tinta], ['X', 'empate', C.futbol, C.tinta], ['2', 'visita', '#1b2126', C.texto]].forEach(([s, r, c, d], i) => { const p = pr(t, .35 + i * .22, 1.25 + i * .22, E.sale), y = mz(H, 330 + [0, 0, 0][i], p); g.fillStyle = c; g.fillRect(i * 240, y, 240.5, H); txt(s, i * 240 + 120, y + 420, { tam: 300, color: d, alin: 'center', revisa: false }); txt(r, i * 240 + 120, y + 540, { tam: 54, color: d, alin: 'center', revisa: false }); }); }
+
+const N = [50, 27, 23], grupo = i => i < 50 ? 0 : i < 77 ? 1 : 2;
+function cien(t) { fondo('#000'); lineas(t, ['Ejemplo: un favorito', 'claro, en 100 partidos'], { y: 146, tam: 62, de: .05, a: 4.35 }); lineas(t, ['La mitad de las veces', 'el favorito {no gana}'], { y: 146, tam: 62, acento: C.peach, de: 4.4, a: 9 });
+  const col = [C.futbol, C.texto, '#5b6771'], ini = [.9, 1.95, 2.7], fin = [1.8, 2.55, 3.25], foco = pr(t, 4.4, 5, E.va);
+  for (let i = 0; i < 100; i++) { const k = grupo(i), n = i - [0, 50, 77][k], de = ini[k] + (fin[k] - ini[k]) * n / N[k], p = pr(t, de, de + .28, E.sale), e = pr(t, .1 + (i % 10 + Math.floor(i / 10)) * .025, .6 + (i % 10 + Math.floor(i / 10)) * .025, E.sale), x = 81 + i % 10 * 62, y = 306 + Math.floor(i / 10) * 62; disco(x, y, 24 * e, '#1b2126'); if (p > 0) balon('futbol', x, y, 25 * p * (1 - (k ? 0 : foco * .3)), giro([1, .5, .2], i + p * 2), { base: col[k], sombra: 0, alfa: k ? 1 : 1 - foco * .62 }); }
+  [['gana', 56], ['empata', 278], ['pierde', 506]].forEach(([s, x], k) => { const p = pr(t, ini[k] - .1, ini[k] + .4, E.sale), al = k ? 1 : 1 - foco * .55, c = [C.futbol, C.texto, C.gris][k]; con(() => { conteo(t, u => N[k] * pr(u, ini[k], fin[k] + .2, E.suave), x - 6, 1060, { tam: 150, celda: 90, color: c }); txt(s, x, 1124, { tam: 54, color: c, peso: 700 }); }, { alfa: p * al, y: (1 - p) * 30 }); }); }
+
+function noValido(t) { fondo('#000'); const p = pr(t, 0, .8, E.sale), y0 = mz(1300, 90, p); con(() => { boleto(-312, 0, 624, 972, C.texto, 34, .247); g.setLineDash([12, 12]); raya(-280, 240, 280, 240, 4, hex(C.tinta, .28)); g.setLineDash([]); txt('Empate', -256, 106, { tam: 84, color: C.tinta }); txt('no válido', -256, 192, { tam: 84, color: C.tinta });
+    [['Gana', 'Cobras', C.futbol], ['Empata', 'Te devuelven', C.peach], ['Pierde', 'Pierdes', '#ff8d8d']].forEach(([a, b, c], i) => { const de = .75 + i * .8, q = pr(t, de, de + .6, E.sale), y = 362 + i * 206; con(() => { disco(-196, 0, 66 * (.6 + .4 * q), c); const r = pr(t, de + .15, de + .7, E.va); i === 0 ? visto(-196, 0, 62, r, C.tinta, 15) : i === 1 ? flechaVuelta(-196, 0, 31, r, C.tinta, 13) : equis(-196, 0, 23, r, C.tinta, 14); txt(a, -104, -14, { tam: 50, peso: 650, color: hex(C.tinta, .66) }); txt(b, -104, 48, { tam: 60, color: C.tinta }); }, { y, alfa: q, x: (1 - q) * 60 }); }); }, { x: W / 2, y: y0, rot: (1 - p) * .1 });
+  }
+const menos = t => lineas(t, ['Cubre el empate: paga menos.'], { x: W / 2, alin: 'center', y: 1134, tam: 46, peso: 700, de: 3.35, a: 9 });
+
+function cierre(t) { fondo(C.futbol); const p = pr(t, .1, 1, E.va); for (const s of [-1, 1]) con(() => raya(0, -640 * p, 0, 640 * p, 150, C.futbol2), { x: 470, y: 560, rot: s * Math.PI / 4 }); lineas(t, ['Favorito', 'no quiere', 'decir', 'ganador.'], { y: 210, tam: 132, color: C.tinta, de: .1, paso: .09 }); lineas(t, ['Apuesta solo lo que', 'puedes perder.'], { y: 850, tam: 62, peso: 700, color: C.tinta, de: 1.3 }); firma(t, 1.9); }
+
+export default { id: 'futbol-empate', dur: 25.2,
+  dibujar(t) { if (t < 5.2) duelo(t); if (t >= 4.4 && t < 9.6) sube(t, 4.4, () => tres(t - 4.6)); if (t >= 8.6) barre(t, 8.6, () => cien(t - 8.8)); sube(t, 15.7, () => { noValido(t - 15.9); menos(t - 15.9); }); iris(t, 20.7, 600, 1100, () => cierre(t - 20.8)); },
+  portada() { cancha(); const y = 860; g.lineWidth = 10; g.strokeStyle = C.texto; raya(W / 2, 560, W / 2, H, 10, C.texto); disco(W / 2, y, 214, C.tinta); g.beginPath(); g.arc(W / 2, y, 214, 0, 7); g.stroke(); for (const s of [-1, 1]) con(() => raya(0, -150, 0, 150, 52, C.texto, 'round'), { x: W / 2, y, rot: s * Math.PI / 4 }); camiseta('futbol', 66, y, 1.5, C.texto, 9, C.tinta); camiseta('futbol', W - 66, y, 1.5, C.tinta, 9, C.texto); ['El empate', 'también', 'juega'].forEach((s, i) => txt(s, 48, 180 + i * 132, { tam: 138, color: C.tinta })); } };

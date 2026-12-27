@@ -2,9 +2,9 @@
   "id": "/",
   "name": "Oddsy Bet",
   "short_name": "Oddsy",
-  "description": "Estadísticas, cuotas propias y mejores apuestas de fútbol, básquet y tenis, con avisos de tus apuestas.",
+  "description": "Fútbol, básquet y tenis: cuánto vale cada jugada, cuánto pagan por ella y cuándo vale la pena. Predice quién gana y arma tu racha.",
   "lang": "es-CO",
-  "start_url": "/#/nba/picks",
+  "start_url": "/#hoy",
   "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
@@ -43,40 +43,40 @@
   ],
   "shortcuts": [
     {
-      "name": "Mejores apuestas",
-      "url": "/#/nba/picks",
+      "name": "Jugadas de hoy",
+      "short_name": "Hoy",
+      "url": "/#hoy",
       "icons": [
         {
           "src": "/icons/shortcut-picks.png",
           "sizes": "96x96",
           "type": "image/png"
         }
-      ],
-      "short_name": "Mejores"
+      ]
     },
     {
-      "name": "Mis apuestas",
-      "url": "/#/mis-apuestas",
-      "icons": [
-        {
-          "src": "/icons/shortcut-bets.png",
-          "sizes": "96x96",
-          "type": "image/png"
-        }
-      ],
-      "short_name": "Mis apuestas"
-    },
-    {
-      "name": "En vivo",
-      "url": "/#/nba/live",
+      "name": "Predice quién gana",
+      "short_name": "Predice",
+      "url": "/#predice",
       "icons": [
         {
           "src": "/icons/shortcut-live.png",
           "sizes": "96x96",
           "type": "image/png"
         }
-      ],
-      "short_name": "En vivo"
+      ]
+    },
+    {
+      "name": "Mis apuestas",
+      "short_name": "Mis apuestas",
+      "url": "/#mias",
+      "icons": [
+        {
+          "src": "/icons/shortcut-bets.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "share_target": {

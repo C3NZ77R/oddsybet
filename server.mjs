@@ -28,11 +28,14 @@ import { getMicro } from './lib/micro.mjs';
 import { authFromEnv } from './lib/auth.mjs';
 import { createGate, SECURITY_HEADERS } from './lib/gate.mjs';
 import { getCalibration } from './lib/calibration.mjs';
+import { pedir as pedirApp } from './lib/app2/index.mjs';
+import { cuentaFromEnv } from './lib/cuenta/index.mjs';
+import { tickJuego, tickCalor } from './lib/cuenta/tick.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT || 5173);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 // ---------- validación de parámetros ----------
 const RX = {
@@ -181,10 +184,12 @@ const json = (res, status, body, edge = 0, req = null) => {
 
 // Caché compartida en Supabase (api_cache) para lo que más cuesta armar: una instancia recién arrancada (sin la memoria de
 // lib/espn.mjs) la lee en vez de recalcular, y el precalentado la deja lista. Solo respuestas completas (sin SHORT).
-const L2 = new Set(['/api/picks', '/api/markets', '/api/props']);
-const l2Key = (url) => `${url.pathname}?${[...url.searchParams].filter(([k]) => k !== 'pack').sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&')}${url.searchParams.get('pack') === '1' ? '&pack=1' : ''}`;
+// La clave solo lleva los parámetros que esa ruta lee, codificados: con ?x=basura no se guardan copias nuevas y un nombre
+// raro no puede escribir en la clave de otro pedido.
+const L2 = { '/api/picks': ['date', 'league'], '/api/markets': ['date', 'game', 'league', 'spread', 'total'], '/api/props': ['game', 'league'] };
+const l2Key = (url) => `${url.pathname}?${L2[url.pathname].map((k) => [k, url.searchParams.get(k)?.trim()]).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}${url.searchParams.get('pack') === '1' ? '&pack=1' : ''}`;
 async function cached(url, compute) {
-  const db = L2.has(url.pathname) ? dbFromEnv() : null;
+  const db = Object.hasOwn(L2, url.pathname) ? dbFromEnv() : null;
   if (!db) return compute();
   const key = l2Key(url);
   const hit = await db.cacheGet(key).catch(() => null);
@@ -245,9 +250,25 @@ async function picklogRoute(req, res, url) {
   if (job === 'props') return json(res, 200, await runPropsTick(proplogDeps(dbFromEnv()))); // registro de props (lib/proplog.mjs)
   if (job === 'shadow') return json(res, 200, await runShadowTick(shadowDeps(dbFromEnv(), { key: process.env.GEMINI_API_KEY, enabled: () => flags().get('ai_shadow') }))); // señales en sombra (lib/shadow.mjs)
   if (job === 'shadow-report') return json(res, 200, await getShadowReport(dbFromEnv()));
-  if (job === 'warm') return json(res, 200, await warm()); // precalentado de los picks del día (cron cada 30 min)
+  const t0 = Date.now(), left = () => Date.now() - t0 < 50_000; // contra los 60 s de Vercel
+  if (job === 'warm') { const w = await warm(); return json(res, 200, { ...w, v2: await tickCalor({ db: dbFromEnv(), left }) }); } // precalentado (cron cada 30 min)
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
-  json(res, 200, await picklog()[job]());
+  const r = await picklog()[job]();
+  json(res, 200, job === 'tick' ? { ...r, v2: await tickJuego({ db: dbFromEnv(), left }) } : r);
+}
+
+// Oddsy 2.0: datos públicos (/api/app/*, lib/app2) y lo de cada persona (/api/cuenta/*, lib/cuenta; siempre no-store).
+async function appRoute(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') throw espn.httpError(405, 'Método no permitido');
+  const { cuerpo, cdn } = await pedirApp(url, { ip: clientIp(req) });
+  json(res, 200, cuerpo, cdn, req);
+}
+async function cuentaRoute(req, res, url) {
+  const cuenta = cuentaFromEnv();
+  if (!cuenta) throw Object.assign(espn.httpError(503, 'Las cuentas no están configuradas'), { code: 'sin-auth' });
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') throw espn.httpError(405, 'Método no permitido');
+  const r = await cuenta.handle({ method: req.method, path: url.pathname.slice('/api/cuenta/'.length), query: url.searchParams, headers: req.headers ?? {}, body: await readBody(req), ip: clientIp(req) });
+  res.writeHead(r.status, { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...(r.cookies?.length && { 'set-cookie': r.cookies }) }).end(JSON.stringify(r.body));
 }
 
 // Precalentado: arma los picks de hoy de las ligas de warm_leagues (flag remoto) y los deja en la caché compartida, para
@@ -348,8 +369,8 @@ function sharePage(res, url) {
 <meta name="description" content="${escHtml(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Oddsy Bet">
 <meta property="og:title" content="${escHtml(title)}"><meta property="og:description" content="${escHtml(desc)}">
 <meta property="og:image" content="${origin}/icons/icon-512.png"><meta property="og:url" content="${origin}/p/${escHtml(lg?.id ?? 'nba')}/${v}">
-<meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=/${escHtml(hash)}"><link rel="canonical" href="${origin}/${escHtml(hash)}">
-</head><body><a href="/${escHtml(hash)}">Abrir ${escHtml(title)}</a></body></html>`;
+<meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=/clasica.html${escHtml(hash)}"><link rel="canonical" href="${origin}/clasica.html${escHtml(hash)}">
+</head><body><a href="/clasica.html${escHtml(hash)}">Abrir ${escHtml(title)}</a></body></html>`;
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400', 'x-content-type-options': 'nosniff' }).end(html);
 }
 
@@ -401,6 +422,7 @@ async function authRoute(req, res, url) {
 
 export async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  url.searchParams.delete('...path'); // lo agrega Vercel por el nombre api/[...path].mjs: con él, la caché compartida nunca coincidía con lo precalentado
   const t0 = Date.now();
   // Log estructurado de las rutas lentas (sin query: puede traer nombres o ids): se ven y se filtran en los logs de Vercel.
   res.once?.('finish', () => { const ms = Date.now() - t0; if (ms > SLOW_REQ_MS && url.pathname !== '/api/live/stream') espn.logEvent('slow_request', { path: url.pathname, status: res.statusCode, ms }); });
@@ -411,6 +433,8 @@ export async function handler(req, res) {
   }
   try {
     if (url.pathname.startsWith('/api/auth/')) return await authRoute(req, res, url);
+    if (url.pathname.startsWith('/api/cuenta/')) return await cuentaRoute(req, res, url);
+    if (url.pathname.startsWith('/api/app/')) return await appRoute(req, res, url);
     if (url.pathname === '/api/rum' || url.pathname === '/api/errors') return await telemetryRoute(req, res, url);
     if (url.pathname === '/api/health') { const h = await health(); return json(res, h.status === 'ok' ? 200 : 503, h); }
     // Lo que la app necesita saber de los flags remotos (sin exponer los demás).

@@ -308,3 +308,8 @@ test('Vercel: la raíz y cada carpeta anidada de api/ reexportan app, el handler
     assert.equal(mod.default, app, dir);
   }
 });
+
+test('server: el parámetro ...path que agrega Vercel no llega a las rutas ni a la clave de la caché', async () => {
+  assert.equal((await call('/api/app/calibracion?...path=calibracion')).status, 200);
+  assert.equal((await call('/api/app/calibracion?basura=1')).status, 400);
+});

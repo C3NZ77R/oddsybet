@@ -20,10 +20,10 @@ const { chromium, devices } = createRequire(import.meta.url)(process.env.PW ?? '
 const ADULT = JSON.stringify({ adult: '2026-01-01T00:00:00.000Z' });
 
 const SCREENS = [
-  { name: 'mayor-de-edad', url: '/#/ajustes', adult: false, wait: 'dialog.age-gate' },
-  { name: 'ajustes', url: '/#/ajustes', wait: '.aj' },
-  { name: 'ajustes-claro', url: '/#/ajustes', wait: '.aj', settings: { theme: 'light' } },
-  { name: 'precision', url: '/#/precision', wait: '.pr-rows' },
+  { name: 'mayor-de-edad', url: '/clasica.html#/ajustes', adult: false, wait: 'dialog.age-gate' },
+  { name: 'ajustes', url: '/clasica.html#/ajustes', wait: '.aj' },
+  { name: 'ajustes-claro', url: '/clasica.html#/ajustes', wait: '.aj', settings: { theme: 'light' } },
+  { name: 'precision', url: '/clasica.html#/precision', wait: '.pr-rows' },
   { name: 'sin-conexion', url: '/offline.html', wait: 'main' },
 ];
 

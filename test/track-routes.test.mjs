@@ -202,3 +202,16 @@ test('auth: last_seen_at se escribe a lo más una vez al día; la cuota de lectu
   await t.call('POST', 'read', { headers, body: { text: 'Jokić Más de 24,5' } });
   assert.equal(t.db.bumps[0][0], '2026-11-03');
 });
+
+test('POST read crudo: selecciones de cualquier deporte tal como se leyeron, saneadas y sin cruzarlas con la NBA', async () => {
+  const db = memDb(), legs = [
+    { text: 'Arsenal gana', sport: 'other', teams: ['Arsenal', 'Brighton', 'sobra'], team: 'Arsenal', market: 'ml', odds: '1,62' },
+    { text: 'x'.repeat(500), sport: 'other', teams: 'no es lista', market: 'raro', side: 'Up', line: 'Más de 2,5', player: { a: 1 } }, null, 'texto'];
+  const track = createTrack({ db, push: { send: async () => ({ ok: true }) }, readTicket: async () => ({ book: 'Betplay', odds: '3,40', legs }), nba: { games: () => { throw new Error('no se pide'); } }, limits: { device: 20, ip: 40, global: 100 }, tickSecret: 's' });
+  const d = (await track.handle({ method: 'POST', path: 'device', body: { subscription: SUB } })).body;
+  const r = await track.handle({ method: 'POST', path: 'read', headers: { 'x-device-id': d.deviceId, 'x-device-secret': d.secret }, body: { text: 'ticket', crudo: true } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.legs[0], { texto: 'Arsenal gana', equipos: ['Arsenal', 'Brighton'], equipo: 'Arsenal', jugador: null, mercado: 'ml', lado: null, linea: null, cuota: 1.62 });
+  assert.deepEqual([r.body.legs.length, r.body.legs[1].texto.length, r.body.legs[1].equipos, r.body.legs[1].mercado, r.body.legs[1].lado, r.body.legs[1].linea, r.body.legs[1].jugador], [2, 160, [], null, null, 2.5, null]);
+  assert.deepEqual([r.body.book, r.body.odds, db.bumps.length], ['Betplay', 3.4, 1]);
+});

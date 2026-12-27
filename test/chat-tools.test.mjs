@@ -207,9 +207,9 @@ test('tennis_player: fuera del ranking usa los últimos 5 que traen los partidos
 test('app_help: devuelve el paso a paso del tema; un tema desconocido lista los que hay', async () => {
   const avisos = await tools.app_help({ topic: 'avisos' });
   assert.match(avisos.text, /Agregar a inicio/);
-  assert.match(avisos.text, /Mis apuestas/);
+  assert.match(avisos.text, /#avisos/);
   const bad = await tools.app_help({ topic: 'nada' });
-  assert.ok(bad.topics.includes('avisos') && bad.topics.includes('cuotas'));
+  assert.ok(['avisos', 'cuotas', 'gemas', 'estrella', 'predice', 'cuenta'].every((t) => bad.topics.includes(t)));
 });
 
 test('app_help: el paso a paso llega entero a Gemini (clip lo cortaba en 300 caracteres)', async () => {
