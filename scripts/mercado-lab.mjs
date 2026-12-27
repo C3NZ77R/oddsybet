@@ -8,6 +8,7 @@ import { fair } from '../lib/book.mjs';
 import { matchDistFrom, shapeOf } from '../lib/tennis.mjs';
 import { fairPower, impliedPoisson } from '../lib/book.mjs';
 import { scoreGrid } from '../lib/pricing.mjs';
+import { rangoDe } from '../lib/conjunta.mjs';
 import { isoFit, isoLookup } from '../lib/learn.mjs';
 import { dosVentanas, partidoDe } from '../lib/pruebas.mjs';
 import { anota } from './examen.mjs';
@@ -49,7 +50,7 @@ export function adelante(rows, ajusta, { base = (r) => r.p, minimo = 14 * DIA, p
   return out;
 }
 // Mínimo por coordenadas, para ajustes de dos o tres números.
-function baja(e, x, paso = 0.4) {
+export function baja(e, x, paso = 0.4) {
   let c = e(x);
   while (paso > 0.01) { let mov = false; for (let i = 0; i < x.length; i++) for (const g of [paso, -paso]) { const v = [...x]; v[i] += g; const n = e(v); if (n < c) [x, c, mov] = [v, n, true]; } if (!mov) paso /= 2; }
   return x;
@@ -254,6 +255,19 @@ export const PRUEBAS = {
     console.log(`   37 la cuota se mueve hacia nuestro número cuando difieren: ${cuenta(brecha.map((x) => x[0]))}`);
     for (const [n, f] of [['en contra (3 puntos o más)', (x) => x.m < -0.12], ['quieta', (x) => Math.abs(x.m) <= 0.12], ['a favor (3 puntos o más)', (x) => x.m > 0.12]]) { const v = sesgo.filter(f); if (v.length) console.log(`   10 ${n}: ${v.length} partidos; el cierre decía ${(100 * suma(v, (x) => x.b) / v.length).toFixed(1)}, salió ${(100 * suma(v, (x) => +x.y) / v.length).toFixed(1)} ± ${(100 * Math.sqrt(suma(v, (x) => x.b * (1 - x.b))) / v.length).toFixed(1)}`); }
     return [{ idea: 10, que: 'seguir el movimiento más allá del cierre', mercado: 'ganador, con dos lecturas de Betano', filas: out }];
+  },
+
+  // 24: ¿el rango del 80 % cubre 80 %? Con los partidos de básquet que tienen línea, y ganador y total en el registro.
+  rango({ filas }) {
+    const c = {};
+    for (const v of Map.groupBy(filas.filter((r) => r.sport === 'basketball' && r.source === 'live' && r.x.mkt), (r) => r.g).values()) {
+      const de = (k) => v.find((r) => r.market === k), ml = de('ml'), ou = de('ou'); if (!ml || !/^\d+-\d+$/.test(ml.score ?? '')) continue;
+      const op = (r, s, l) => { const p = r.name === s ? r.p : 1 - r.p; return { key: r.market, opciones: [{ p, linea: l }, { p: 1 - p, linea: l }] }; };
+      const R = rangoDe('basketball', ml.league, [op(ml, 'Local', null), ...(ou ? [op(ou, 'Más', ou.line)] : [])]), [a, b] = ml.score.split('-').map(Number);
+      for (const [k, x] of [['margen', a - b], ['total', a + b]]) if (R?.[k]) (c[`${ml.league} ${k}`] ??= []).push([x >= R[k].desde && x <= R[k].hasta, R[k].hasta - R[k].desde]);
+    }
+    for (const [k, v] of Object.entries(c)) console.log(`   24 ${k}: cubre ${(100 * suma(v, (x) => +x[0]) / v.length).toFixed(1)} % de ${v.length}, ancho ${v[0][1]}`);
+    return [];
   },
 
   // ── fin de las pruebas ──
