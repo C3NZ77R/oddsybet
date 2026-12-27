@@ -1,5 +1,5 @@
 {
-  "buildCommand": "node scripts/build.mjs && node --test",
+  "buildCommand": "node scripts/build.mjs && env -u SUPABASE_URL -u SUPABASE_SERVICE_ROLE_KEY node --test",
   "outputDirectory": "public",
   "trailingSlash": false,
   "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,docs/accuracy-bins.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js,public/quiet.js,public/betano.js,public/picktext.js,public/v2/js/calificar.js}" } },

@@ -1,4 +1,4 @@
-// Build de despliegue (Vercel corre `node scripts/build.mjs && node --test` y publica public/). Solo esbuild (dev):
+// Build de despliegue (Vercel corre esto y las pruebas, sin la llave de la base, y publica public/). Solo esbuild (dev):
 //   1. Junta las hojas CSS de cada página, en su orden. Oddsy 2.0 (index.html): una sola, css/v2.<hash>.css. La clásica
 //      (clasica.html): css/bundle.<hash>.css con lo del shell (bloquea el primer pintado, como debe) y
 //      css/views.<hash>.css con lo de las vistas, que baja sin bloquear (boot.js la activa y app.js la espera).

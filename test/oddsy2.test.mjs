@@ -137,6 +137,19 @@ test('las dos páginas: cada una lleva a la otra y todo lo que enlazan existe', 
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)(?! type="application\/ld\+json">)/, 'la CSP no deja scripts en línea (los datos estructurados no son código)');
   }
 });
+test('contador de visitas: solo en la web publicada, y manda la página sin lo que va después de ? o #', () => {
+  const abre = (hostname, userAgent = 'Mozilla/5.0') => {
+    const puestos = [], self = {}; vm.runInNewContext(lee('public/contador.js'), { self, location: { hostname }, navigator: { userAgent }, document: { createElement: (tag) => ({ tag }), head: { append: (s) => puestos.push(s) } } });
+    return { puestos, cola: (self.vaq ?? []).map((a) => [...a]) };
+  };
+  for (const h of ['localhost', '127.0.0.1', '[::1]', 'oddsy.test']) assert.deepEqual(abre(h), { puestos: [], cola: [] }, h);
+  assert.deepEqual(abre('oddsybet.vercel.app', 'Mozilla/5.0 (Linux; Android 15) OddsyApp/1'), { puestos: [], cola: [] }, 'dentro de la app de Android');
+  const { puestos, cola } = abre('oddsybet.vercel.app');
+  assert.deepEqual(puestos.map((s) => [s.tag, s.src, s.defer]), [['script', '/_vercel/insights/script.js', true]]);
+  assert.equal(cola[0][0], 'beforeSend');
+  for (const u of ['https://oddsybet.vercel.app/?code=secreto#entrar', 'https://oddsybet.vercel.app/#access_token=x', 'https://oddsybet.vercel.app/']) assert.equal(cola[0][1]({ type: 'pageview', url: u }).url, 'https://oddsybet.vercel.app/');
+  for (const f of ['public/index.html', 'public/clasica.html']) assert.equal(lee(f).match(/<script src="\/contador\.js" defer><\/script>/g)?.length, 1, f);
+});
 test('anuncio: lo de otra empresa solo se carga en su página y solo al tocar el botón', () => {
   const fuera = /https?:\/\/(?!oddsybet\.vercel\.app|www\.w3\.org|www\.sic\.gov\.co)/, js = readdirSync(path.join(RAIZ, 'public/v2/js'), { recursive: true }).filter((f) => f.endsWith('.js'));
   assert.deepEqual(js.filter((f) => /ayet/i.test(lee(`public/v2/js/${f.replaceAll('\\', '/')}`))), ['anuncio.js']);

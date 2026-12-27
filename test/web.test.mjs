@@ -37,7 +37,7 @@ const web = (ruta, o = {}) => rutaWeb(ruta, { pide, now: AHORA, ...o });
 const saca = (html, rx) => rx.exec(html)?.[1];
 const FIJAS = ['/guias', '/que-es-oddsybet', '/aciertos', ...Object.keys(GUIAS)];
 
-test('cada página: 200, un H1, título y descripción propios, canonical, datos estructurados válidos y cero JavaScript', async () => {
+test('cada página: 200, un H1, título y descripción propios, canonical, datos estructurados válidos y ningún script aparte del contador', async () => {
   const titulos = new Set(), descripciones = new Set(), rutas = ['/pronosticos', '/pronosticos/futbol', '/pronosticos/baloncesto', '/pronosticos/tenis', ...LIGAS.map((l) => l.ruta), rutaPartido(A), rutaPartido(TENIS), ...FIJAS];
   for (const r of rutas) {
     const x = await web(r); assert.equal(x.status, 200, r); assert.ok(ES_WEB.test(r), r);
@@ -45,7 +45,7 @@ test('cada página: 200, un H1, título y descripción propios, canonical, datos
     const t = saca(x.html, /<title>([^<]+)<\/title>/), d = saca(x.html, /name="description" content="([^"]+)"/);
     assert.ok(t.length <= 90 && !titulos.has(t), `${r}: ${t}`); assert.ok(d.length >= 60 && d.length <= 200 && !descripciones.has(d), `${r}: ${d.length} ${d}`); titulos.add(t); descripciones.add(d);
     const ld = JSON.parse(saca(x.html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/)); assert.equal(ld['@graph'][0].name, 'Oddsybet');
-    assert.equal(x.html.match(/<script/g).length, 1, r); assert.doesNotMatch(x.html, /undefined|NaN|\[object|null</, r);
+    assert.equal(x.html.match(/<script/g).length, 2, r); assert.match(x.html, /<script src="\/contador\.js" defer><\/script>/, r); assert.doesNotMatch(x.html, /undefined|NaN|\[object|null</, r);
     assert.match(x.html, /mayores de 18 años/); assert.match(x.html, /Línea 192/);
     assert.doesNotMatch(x.html.replace(/«[^»]*fijas?[^»]*»|No hay fijas/gi, ''), /garantizad|ganancia asegurada|apuesta fija|outlier/i, r);
   }

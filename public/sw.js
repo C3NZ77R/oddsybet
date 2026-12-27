@@ -50,7 +50,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method === 'POST' && url.pathname === SHARE_PATH) return event.respondWith(shared(req));
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // POST, CDN de terceros: directo a la red
   // Los videos pesan y el reproductor los pide por trozos (Range → 206, que Cache Storage no guarda): los lleva el navegador.
-  if (url.pathname.startsWith('/v2/video/') || req.headers.has('range')) return;
+  // El contador de visitas (/_vercel/) lo cambia Vercel: una copia guardada se quedaría vieja.
+  if (url.pathname.startsWith('/v2/video/') || url.pathname.startsWith('/_vercel/') || req.headers.has('range')) return;
   if (url.pathname.startsWith('/api/')) {
     if (NO_CACHE.test(url.pathname)) return;
     // «Actualizar» y los refrescos piden cache: 'no-cache' (api.js): esos van siempre a la red.

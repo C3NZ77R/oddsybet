@@ -13,8 +13,10 @@ import { routeOf, inpOf } from '../public/vitals.js';
 import { wrap } from '../public/sharecard.js';
 import { runTick } from '../lib/tick.mjs';
 import { ACTIVE } from '../lib/track.mjs';
+import { dbFromEnv } from '../lib/db.mjs';
 import { createTrack } from '../lib/track-routes.mjs';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 // ---------- ajustes ----------
 test('normSettings: rellena lo que falta y descarta lo inválido', () => {
@@ -230,7 +232,6 @@ test('build: las hojas de las vistas van aparte sin cambiar la cascada, y no blo
 });
 
 test('el service worker trae los marcadores que estampa el build', async () => {
-  const { readFileSync } = await import('node:fs');
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   assert.match(sw, /^const VERSION = '[^']*';$/m);
   assert.match(sw, /^const PRECACHE = \[[^\]]*\];$/m);
@@ -310,6 +311,11 @@ test('servidor: ETag y 304 cuando nada cambió', async () => {
   assert.equal(b.body, '');
 });
 
+test('las pruebas corren sin la base real: en Vercel llegaban a escribir mediciones falsas', () => {
+  assert.equal(dbFromEnv(), null, 'quita SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY antes de correr las pruebas');
+  assert.match(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'), /env -u SUPABASE_URL -u SUPABASE_SERVICE_ROLE_KEY node --test"/);
+});
+
 test('servidor: telemetría sin base responde 204 y solo acepta POST', async () => {
   assert.equal((await call('/api/rum', { method: 'POST', body: { route: '#/nba/picks', lcp: 1200 } })).status, 204);
   assert.equal((await call('/api/errors', { method: 'POST', body: { message: 'x' } })).status, 204);
@@ -317,7 +323,6 @@ test('servidor: telemetría sin base responde 204 y solo acepta POST', async () 
 });
 
 test('service worker: picks recientes salen de la copia y se renuevan por detrás; viejos o con «Actualizar», de la red', async () => {
-  const { readFileSync } = await import('node:fs');
   const vm = await import('node:vm');
   const stores = new Map();
   const caches = { open: async (name) => {

@@ -6,17 +6,18 @@ una sola dependencia en producción. Lo público para IA y buscadores está en `
 ## Comandos
 
 - `npm start`: levanta todo en http://localhost:5173 (`PORT=5180 npm start` si está ocupado).
-- `npm test`: todas las pruebas, menos de un minuto, sin red. Vercel las corre y no publica si alguna falla.
+- `npm test`: todas las pruebas, menos de un minuto, sin red. Vercel las corre y no publica si alguna falla. Van sin la base real: una prueba nunca escribe en ella.
 - `npm run typecheck`: tipos.
 - `node scripts/build.mjs`: solo corre en Vercel. Con `--force` reescribe `public/` en su lugar: hazlo en una copia.
 
 ## Dónde va cada cosa
 
 - `public/index.html` y `public/v2/`: la app. Una sola dirección; las pantallas van detrás del `#`, que Google no ve.
-- `lib/web/`: las páginas para buscadores (`/pronosticos`, `/partido`, `/guias`…). HTML completo hecho en el servidor, sin JavaScript.
+- `lib/web/`: las páginas para buscadores (`/pronosticos`, `/partido`, `/guias`…). HTML completo hecho en el servidor; su único script es el contador.
 - `lib/app2/`: los datos que usan las dos. `docs/oddsy-2.md` dice cómo se calculan.
 - `server.mjs`: todas las rutas. En Vercel entra por `api/**/[...path].mjs`; no agregues funciones (el plan admite 12).
 - `public/clasica.html`: la versión anterior. No se indexa.
+- `public/contador.js`: cuenta las visitas (Vercel Web Analytics, pestaña Analytics del proyecto). Manda la página sin lo que va tras `?` o `#`.
 - `movil/`: la app de Android, con las pantallas de `public/` adentro (`docs/android.md`). Lo que hagas en la web le llega sola al publicar.
 
 ## Reglas que no se negocian
