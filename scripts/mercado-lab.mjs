@@ -9,6 +9,8 @@ import { matchDistFrom, shapeOf } from '../lib/tennis.mjs';
 import { fairPower, impliedPoisson } from '../lib/book.mjs';
 import { scoreGrid } from '../lib/pricing.mjs';
 import { rangoDe } from '../lib/conjunta.mjs';
+import { fraccion, repartir } from '../public/betmath.js';
+import { azar } from '../lib/pruebas.mjs';
 import { isoFit, isoLookup } from '../lib/learn.mjs';
 import { dosVentanas, partidoDe } from '../lib/pruebas.mjs';
 import { anota } from './examen.mjs';
@@ -37,7 +39,7 @@ export function lecturasDe(series, r) {
 
 // ── herramientas de medir ──
 const DEP = { basketball: 'básquet', soccer: 'fútbol', tennis: 'tenis' };
-/** Semana a semana: `ajusta(antes)` solo ve lo cerrado hasta seis horas antes de la semana que predice. → filas { g, t, d }. */
+/** Semana a semana: `ajusta(antes)` solo ve lo cerrado hasta seis horas antes de la semana que predice. → filas { g, t, m: mercado, d }. */
 export function adelante(rows, ajusta, { base = (r) => r.p, minimo = 14 * DIA, paso = 7 * DIA } = {}) {
   if (!rows.length) return [];
   const t0 = rows[0].t, cache = new Map(), out = [];
@@ -45,7 +47,7 @@ export function adelante(rows, ajusta, { base = (r) => r.p, minimo = 14 * DIA, p
     if (r.t < t0 + minimo) continue;
     const k = Math.floor((r.t - t0) / paso);
     if (!cache.has(k)) cache.set(k, ajusta(rows.filter((z) => z.t < t0 + k * paso - 6 * H)));
-    out.push({ g: r.g, t: r.t, d: ll(cache.get(k)(r), r.y) - ll(base(r), r.y) });
+    out.push({ g: r.g, t: r.t, m: r.market, d: ll(cache.get(k)(r), r.y) - ll(base(r), r.y) });
   }
   return out;
 }
@@ -268,6 +270,62 @@ export const PRUEBAS = {
     }
     for (const [k, v] of Object.entries(c)) console.log(`   24 ${k}: cubre ${(100 * suma(v, (x) => +x[0]) / v.length).toFixed(1)} % de ${v.length}, ancho ${v[0][1]}`);
     return [];
+  },
+
+  // 4, 11 y 40: las jugadas del registro que Betano pagaba con ventaja. 4: pedir más cuota cuanto más se duda (pocos partidos, tramo con
+  // poca muestra) contra el 5 % fijo, con las mismas jugadas en cada bando. 11 y 40: el banco con cada forma de decidir cuánto poner,
+  // sorteando días del registro.
+  banco({ filas, series }) {
+    const out = [], js = [], live = filas.filter((r) => r.source === 'live'), tramo = (r) => `${r.sport}|${r.market}|${Math.floor(r.p * 10)}`;
+    for (const r of live) {
+      const h = lecturasDe(series, r); if (!h) continue;
+      const nom = r.sport === 'tennis' && !/^(Más|Menos)$/.test(r.name) ? 'AB'[r.side] : r.name, precio = (x) => priceFor({ g: x.game, flip: h.flip }, { key: r.market }, { name: nom, line: r.line ?? undefined });
+      const antes = h.serie.filter((x) => x.at <= r.t - 3 * H).at(-1), o = precio(antes ?? h.serie.at(-1)), c = precio(h.serie.at(-1));
+      if (o > 1) js.push({ ...r, o, clv: antes && c > 1 ? o / c - 1 : null, duda: 0.06 * (r.x.few ?? 0) + 0.5 / Math.sqrt(1 + live.filter((z) => z.t < r.t - 6 * H && tramo(z) === tramo(r)).length) });
+    }
+    const gana = (r) => (r.y ? r.o - 1 : -1), con = js.filter((r) => r.p * r.o >= 1.05), nota = (r) => r.p * r.o - 1.03 - r.duda, otra = [...js].filter((r) => r.p * r.o > 1).sort((a, b) => nota(b) - nota(a)).slice(0, con.length);
+    for (const [n, v] of [['5 % fijo', con], ['3 % más la duda', otra]]) { const c = v.filter((r) => r.clv != null); console.log(`   4 ${n}: ${v.length} jugadas de ${new Set(v.map((r) => r.g)).size} partidos, retorno ${(100 * suma(v, gana) / v.length).toFixed(1)} %, cuota tomada contra la última ${(100 * suma(c, (r) => r.clv) / c.length).toFixed(2)} % (${c.length})`); }
+    const A = new Set(con), B = new Set(otra), dif = js.filter((r) => A.has(r) !== B.has(r));
+    out.push({ idea: 4, que: 'cuota mínima: 3 % más la duda', mercado: 'todas, con ventaja en Betano', medida: 'plata', filas: dif.map((r) => ({ g: r.g, t: r.t, d: A.has(r) ? gana(r) : -gana(r) })) });
+    const viejo = (p, o) => Math.max(0, Math.min(0.02, (0.25 * (p * o - 1)) / (o - 1))), dias = [...Map.groupBy(con, (r) => Math.floor(r.t / DIA)).values()], r = azar(20261227);
+    const REGLAS = { 'regla vieja': (v) => v.map((j) => viejo(j.p, j.o)), encogida: (v) => v.map((j) => fraccion(j.p, j.o)), repartida: (v) => repartir(v.map((j) => ({ p: j.p, odds: j.o, partido: j.g }))) }, R = {};
+    for (let k = 0; k < 2000; k++) {
+      const sorteo = Array.from({ length: 60 }, () => dias[Math.floor(r() * dias.length)]);
+      for (const [n, f] of Object.entries(REGLAS)) { let b = 1, mx = 1, dd = 0; for (const v of sorteo) { const fs = f(v); b *= 1 + suma(v.map((j, i) => fs[i] * gana(j))); mx = Math.max(mx, b); dd = Math.max(dd, 1 - b / mx); } (R[n] ??= []).push([b - 1, dd]); }
+    }
+    for (const [n, x] of Object.entries(R)) { const d = x.map((z) => z[1]).sort((a, b) => a - b), g = x.map((z) => z[0]).sort((a, b) => a - b); console.log(`   11 y 40 ${n}: 60 días sorteados de ${dias.length} con ${con.length} jugadas; el banco crece ${(100 * g[1000]).toFixed(1)} % (típico), caída típica ${(100 * d[1000]).toFixed(1)} %, en el peor 5 % ${(100 * d[1900]).toFixed(1)} %`); }
+    return out;
+  },
+
+  // 18: corregir el partido (la p de ganar) y volver a sacar de ahí el primer set, el hándicap y el total, contra corregir cada mercado
+  // por su lado. Tenis sin ancla, semana a semana; la p del ganador se corrige con una pendiente por circuito.
+  partido({ filas }) {
+    const v = soloModelo(filas, 'tennis'), ml = new Map(v.filter((r) => r.market === 'ml').map((r) => [r.g, r.side === 0 ? r.p : 1 - r.p])), memo = new Map(), MK = ['ml', 'first_set', 'games_hcp', 'ou_games'];
+    const X = v.filter((r) => MK.includes(r.market) && ml.has(r.g)), pend = (rs, k) => { const m = new Map(); for (const [c, x] of Map.groupBy(rs, k)) m.set(c, baja(([b]) => suma(x, (r) => ll(sig(b * logit(r.p)), r.y)) + 25 * (b - 1) ** 2, [1], 0.2)[0]); return (r) => m.get(k(r)) ?? 1; };
+    const dist = (p, liga) => { const q = Math.round(p * 200) / 200, k = `${liga}|${q}`; return memo.get(k) ?? memo.set(k, matchDistFrom(q, 3, shapeOf(liga, 3))).get(k); };
+    const pDe = (d, r) => { const a = r.market === 'first_set' ? d.firstSet : r.market === 'ou_games' ? d.games.reduce((s, p, k) => (k > r.line ? s + p : s), 0) : suma(Object.entries(d.margin), ([g, p]) => (+g + (r.side === 0 ? +r.line : -r.line) > 0 ? p : 0)); return Math.min(0.99, Math.max(0.01, r.side === 0 ? a : 1 - a)); };
+    const partido = (antes) => { const b = pend(antes.filter((r) => r.market === 'ml'), (r) => r.league); return (r) => { if (r.market === 'ml') return sig(b(r) * logit(r.p)); const p = ml.get(r.g), q = sig(b(r) * logit(p)); return sig(logit(r.p) + logit(pDe(dist(q, r.league), r)) - logit(pDe(dist(p, r.league), r))); }; };
+    const suelto = (antes) => { const b = pend(antes, (r) => `${r.league}|${r.market}`); return (r) => sig(b(r) * logit(r.p)); };
+    const a = adelante(X, partido), b = adelante(X, suelto);
+    return ['todos', ...MK].flatMap((k) => { const f = (z) => z.filter((r) => k === 'todos' || r.m === k); return [{ idea: 18, que: 'corregir el partido y volver a derivar', mercado: `tenis sin ancla, ${k}`, filas: f(a) }, { idea: 18, que: 'corregir cada mercado por su lado', mercado: `tenis sin ancla, ${k}`, filas: f(b) }]; });
+  },
+
+  // 29: 1X2, empate no válido y doble oportunidad de Betano hablan de las mismas tres probabilidades. ¿Juntas se acercan más al cierre que
+  // el 1X2 solo? Lectura de 3 h antes o más contra la última.
+  conjunto({ filas, series }) {
+    const out = [], vistos = new Set();
+    for (const r of filas) {
+      if (r.sport !== 'soccer' || vistos.has(r.g)) continue; vistos.add(r.g);
+      const h = lecturasDe(series, r), a = h?.serie.filter((x) => x.at <= r.t - 3 * H).at(-1)?.game, c = h?.serie.at(-1).game;
+      if (!(a?.ml?.length === 3 && a.dnb?.length === 2 && a.dc?.length === 3 && c?.ml?.length === 3) || a === c) continue;
+      const m = fairPower(a.ml), d = fairPower(a.dnb)[0], q = a.dc.map((o) => 1 / o), k = 2 / suma(q), dc = q.map((x) => Math.min(0.99, x * k)), F = fairPower(c.ml); // dc: [local o empate, local o visita, empate o visita]
+      const p = (z) => { const e = [Math.exp(z[0]), 1, Math.exp(z[1])], s = suma(e); return e.map((x) => x / s); }, dif = (x, y) => (logit(x) - logit(y)) ** 2;
+      const x = p(baja((z) => { const [L, E, V] = p(z); return dif(L, m[0]) + dif(E, m[1]) + dif(V, m[2]) + dif(L / (L + V), d) + dif(L + E, dc[0]) + dif(L + V, dc[1]) + dif(E + V, dc[2]); }, [Math.log(m[0] / m[1]), Math.log(m[2] / m[1])], 0.2));
+      const err = (y) => suma(y.map((v, i) => Math.abs(v - F[i]))) / 3;
+      out.push({ g: r.g, t: r.t, d: err(x) - err(m), m: err(m) });
+    }
+    console.log(`   29: ${out.length} partidos con los tres mercados y otra lectura al cierre${out.length ? `; error contra el cierre ${(100 * suma(out, (z) => z.m) / out.length).toFixed(2)} puntos solo con el 1X2, juntando cambia ${(100 * suma(out, (z) => z.d) / out.length).toFixed(3)}` : ''}. Hacen falta 150.`);
+    return [{ idea: 29, que: '1X2, empate no válido y doble oportunidad a la vez', mercado: 'fútbol', medida: 'puntos contra el cierre', filas: out }];
   },
 
   // ── fin de las pruebas ──

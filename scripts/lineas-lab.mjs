@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { leagueById } from '../public/leagues.js';
 import { getPastSeason, getSeasonResults } from '../lib/espn.mjs';
 import { marketsFor } from '../lib/markets.mjs';
-import { impliedPoisson } from '../lib/book.mjs';
+import { coverAt, impliedNormal, impliedPoisson } from '../lib/book.mjs';
+import { SIGMA } from '../lib/ratings.mjs';
 import { scoreGrid } from '../lib/pricing.mjs';
 import { celdasFutbol, conjunta } from '../lib/conjunta.mjs';
 import { dosVentanas, pareada, spa } from '../lib/pruebas.mjs';
@@ -137,6 +138,16 @@ export const PRUEBAS = {
     const r = (m, t) => { const [p, q] = [media(m, (z) => z), media(t, (z) => z)]; return media(m, (z, i) => 0) || m.reduce((s, z, i) => s + (z - p) * (t[i] - q), 0) / m.length / (sd(m.map((z) => z - p)) * sd(t.map((z) => z - q))); };
     console.log(`   33 NBA correlación de lo que sobra tras la línea: ${r(...a).toFixed(3)} y ${r(...b).toFixed(3)} (± ${(1 / Math.sqrt(a[0].length)).toFixed(3)} y ± ${(1 / Math.sqrt(b[0].length)).toFixed(3)})`);
     return [];
+  },
+  // Básquet: el ganador sale del hándicap con σ 12.5 (lib/book.mjs, ML_BLEND 0). ¿Mejor el moneyline de la casa, o la mezcla? Y otra σ.
+  ganador({ partidos }) {
+    const v = partidos.filter((g) => g.sport === 'basketball' && g.close.ml && g.close.spread), out = [], CORTE = Date.parse('2026-08-01') / 1000;
+    const con = (g, s) => { const { mu } = impliedNormal(g.close, { sigma: s, sigmaT: 19.1 }); return coverAt(mu, s, 0); }, lo = (p) => Math.min(0.995, Math.max(0.005, p));
+    for (const r of v) { r.y = r.h > r.a; r.hoy = lo(con(r, SIGMA.basketball)); }
+    const VAR = { 'moneyline de la casa': (g) => g.close.ml[0], 'mitad hándicap, mitad moneyline': (g) => (g.hoy + g.close.ml[0]) / 2, 'moneyline por potencias': (g) => g.close.pow.ml[0], ...Object.fromEntries([13, 13.5, 14].map((s) => [`σ ${s}`, (g) => lo(con(g, s))])) };
+    for (const [n, x] of [['2025-26', v.filter((g) => g.t < CORTE)], ['2026-27', v.filter((g) => g.t >= CORTE)]]) for (const [q, f] of [['σ 12.5 (hoy)', (g) => g.hoy], ...Object.entries(VAR)]) { const fav = x.map((g) => { const p = f(g); return p >= 0.5 ? [p, g.y] : [1 - p, !g.y]; }), b = fav.filter(([p]) => p >= 0.6 && p < 0.8); console.log(`   NBA ${n} ${q}: el favorito dijo ${pc(media(fav, (z) => z[0]))} salió ${pc(media(fav, (z) => +z[1]))} (n ${x.length}); entre 60 y 80: ${pc(media(b, (z) => z[0]))} → ${pc(media(b, (z) => +z[1]))} (${b.length}); log-loss ${media(x, (g) => ll(f(g), g.y)).toFixed(4)}`); }
+    for (const [q, f] of Object.entries(VAR)) out.push({ idea: 22, que: `ganador desde: ${q}`, mercado: 'NBA, ganador con línea', corte: CORTE, filas: v.map((g) => ({ g: g.k, t: g.t, d: ll(f(g), g.y) - ll(g.hoy, g.y) })) });
+    return out;
   },
   // 5 y 19: ρ propia del partido para clavar el empate, y las combinadas con los goles que da la línea.
   goles({ partidos }) {

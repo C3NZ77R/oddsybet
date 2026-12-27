@@ -12,6 +12,7 @@ import { getPastSeason } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
 import { coverAt } from '../lib/book.mjs';
 import { SPORT_MODEL } from '../lib/ratings.mjs';
+import { pareada, suerteDelMejor } from '../lib/pruebas.mjs';
 import { politeFetch, predict } from './backtest.mjs';
 
 const OUT = new URL('../docs/accuracy.json', import.meta.url);
@@ -68,10 +69,21 @@ function best(r, min) {
   const k = ev[0] >= ev[1] ? 0 : 1;
   return ev[k] > min ? k : null;
 }
+const apuestas = (rows, rule) => rows.map((r) => [r, RULES[rule](r)]).filter(([, k]) => k != null).map(([r, k]) => ({ g: r.game, won: r.won === (k === 0), odds: r.odds[k] }));
 function roi(rows, rule) {
-  const bets = rows.map((r) => [r, RULES[rule](r)]).filter(([, k]) => k != null).map(([r, k]) => ({ won: r.won === (k === 0), odds: r.odds[k] }));
+  const bets = apuestas(rows, rule);
   if (!bets.length) return { n: 0 };
   return { n: bets.length, hit: avg(bets.map((b) => +b.won)), roi: avg(bets.map((b) => (b.won ? b.odds - 1 : -1))) };
+}
+
+// La regla que más ganó de todas las que se miran, y la probabilidad de que sea suerte: con doce intentos sin mérito, el mejor casi
+// siempre se ve bien. suerte ≥ 0.05: no se anuncia. null si ninguna ganó.
+export function mejorRegla(rows) {
+  const xs = [...new Set(rows.map((r) => r.market)), 'all'].flatMap((m) => Object.keys(RULES).map((regla) => {
+    const { d, z, n } = pareada(apuestas(m === 'all' ? rows : rows.filter((r) => r.market === m), regla).map((b) => ({ g: b.g, d: b.won ? b.odds - 1 : -1 })));
+    return { mercado: m, regla, n, retorno: d, z };
+  })), a = xs.reduce((x, y) => (y.z > x.z ? y : x));
+  return a.z > 0 ? { ...a, intentos: xs.length, suerte: suerteDelMejor(a.z, xs.length) } : null;
 }
 
 // Resumen por mercado y para todos juntos. vsBook.diff < 0: el modelo predice mejor que la casa.
@@ -146,6 +158,8 @@ async function main(args) {
     const provider = [...new Set(preds.map((p) => lines.get(String(p.id)).provider))].join(', ');
     const e = (fresh[id] = round({ season: test.season, games: preds.length, provider, ...marketEntry(rows) }));
     console.log(`${id} ${e.season}: ${e.games} partidos con línea de ${provider}`);
+    const m = mejorRegla(rows);
+    console.log(m ? `  La que más ganó: ${m.regla} en ${m.mercado}, ROI ${pct(m.retorno)} en ${m.n}; probada entre ${m.intentos}, ${m.suerte < 0.05 ? 'no parece suerte' : `sale así por suerte el ${pct(m.suerte)} de las veces: no se anuncia`}` : '  Ninguna regla ganó.');
     for (const [m, x] of Object.entries(e)) {
       if (!x?.roi) continue;
       const head = x.n ? `  ${m}: log-loss ${x.logloss} vs casa ${x.book} (dif ${x.vsBook.diff} ± ${x.vsBook.se}), peso del modelo ${x.blendWeight};` : `  ${m}:`;
