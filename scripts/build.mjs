@@ -16,7 +16,7 @@ const LINK = /^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm;
 // Lo que no va al precache: el propio sw.js, archivos de verificación, el texto de la licencia, los videos (pesan y el
 // service worker no los toca) y lo del anuncio, que sin red no sirve.
 // Tampoco lo que solo leen los buscadores (robots, llms, la clave de IndexNow) ni la imagen de los enlaces compartidos.
-export const SKIP = /^(sw\.js$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|404\.html$|icons\/compartir\.png$|[\w-]+\.txt$)/;
+export const SKIP = /^(sw\.js$|google[0-9a-f]{16}\.html$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|404\.html$|icons\/compartir\.png$|[\w-]+\.txt$)/;
 // Las páginas de la app y los nombres de sus hojas juntas. vercel.json las guarda un año (llevan huella).
 export const PAGES = [{ html: 'index.html', core: 'v2' }, { html: 'clasica.html', core: 'bundle', views: 'views' }];
 const BUILT = /^css\/(v2|bundle|views)\.[0-9a-f]+\.css$/;
