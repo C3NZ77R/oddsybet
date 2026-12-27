@@ -6,6 +6,7 @@ import { calculoDe, cartelera, contextoDe, detalleDe, estadoDe, gana100, partido
 import { dudaBetano } from '../lib/ancla.mjs';
 import { equipoDe, textoJugada } from '../lib/app2/comun.mjs';
 import { gameFor, priceFor } from '../public/betano.js';
+import { marketsFor } from '../lib/markets.mjs';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-27T15:00:00Z'); // 10:00 en Bogotá
 const en = (h) => new Date(NOW + h * H).toISOString();
@@ -275,7 +276,15 @@ test('partido: ficha de tenis con forma y superficie; el que no existe, 404', as
   assert.equal(d.tenis.elo.visitante, null);
   assert.deepEqual(d.contexto.forma.local, [{ fecha: en(-48), rival: 'Alex Michelsen', casa: null, marcador: '6-4 6-4', resultado: 'G', torneo: 'Brisbane International', superficie: 'cemento' }]);
   assert.deepEqual(d.mercados.map((m) => m.opciones[0].texto), ['Gana Sinner', 'Sinner −3,5 juegos', 'Zhang gana al menos un set']);
+  assert.equal(d.tiempos, undefined); // los dos tiempos son de fútbol
   await assert.rejects(rutas.partido.armar({ q: q({ liga: 'epl', id: '999' }), db: null, now: NOW }), { status: 404 });
+});
+
+test('partido: en fútbol trae los dos tiempos, y descanso/final suma el mismo 1X2 publicado; sin total no los inventa', async () => {
+  const ficha = async (markets) => (await mundo({ sobre: { getMarkets: async (liga) => ({ data: liga === 'epl' ? [{ ...MERCADOS[201], gameId: '201', markets }] : [] }) } }).rutas.partido.armar({ q: q({ liga: 'epl', id: '201' }), db: null, now: NOW }));
+  const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.1 }), f = await ficha(ms), gana = f.mercados.find((m) => m.key === '1x2').opciones.map((o) => o.p);
+  sinRotos(f); for (const [i, k] of ['local', 'empate', 'visitante'].entries()) assert.ok(Math.abs(Object.entries(f.tiempos.descansoFinal).reduce((s, [x, p]) => (x.endsWith('/' + k) ? s + p : s), 0) - gana[i]) < 0.01, 'descanso/final contradice al ' + k);
+  assert.equal((await ficha(ms.filter((m) => m.key !== 'ou'))).tiempos, undefined);
 });
 
 test('contexto: bajas, forma y números en español', () => {

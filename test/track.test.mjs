@@ -230,6 +230,15 @@ test('no se anula si el boxscore final llegó sin minutos pero el jugador sí ju
   assert.equal(r.current, 27);
 });
 
+test('paliza: con el partido decidido, al titular que ha jugado casi todo le baja la probabilidad del aviso', () => {
+  const s = sel({ prior: { mean: 26, variance: 60, kind: 'normal' } }), con = (home, min) => {
+    const r = evaluateSelection(s, game({ clock: 720, home, away: 80, players: [jokic({ pts: 21, min })] }), 0);
+    return Number(/(\d+) % de cumplir/.exec(r.alerts.find((a) => a.kind === 'near').text)[1]);
+  };
+  assert.ok(con(110, 30) < con(82, 30) - 5, String([con(110, 30), con(82, 30)])); // 30 arriba con un cuarto por jugar
+  assert.equal(con(110, 14), con(82, 14)); // el suplente juega más bien más: no se toca
+});
+
 test('prórroga: la probabilidad del aviso no se va a 0 % ni a 100 %', () => {
   const s = sel({ line: 27.5, prior: { mean: 27, variance: 60, kind: 'normal' } });
   const r = evaluateSelection(s, game({ period: 5, clock: 300, home: 110, away: 110, players: [jokic({ pts: 26 })] }), 0);

@@ -12,6 +12,8 @@
 //    escogen por lo mismo que se mide). La línea es la de nuestro modelo con sus partidos anteriores.
 // base = cada cuánto pasa eso siempre, en los mismos partidos. margen = 1,96 errores estándar agrupando por equipo o
 // jugador y por partido (el mayor de los dos): los casos de un mismo equipo no son independientes.
+// azar = qué tan seguido la pura suerte da unas rachas (8 de 10 o más, por cualquiera de los dos lados) que siguen tanto como las de
+// verdad: se revuelve 2.000 veces el orden de los partidos de cada equipo o jugador. pesa = pasa la vara contando todos los mercados (Holm, 5 %).
 // pagan = solo los casos cuya cuota justa con margen (public/betmath.js: price) da 1,70 o más. No son cuotas de Betano.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,7 +26,8 @@ import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 import { tuneSoccer } from '../lib/soccer-tune.mjs';
 import { scoreGrid, RHO, halfLine, normalOver } from '../lib/pricing.mjs';
 import { shrinkBtts } from '../lib/soccer-tune.mjs';
-import { eloSnapshot, offlineForm, formRow, eloStep, matchProb, finished, uniqueById, matchDistFrom, shapeOf } from '../lib/tennis.mjs';
+import { eloSnapshot, offlineForm, formRow, eloStep, matchProb, finished, uniqueById, matchDistFrom, shapeOf, LARGO } from '../lib/tennis.mjs';
+import { azar, holm } from '../lib/pruebas.mjs';
 import { calibrate } from '../lib/challenger.mjs';
 import { price, propLine, NORMAL } from '../public/betmath.js';
 import { STATS, statOf, unpackLog } from '../public/stats.js';
@@ -45,19 +48,64 @@ export function resumen(filas) {
   return { casos: n, salio: r4(m), modelo: r4(media(filas, (r) => r.p)), margen: r4(1.96 * Math.max(error('quien'), error('partido'))) };
 }
 const tabla = (filas) => ({ filas: Array.from({ length: 11 }, (_, k) => ({ de10: k, ...resumen(filas.filter((r) => r.k === k)) })), alta: { desde: 8, ...resumen(filas.filter((r) => r.k >= 8)) } });
+/**
+ * ¿La racha dice algo que la estimación no sepa? En los partidos que llegan con 8 de los 10 anteriores (o con 2 o menos, donde el «no» también es
+ * racha) se promedia lo que pasó menos lo esperado, y se compara con lo mismo tras revolver el orden de los partidos de cada equipo y volver a
+ * contar las rachas. Así no engaña que uno sea bueno ni medir lo que sigue dentro de una lista corta. Un partido se mueve entero, con todas las
+ * estadísticas del jugador. Los de línea se cuentan contra la línea que tenía cada partido.
+ */
+export function porAzar(filas, { veces = 2000, semilla = 20261227 } = {}) {
+  const quienes = new Map(), dado = azar(semilla), LARGO_RACHA = 10;
+  for (const f of filas) {
+    if (f.lado === 'menos') continue; // es el mismo partido al revés
+    const q = quienes.get(f.quien) ?? quienes.set(f.quien, { partidos: new Map(), cols: new Map() }).get(f.quien), c = f.serie ?? '';
+    if (!q.cols.has(c)) q.cols.set(c, q.cols.size);
+    (q.partidos.get(f.partido) ?? q.partidos.set(f.partido, { t: f.t ?? 0, celdas: [] }).get(f.partido)).celdas.push([q.cols.get(c), f.w, f.w - f.p, f.doble ? 1 : 0]);
+  }
+  const listas = [...quienes.values()].filter((q) => q.partidos.size > LARGO_RACHA).map(({ partidos, cols }) => { // en arreglos planos: son 200 millones de pasos
+    const ps = [...partidos.values()].sort((x, y) => x.t - y.t).map((p) => p.celdas), todas = ps.flat(), desde = new Int32Array(ps.length + 1); ps.forEach((c, i) => { desde[i + 1] = desde[i] + c.length; });
+    return { desde, orden: Int32Array.from(ps, (_, i) => i), col: Uint8Array.from(todas, (x) => x[0]), w: Uint8Array.from(todas, (x) => x[1]), resto: Float64Array.from(todas, (x) => x[2]), doble: Uint8Array.from(todas, (x) => x[3]),
+      ult: new Uint8Array(cols.size * LARGO_RACHA), van: new Int32Array(cols.size), si: new Int32Array(cols.size) };
+  });
+  const mide = () => {
+    let suma = 0, n = 0;
+    for (const { desde, orden, col, w, resto, doble, ult, van, si } of listas) {
+      van.fill(0); si.fill(0);
+      for (let m = 0; m < orden.length; m++) for (let x = desde[orden[m]], fin = desde[orden[m] + 1]; x < fin; x++) {
+        const c = col[x], i = c * LARGO_RACHA + (van[c] % LARGO_RACHA);
+        if (van[c] >= LARGO_RACHA) { if (si[c] >= 8) { suma += resto[x]; n++; } else if (doble[x] && si[c] <= 2) { suma -= resto[x]; n++; } si[c] -= ult[i]; }
+        ult[i] = w[x]; si[c] += w[x]; van[c]++;
+      }
+    }
+    return n ? suma / n : null;
+  };
+  const real = mide(); if (real == null) return null;
+  let iguales = 0;
+  for (let v = 0; v < veces; v++) {
+    for (const { orden } of listas) for (let i = orden.length - 1; i > 0; i--) { const j = Math.floor(dado() * (i + 1)), t = orden[i]; orden[i] = orden[j]; orden[j] = t; }
+    if ((mide() ?? 0) >= real - 1e-9) iguales++;
+  }
+  return r4((iguales + 1) / (veces + 1));
+}
+/** Le pone pesa a cada mercado que tenga azar, contando todos los que se miraron. */
+export function conPeso(deportes) {
+  const ms = Object.values(deportes).flatMap((d) => Object.values(d?.mercados ?? {})).filter((m) => m.azar != null), pasa = holm(ms.map((m) => m.azar));
+  ms.forEach((m, i) => { m.pesa = pasa[i]; });
+  return deportes;
+}
 export const mercado = (filas) => ({ casos: filas.length, base: filas.length >= MINIMO ? r4(media(filas, (r) => r.w)) : null, ...tabla(filas),
-  pagan: tabla(filas.filter((r) => price(r.p).oddsy >= CUOTA)) });
+  azar: filas.length >= MINIMO ? porAzar(filas) : null, pagan: tabla(filas.filter((r) => price(r.p).oddsy >= CUOTA)) });
 
 /** Cada partido de `vistas` (del más nuevo al más viejo) con 10 anteriores → una fila (dos en los de línea: el más y el menos).
  *  pre(v) → { p, linea? } con lo que se sabía antes de ese partido, o null si no se evalúa. */
-export function filasDe(quien, vistas, ev, pre) {
+export function filasDe(quien, vistas, ev, pre, serie) { // serie: la estadística, cuando un mismo jugador trae varias
   const out = [];
   vistas.forEach((v, i) => {
     const x = pre(v);
     if (!x) return;
     for (const lado of ev.valor ? ev.lados : ['mas']) { // en los de sí o no, el «no» es la misma tabla al revés
       const w = resultado(v, ev, x.linea, lado), us = w == null ? null : ultimos(vistas.slice(i + 1), ev, { antes: v.t, linea: x.linea, lado });
-      if (us) out.push({ quien, partido: v.id, k: cuantos(us), w: w ? 1 : 0, p: lado === 'mas' ? x.p : 1 - x.p });
+      if (us) out.push({ quien, partido: v.id, k: cuantos(us), w: w ? 1 : 0, p: lado === 'mas' ? x.p : 1 - x.p, lado, serie, t: v.t, doble: ev.lados.length > 1 });
     }
   });
   return out;
@@ -151,7 +199,7 @@ export function filasJugador(id, juegos, inicio) {
       const prev = v.t >= inicio ? vistas.filter((x) => x.t < v.t).map((x) => x.valor) : [];
       const pl = prev.length >= 20 && prev.some(Boolean) ? propLine(prev, kind, 'basketball') : null;
       return pl && { linea: pl.line, p: pl.pOver };
-    }));
+    }, d.key));
   }
   return out;
 }
@@ -160,9 +208,9 @@ async function tenis() {
   const filas = { gana: [], total: [] }, todos = [], quienes = new Set();
   for (const tour of ['atp', 'wta']) {
     const ms = finished(uniqueById([...eloSnapshot(tour), ...offlineForm(tour).singles])), elo = new Map(), pre = new Map(), dist = new Map();
-    const juegos = (p) => { // línea más pareja del total de juegos a 3 sets; p en pasos de 1 punto (cada distribución cuesta ~100 ms)
+    const juegos = (p) => { // línea más pareja del total de juegos a 3 sets, sin el estilo de cada jugador (centroDe); p en pasos de 1 punto (cada distribución cuesta ~100 ms)
       const q = Math.round(Math.max(p, 1 - p) * 100) / 100;
-      if (!dist.has(q)) { const g = matchDistFrom(q, 3, shapeOf(tour)).games, over = (l) => g.reduce((s, x, k) => (k > l ? s + x : s), 0); const linea = g.map((_, k) => k + 0.5).reduce((a, b) => (Math.abs(over(b) - 0.5) < Math.abs(over(a) - 0.5) ? b : a)); dist.set(q, { linea, p: over(linea) }); }
+      if (!dist.has(q)) { const g = matchDistFrom(q, 3, { ...shapeOf(tour), c: shapeOf(tour).c + (LARGO[tour]?.nivel ?? 0) }).games, over = (l) => g.reduce((s, x, k) => (k > l ? s + x : s), 0); const linea = g.map((_, k) => k + 0.5).reduce((a, b) => (Math.abs(over(b) - 0.5) < Math.abs(over(a) - 0.5) ? b : a)); dist.set(q, { linea, p: over(linea) }); }
       return dist.get(q);
     };
     const de = new Map();
@@ -198,5 +246,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try { deportes[d] = await estudios[n](new Date(), deportes[d]); } catch (e) { console.error(`${n}: ${e.message}`); process.exitCode = 1; continue; }
     for (const [k, m] of Object.entries(deportes[d].mercados)) { console.log(d, k, 'base', m.base, 'casos', m.casos, 'alta', JSON.stringify(m.alta), 'pagan', JSON.stringify(m.pagan.alta)); console.table(m.filas); }
   }
+  conPeso(deportes); for (const [d, x] of Object.entries(deportes)) for (const [k, m] of Object.entries(x?.mercados ?? {})) console.log(d, k, 'azar', m.azar, m.pesa ? 'pesa' : 'no pesa');
   writeFileSync(OUT, `${JSON.stringify({ generado: dia(Date.now()), cuota: CUOTA, minimo: MINIMO, deportes: { futbol: deportes.futbol, basket: deportes.basket, tenis: deportes.tenis } })}\n`);
 }

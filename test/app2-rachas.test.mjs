@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { lectura, lee, RACHA } from '../public/v2/js/pantallas/rachas.js';
 import { calculoDe } from '../lib/app2/cartelera.mjs';
 import { armarRachas, baseDe, cuantos, EVENTOS, fallo, porEquipo, porSuerte, rachaDeJugador, rachasDelPartido, resultado, siguen, ultimos, vistaTenis } from '../lib/app2/rachas.mjs';
-import { antesDeCada, filasDe, mercado, resumen } from '../scripts/rachas-estudio.mjs';
+import { antesDeCada, conPeso, filasDe, mercado, porAzar, resumen } from '../scripts/rachas-estudio.mjs';
+import { azar } from '../lib/pruebas.mjs';
 
 const DIA = 86_400_000, T0 = Date.parse('2026-12-26T18:00:00Z'), iso = (t) => new Date(t).toISOString();
 // n partidos del equipo 1 (uno por semana hacia atrás desde T0), con marcador según f(i); i = 0 es el más reciente
@@ -61,6 +62,18 @@ test('estudio guardado: los tres deportes, con fuente, fechas, casos y sin núme
 });
 
 const ESTUDIO = { deportes: { futbol: { mercados: { gana: { filas: [{ de10: 9, casos: 300, salio: 0.62, margen: 0.05 }] }, mas25: { filas: [{ de10: 1, casos: 250, salio: 0.4, margen: 0.06 }, { de10: 10, casos: 40, salio: null, margen: null }] } } } } };
+test('siguen: dice si la racha pesa solo cuando ya se midió revolviendo', () => {
+  const con = (pesa) => { const e = structuredClone(ESTUDIO); e.deportes.futbol.mercados.gana.pesa = pesa; return siguen(e, 'futbol', 'gana', 9); };
+  assert.equal(con(false).pesa, false); assert.equal(con(true).pesa, true); assert.equal('pesa' in siguen(ESTUDIO, 'futbol', 'gana', 9), false);
+});
+
+test('porAzar: con partidos sin memoria no ve nada, y si de verdad sigue la racha la ve', () => {
+  const dado = azar(7), filas = (empuje) => Array.from({ length: 40 }, (_, q) => { const ult = []; return Array.from({ length: 70 }, (_, i) => { const p = 0.55, racha = ult.length === 10 && ult.reduce((a, b) => a + b, 0) >= 8, w = dado() < p + (racha ? empuje : 0) ? 1 : 0; ult.push(w); if (ult.length > 10) ult.shift(); return { quien: q, partido: q + '-' + i, t: i, w, p }; }); }).flat();
+  const [nada, sigue] = [porAzar(filas(0), { veces: 200 }), porAzar(filas(0.25), { veces: 200 })]; assert.ok(nada > 0.05, 'sin memoria: ' + nada); assert.ok(sigue < 0.02, 'con memoria: ' + sigue);
+  const d = conPeso({ futbol: { mercados: { a: { azar: 0.001 }, b: { azar: 0.03 }, c: {} } }, tenis: { mercados: { d: { azar: 0.6 } } } }).futbol.mercados;
+  assert.deepEqual([d.a.pesa, d.b.pesa, d.c.pesa], [true, false, undefined]); // 0,03 sola pasaría; mirando tres, no
+});
+
 test('siguen: la fila de k, el «no» al revés y null cuando no hay muestra', () => {
   assert.deepEqual(siguen(ESTUDIO, 'futbol', 'gana', 9), { casos: 300, salio: 0.62, margen: 0.05 });
   assert.equal(siguen(ESTUDIO, 'futbol', 'mas25', 9, 'menos').salio, 0.6); assert.equal(siguen(ESTUDIO, 'futbol', 'mas25', 10), null); assert.equal(siguen(ESTUDIO, 'tenis', 'gana', 9), null);

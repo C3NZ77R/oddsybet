@@ -68,6 +68,23 @@ test('same_game: sin número cuando no se sabe, no se puede o ya empezó', async
   assert.equal((await lento.same_game(CLEAN.same_game({ team: 'City', legs: [{ market: '1x2', pick: 'City' }, { market: 'ou', pick: 'Más', line: 2.5 }] }))).p, '22 %');
 });
 
+// Un partido de la NBA con el jugador publicado como lo da /api/app/lineas (lado: el mejor de los dos).
+const NBA = { id: '700', league: 'nba', start: '2026-12-29T00:30:00Z', status: { state: 'pre' }, home: equipo('13', 'Los Angeles Lakers', 'LAL'), away: equipo('2', 'Boston Celtics', 'BOS') };
+const MNBA = [{ key: 'ml', label: 'Ganador', linea: null, opciones: [o('Local', 0.6, 'Ganan los Lakers'), o('Visitante', 0.4, 'Ganan los Celtics')] }, dos('ou', 'Total de puntos 228.5', 228.5, 0.5, 'Más de 228,5 puntos', 'Menos de 228,5 puntos')];
+const linea = (x) => ({ liga: 'nba', jid: '77', jugador: 'Luka Dončić', equipo: 'Lakers', local: 'Los Angeles Lakers', stat: 'pts', statNombre: 'puntos', linea: 30.5, lado: 'mas', p: 0.55, ...x });
+const LINEAS = [linea({}), linea({ stat: 'reb', statNombre: 'rebotes', linea: 8.5, lado: 'menos', p: 0.6 }), linea({ stat: '3pm', statNombre: 'triples', linea: 3.5 }), linea({ jid: '88', jugador: 'Jaylen Brown', equipo: 'Celtics', linea: 24.5 }), linea({ jid: '89', jugador: 'Moses Brown', equipo: 'Lakers', linea: 6.5 })];
+test('same_game: un jugador de la NBA con el partido se cuenta con lo medido; lo que no se midió, sin número', async () => {
+  const pedidas2 = [], t = createTools({ src: { ...src, games: async (l) => (l === 'nba' ? [NBA] : []), partido: async () => ({ mercados: MNBA }), lineas: async (...a) => { pedidas2.push(a); return { lineas: LINEAS }; } }, now: () => NOW });
+  const ju = (...legs) => t.same_game(CLEAN.same_game({ league: 'nba', team: 'Lakers', legs })), luka = (x) => ({ market: 'player', player: 'Luka Doncic', pick: 'más', stat: 'pts', line: 30.5, ...x }), n = (r) => parseInt(r.p, 10);
+  const gana = await ju(luka({}), { market: 'ml', pick: 'Lakers' }), pierde = await ju(luka({}), { market: 'ml', pick: 'Celtics' });
+  assert.deepEqual(pedidas2[0], ['nba', 'nba-700']); assert.deepEqual(gana.legs, ['Luka Dončić: más de 30,5 puntos: 55 %', 'Ganan los Lakers: 60 %']);
+  assert.equal(gana.multiplied, '33 %'); assert.equal(n(gana), 35); assert.match(gana.note, /Van juntas/); assert.equal(n(pierde), 20); assert.match(pierde.note, /Se estorban/); // 55 % en total: lo que gana un lado lo pierde el otro
+  const reb = await ju(luka({ stat: 'reb', line: 8.5, pick: 'menos' }), { market: 'ou', pick: 'Más', line: 228.5 }); assert.match(reb.legs[0], /menos de 8,5 rebotes: 60 %/); assert.ok(n(reb) >= 30 && n(reb) <= 32, reb.p);
+  assert.match((await ju(luka({ line: 32.5 }), { market: 'ml', pick: 'Lakers' })).error, /no tiene esa línea.*30,5 puntos/); assert.match((await ju(luka({ player: 'Brown' }), { market: 'ml', pick: 'Lakers' })).error, /varios/); assert.match((await ju(luka({ player: 'Curry' }), { market: 'ml', pick: 'Lakers' })).error, /No tenemos líneas/);
+  assert.equal((await ju(luka({}), luka({ stat: 'reb', line: 8.5 }))).p, null); // dos estadísticas del mismo jugador
+  const dosJ = await ju(luka({}), luka({ player: 'Jaylen Brown', line: 24.5 })); assert.ok(Math.abs(n(dosJ) - 30) <= 1, dosJ.p);
+});
+
 test('same_game está declarada, y en producción pregunta a las rutas de la app', async () => {
   assert.ok(TOOLS[0].functionDeclarations.some((f) => f.name === 'same_game')); assert.match(SYSTEM, /MISMO partido: nunca multipliques/); assert.match(SYSTEM, /partidos distintos: su probabilidad es el producto/);
   const urls = [], s = createSource({ host: 'x.app', fetch: async (u) => { urls.push(String(u)); return { ok: true, json: async () => ({ data: {} }) }; } });

@@ -85,16 +85,24 @@ export const BLOWOUT = { margin: 18, from: 0.6 }; // partido definido: 18+ de di
 export const isBlowout = (margin, f) => f >= BLOWOUT.from && Math.abs(margin) >= BLOWOUT.margin;
 
 // Cuánto cambia el contexto lo que le falta a un jugador. Fuera por faltas o expulsado → 0: es lógica y siempre vale.
-// Lo demás son parámetros nuevos SIN medir (no hay jugadas en caché para saber las faltas ni el marcador por cuarto de
-// cada jugador): quedan apagados (on: false) y con valores prudentes por si se miden: −15 % de minutos con problema de
-// faltas, −10 % en una paliza y 15 % más de varianza cuando hay contexto. Encenderlos solo tras medirlos fuera de muestra
-// (scripts/live-props-backtest.mjs con las faltas reconstruidas).
-export const CONTEXT = { on: false, foul: 0.85, blowout: 0.9, inflate: 1.15 };
-export function minutesLeft({ fouls = 0, period, league, margin = 0, progress: f = 0, ejected = false } = {}, cfg = CONTEXT) {
+// Lo demás se midió jugada a jugada en la NBA (scripts/live-contexto-lab.mjs; 308 partidos de 2025-26 para escoger, 233 de 2026-27 para probar):
+//  - Paliza: con el partido decidido los titulares se sientan. Con una diferencia de z desvíos de lo que queda, al que ha estado en
+//    cancha el 60 % del tiempo o más se le quita un 20 % de lo que le falta por cada desvío pasado de 2. Log-loss de todas las líneas vivas al
+//    cierre de cada cuarto 0.5536 → 0.5510 (z −3.6) y en la prueba 0.5411 → 0.5379 (z −4.0; error de calibración 1,8 → 1,7 puntos).
+//  - Faltas: apagado. Al que llega con 4 o 5 le quitan menos minutos de lo que se cree: jugó el 72 % de lo normal en 2025-26 y el 96 % en
+//    2026-27 (22 y 18 casos con el partido parejo), y quitarle un 15 % no alcanzó la vara (z −2.6 y −0.8).
+export const CONTEXT = { on: false, foul: 0.85, inflate: 1.15 };
+export const PALIZA = { nba: { desde: 2, baja: 0.2, piso: 0.25, parte: 0.6, desvio: 12.5 } }; // la WNBA y la Euroliga, sin medir
+function sentado({ league, margin, progress: f, played }) {
+  const c = PALIZA[league], [n, len] = PERIODS[league] ?? PERIODS.basketball;
+  if (!c || !(f > 0 && f < 1) || !(played >= (c.parte * f * n * len) / 60)) return 1;
+  return Math.max(c.piso, 1 - c.baja * Math.max(0, Math.abs(margin) / (c.desvio * Math.sqrt(1 - f)) - c.desde));
+}
+/** played: minutos que lleva en cancha; sin ese dato no se supone nada. */
+export function minutesLeft({ fouls = 0, period, league, margin = 0, progress: f = 0, ejected = false, played = null } = {}, cfg = CONTEXT) {
   if (ejected || fouls >= foulLimit(league)) return { minutes: 0, inflate: 1 };
-  if (!cfg.on) return { minutes: 1, inflate: 1 };
-  const foul = foulTrouble(fouls, period, league), blow = isBlowout(margin, f);
-  return { minutes: (foul ? cfg.foul : 1) * (blow ? cfg.blowout : 1), inflate: foul || blow ? cfg.inflate : 1 };
+  const foul = cfg.on && foulTrouble(fouls, period, league);
+  return { minutes: (foul ? cfg.foul : 1) * (period > 4 ? 1 : sentado({ league, margin, progress: f, played })), inflate: foul ? cfg.inflate : 1 };
 }
 
 // Contexto que empuja la estadística de un jugador: s = +1 apoya el lado, −1 lo contradice. null si no aplica.
@@ -136,7 +144,7 @@ export function propSignals(props, live, sport) {
     if (current == null) continue;
     const [team, opp] = pl.teamId === live.home.id ? [live.home, live.away] : [live.away, live.home];
     const margin = (team.score ?? 0) - (opp.score ?? 0);
-    const ctx = { margin, progress: f, fouls: pl.stats.pf ?? 0, period: live.period, league: live.league, ejected: !!pl.ejected };
+    const ctx = { margin, progress: f, fouls: pl.stats.pf ?? 0, period: live.period, league: live.league, ejected: !!pl.ejected, played: pl.stats.min ?? null };
     const sig = signal({ id: pr.id, kind: pr.kind, current, f, w: playerShare(sport, f), mean: pr.mean, variance: pr.variance, line: pr.line,
       ...minutesLeft(ctx), script: (side) => scriptFor(sport, pr.stat, side, ctx) });
     if (sig) out.push({ ...sig, player: pr.player, athleteId: pr.athleteId, team: team.abbr, stat: pr.stat });
