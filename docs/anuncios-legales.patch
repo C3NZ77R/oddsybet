@@ -1,0 +1,82 @@
+diff --git a/lib/legal.mjs b/lib/legal.mjs
+index 07b78e6..5beadcf 100644
+--- a/lib/legal.mjs
++++ b/lib/legal.mjs
+@@ -2,4 +2,4 @@
+ // el candado (lib/gate.mjs) exige que app_metadata.oddsy.v del token sea TERMS_VERSION. Sin imports de node: lo usa el
+ // middleware de Vercel.
+ export const TERMS_VERSION = '2026-12-27';
+-export const PRIVACY_VERSION = '2026-12-27';
++export const PRIVACY_VERSION = '2026-12-28';
+diff --git a/public/legal/cookies.html b/public/legal/cookies.html
+index 3251b0d..5eda88e 100644
+--- a/public/legal/cookies.html
++++ b/public/legal/cookies.html
+@@ -12,8 +12,8 @@
+   <header><a class="marca" href="/#hoy" aria-label="Oddsy bet, volver a la app"><span class="aro" aria-hidden="true"></span><span>oddsy <b>bet</b></span></a><a class="volver" href="/#hoy">Volver a la app</a></header>
+   <main>
+     <h1>Cookies</h1>
+-    <p class="meta">Versión 2026-12-27</p>
+-    <p class="corto"><b>En corto:</b> solo usamos las cookies necesarias para mantener tu sesión segura. Nada de publicidad ni de seguimiento de terceros. Sin cuenta, no ponemos ninguna.</p>
++    <p class="meta">Versión 2026-12-28</p>
++    <p class="corto"><b>En corto:</b> solo usamos las cookies necesarias para mantener tu sesión segura. Sin cuenta, no ponemos ninguna. Las de publicidad solo aparecen si tú decides ver un anuncio para ganar gemas.</p>
+ 
+     <h2>Las cookies</h2>
+     <dl>
+@@ -29,6 +29,7 @@
+ 
+     <h2>Terceros</h2>
+     <p>La página no carga nada de otros sitios al abrirse. Si entras con Google, Google pone sus propias cookies en su página mientras inicias sesión.</p>
++    <p>Si tocas «Ver el anuncio» para ganar gemas, se abre una página aparte donde ayeT-Studios y sus anunciantes pueden usar cookies para mostrar el video y medir que se vio. Si no lo tocas, no se carga nada de ellos. Puedes borrarlas desde la configuración de tu navegador.</p>
+ 
+     <nav class="legal" aria-label="Información legal"><a href="/legal/terminos.html">Términos</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html" aria-current="page">Cookies</a><a href="/legal/juego-responsable.html">Juego responsable</a><a href="/#mas-contacto">Escríbenos</a></nav>
+   </main>
+diff --git a/public/legal/privacidad.html b/public/legal/privacidad.html
+index 672ee34..fce02e1 100644
+--- a/public/legal/privacidad.html
++++ b/public/legal/privacidad.html
+@@ -12,8 +12,8 @@
+   <header><a class="marca" href="/#hoy" aria-label="Oddsy bet, volver a la app"><span class="aro" aria-hidden="true"></span><span>oddsy <b>bet</b></span></a><a class="volver" href="/#hoy">Volver a la app</a></header>
+   <main>
+     <h1>Política de tratamiento de datos personales</h1>
+-    <p class="meta">Versión 2026-12-27. Según la Ley 1581 de 2012 y el Decreto 1377 de 2013 (compilado en el Decreto 1074 de 2015).</p>
+-    <p class="corto"><b>En corto:</b> guardamos lo necesario para tu cuenta y nada más. No vendemos tus datos ni ponemos publicidad de terceros. Nadie ve tu correo, tu nombre real ni tu fecha de nacimiento. Puedes descargar y borrar todo tú mismo.</p>
++    <p class="meta">Versión 2026-12-28. Según la Ley 1581 de 2012 y el Decreto 1377 de 2013 (compilado en el Decreto 1074 de 2015).</p>
++    <p class="corto"><b>En corto:</b> guardamos lo necesario para tu cuenta y nada más. No vendemos tus datos. Solo ves un anuncio de otra empresa si tú lo pides para ganar gemas. Nadie ve tu correo, tu nombre real ni tu fecha de nacimiento. Puedes descargar y borrar todo tú mismo.</p>
+ 
+     <h2>1. Quién responde por tus datos</h2>
+     <p>El responsable es el equipo de Oddsy Bet, en Colombia. El canal para todo lo de datos personales es el <a href="/#mas-contacto">formulario de contacto de la app</a>, que funciona con cuenta o sin ella. Deja ahí un correo para poder responderte.</p>
+@@ -38,6 +38,7 @@
+       <div><dt>Avisos al celular</dt><dd>La dirección de notificaciones que da tu navegador y la jugada con la cuota que pediste. No necesita cuenta.</dd></div>
+       <div><dt>Apuestas que sigues en la versión clásica</dt><dd>Los partidos y las selecciones, para avisarte cómo van.</dd></div>
+       <div><dt>Asistente y pantallazos de tiquetes</dt><dd>Lo que escribes o subes, para responderte. Lo procesa Google (Gemini).</dd></div>
++      <div id="anuncios"><dt>Anuncios para ganar gemas</dt><dd>Solo cuando tocas «Ver el anuncio», si la opción está disponible. El video lo ponen ayeT-Studios y sus anunciantes: usan cookies y reciben tu dirección IP, datos de tu navegador y un código que no dice quién eres. Con ese código nos avisan que lo viste completo para darte las gemas. No les damos tu nombre, tu correo, tu edad ni lo que haces en Oddsy. Si no tocas ese botón, no se carga nada de ellos.</dd></div>
+       <div><dt>Formulario de contacto</dt><dd>Tu mensaje y el correo que dejes, para contestarte.</dd></div>
+     </dl>
+     <h3>Para que el servicio funcione</h3>
+@@ -51,7 +52,7 @@
+     <p>La tabla muestra tu usuario, tu apodo, tu dibujo, tus aciertos, tus fallos y tu racha. Puedes salir cuando quieras en <a href="/#cuenta">Mi cuenta</a> y seguir prediciendo igual.</p>
+ 
+     <h2>4. Lo que no hacemos</h2>
+-    <p>No vendemos ni alquilamos tus datos, no los usamos para publicidad de terceros y no los compartimos con casas de apuestas.</p>
++    <p>No vendemos ni alquilamos tus datos y no los compartimos con casas de apuestas. No hay anuncios regados por la app: solo existe el que tú decides ver para ganar gemas.</p>
+ 
+     <h2>5. Quién nos ayuda a operar</h2>
+     <p>Estas empresas tratan datos por encargo nuestro, con servidores fuera de Colombia (sobre todo en Estados Unidos):</p>
+@@ -60,6 +61,7 @@
+       <div><dt>Vercel</dt><dd>El alojamiento de la página y de la app.</dd></div>
+       <div><dt>Google</dt><dd>Entrar con Google, si lo usas, y la inteligencia artificial del asistente y del lector de tiquetes (Gemini).</dd></div>
+     </dl>
++    <p>ayeT-Studios y sus anunciantes no trabajan por encargo nuestro: si decides ver un anuncio, responden ellos por los datos que recogen en ese momento.</p>
+     <p>Las notificaciones pasan por el servicio de tu navegador o tu celular (Google, Apple, Mozilla o Microsoft). Al aceptar esta política autorizas ese envío de datos fuera del país, según el artículo 26 de la Ley 1581 de 2012.</p>
+ 
+     <h2>6. Cuánto tiempo</h2>
+@@ -94,7 +96,7 @@
+     <p>La conexión va cifrada, las contraseñas también, la sesión vive en cookies que ningún programa de la página puede leer y a la base de datos solo entra nuestro servidor. Si un incidente afecta tus datos, lo reportamos a la Superintendencia y te avisamos.</p>
+ 
+     <h2>10. Cookies</h2>
+-    <p>Solo las necesarias para tu sesión. El detalle está en <a href="/legal/cookies.html">Cookies</a>.</p>
++    <p>Las nuestras son solo las necesarias para tu sesión. Si decides ver un anuncio, la empresa que lo pone usa las suyas. El detalle está en <a href="/legal/cookies.html">Cookies</a>.</p>
+ 
+     <h2>11. Cambios</h2>
+     <p>Si cambiamos algo importante, te avisamos y, cuando la ley lo pida, te volvemos a pedir la autorización al entrar.</p>

@@ -131,10 +131,15 @@ test('pausa voluntaria: se comparte con la clásica, se alarga y nunca se acorta
 test('las dos páginas: cada una lleva a la otra y todo lo que enlazan existe', () => {
   const nueva = lee('public/index.html'), clasica = lee('public/clasica.html');
   assert.match(clasica, /<meta name="robots" content="noindex" \/>/); assert.match(clasica, /<title>[^<]*versión clásica<\/title>/); assert.match(clasica, /<a href="\/#hoy">Ir a Oddsy 2\.0<\/a>/); assert.doesNotMatch(nueva, /noindex/);
-  for (const [n, html] of [['index', nueva], ['clasica', clasica]]) {
+  for (const [n, html] of [['index', nueva], ['clasica', clasica], ['anuncio', lee('public/anuncio.html')]]) {
     for (const [, u] of html.matchAll(/(?:href|src)="(?!https?:|#|data:|\/#)([^"]+)"/g)) assert.ok(existsSync(path.join(RAIZ, 'public', u)), `${n}: ${u}`);
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/, 'la CSP no deja scripts en línea');
   }
+});
+test('anuncio: lo de otra empresa solo se carga en su página y solo al tocar el botón', () => {
+  const fuera = /https?:\/\/(?!oddsybet\.vercel\.app|www\.w3\.org|www\.sic\.gov\.co)/, js = readdirSync(path.join(RAIZ, 'public/v2/js'), { recursive: true }).filter((f) => f.endsWith('.js'));
+  assert.deepEqual(js.filter((f) => /ayet/i.test(lee(`public/v2/js/${f.replaceAll('\\', '/')}`))), ['anuncio.js']);
+  assert.doesNotMatch(lee('public/anuncio.html'), fuera); assert.doesNotMatch(lee('public/index.html'), /anuncio\.js|ayet/i);
 });
 test('manifiesto: la entrada y los atajos abren pantallas que existen en la 2.0', () => {
   const m = JSON.parse(lee('public/manifest.webmanifest'));
@@ -144,7 +149,7 @@ test('manifiesto: la entrada y los atajos abren pantallas que existen en la 2.0'
 test('build: una hoja para la 2.0, dos para la clásica, y ni un video en el precache', async () => {
   const { PAGES, SKIP, splitSheets, linkSheets } = await import('../scripts/build.mjs');
   assert.deepEqual(PAGES.map((p) => p.html), ['index.html', 'clasica.html']);
-  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
+  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json', 'anuncio.html', 'ads.txt']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
   const html = lee('public/index.html'), hojas = [...html.matchAll(/^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm)].map((m) => m[1]);
   assert.ok(hojas.length); assert.deepEqual(splitSheets(hojas), { core: hojas, views: [] });
   assert.equal((linkSheets(html, 'css/v2.abc.css', null).match(/rel="stylesheet"/g) ?? []).length, 1);
@@ -175,5 +180,7 @@ test('legales: completos, sin espacios por llenar, con la versión vigente y lo 
   for (const f of ['terminos', 'privacidad', 'cookies', 'juego-responsable']) { const d = doc(f); assert.doesNotMatch(d, /\[|class="todo"|Google Fonts|\/#\//, f); assert.match(d, /href="\/#mas-contacto"/, f); }
   assert.match(doc('terminos'), new RegExp(`Versión ${TERMS_VERSION}`)); assert.match(doc('privacidad'), new RegExp(`Versión ${PRIVACY_VERSION}`));
   const p = doc('privacidad'); for (const t of ['Usuario, apodo', 'Nombre', 'Fecha de nacimiento', 'foto', 'Predicciones', 'Gemas', 'tabla de rachas es opcional', 'Supabase', 'Google', 'Vercel', '15 días hábiles']) assert.ok(p.includes(t), t);
+  // public/ads.txt solo existe con los anuncios prendidos (docs/anuncios.md): entonces la política lo tiene que decir, y si no, prometer que no hay.
+  if (existsSync(path.join(RAIZ, 'public/ads.txt'))) { assert.match(p, /id="anuncios"/); assert.match(p, /ayeT-Studios/); } else assert.match(p, /ni ponemos publicidad de terceros/);
   assert.match(doc('terminos'), /gemas no son dinero/); assert.match(doc('juego-responsable'), /Línea 192/);
 });

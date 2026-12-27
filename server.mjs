@@ -26,7 +26,7 @@ import { ingest as betanoIngest, loadReads, withLines } from './lib/betano-read.
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
 import { authFromEnv } from './lib/auth.mjs';
-import { createGate, SECURITY_HEADERS } from './lib/gate.mjs';
+import { createGate, headersFor } from './lib/gate.mjs';
 import { getCalibration } from './lib/calibration.mjs';
 import { pedir as pedirApp } from './lib/app2/index.mjs';
 import { cuentaFromEnv } from './lib/cuenta/index.mjs';
@@ -490,10 +490,9 @@ export async function handler(req, res) {
 let gate;
 const toHeaders = (h = {}) => new Headers(Object.entries(h).filter(([, v]) => v != null).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : String(v)]));
 export async function app(req, res) {
-  const writeHead = res.writeHead.bind(res);
-  res.writeHead = (status, headers = {}) => writeHead(status, { ...SECURITY_HEADERS, ...headers });
+  const writeHead = res.writeHead.bind(res), url = new URL(req.url, 'http://localhost');
+  res.writeHead = (status, headers = {}) => writeHead(status, { ...headersFor(url.pathname), ...headers });
   gate ??= createGate();
-  const url = new URL(req.url, 'http://localhost');
   const denied = await gate({ method: req.method, pathname: url.pathname, headers: toHeaders(req.headers) });
   if (denied) return res.writeHead(denied.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(denied.body));
   return handler(req, res);

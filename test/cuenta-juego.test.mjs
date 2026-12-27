@@ -2,10 +2,12 @@
 // y hace lo mismo que las funciones oddsy_* de la migración. Sin red, sin hora real.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { createCuenta } from '../lib/cuenta/index.mjs';
 import { ACCESS_COOKIE } from '../lib/jwt.mjs';
 import { califica, crearPredicciones, hitosDe, rachaDe } from '../lib/cuenta/predicciones.mjs';
 import { crearGemas } from '../lib/cuenta/gemas.mjs';
+import { anuncioDe, anunciosDe, crearAnuncios, firmaBuena } from '../lib/cuenta/anuncios.mjs';
 import { analiza, crearEstrella, escoge, ladoDe, sirve } from '../lib/cuenta/estrella.mjs';
 import { COSTO_ESTRELLA, PREDICCIONES_POR_DIA, PREMIOS } from '../lib/cuenta/premios.mjs';
 import { pasos } from '../lib/cuenta/tick.mjs';
@@ -24,6 +26,7 @@ function pasa(f, col, e) {
   const i = e.indexOf('.'), op = e.slice(0, i), v = e.slice(i + 1), x = f[col] ?? null;
   if (op === 'is') return x === null;
   if (op === 'in') return parte(v.slice(1, -1)).some((y) => String(x) === limpia(y));
+  if (op === 'like') return new RegExp(`^${limpia(v).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`).test(String(x));
   const c = cmp(x, limpia(v));
   return { eq: c === 0, neq: c !== 0, lt: c < 0, lte: c <= 0, gt: c > 0, gte: c >= 0 }[op];
 }
@@ -114,18 +117,19 @@ const equipo = (nombre, mas = {}) => ({ id: '1', nombre, corto: nombre, abbr: no
 const juego = (liga, id, falta, mas = {}) => ({ clave: `${liga}-${id}`, liga, id, inicio: iso(NOW + falta), estado: 'previa', local: equipo('Uno'), visitante: equipo('Dos'), gana: { local: 0.5, empate: 0.2, visitante: 0.3 }, ...mas });
 const VIDEOS = Array.from({ length: 7 }, (_, i) => ({ id: `v${i}`, titulo: `Video ${i}`, deporte: 'futbol', segundos: 40, archivo: `/v2/video/v${i}.mp4`, pregunta: { texto: '¿Cuál?', opciones: ['a', 'b', 'c'], correcta: 1, porque: 'la razón' }, secreto: 'x' }));
 
-function monta({ partidos = [], resultados = async () => new Map(), jugadas = async () => [], cuentas = [persona('ana'), persona('beto'), persona('crea', { role: 'creador' })], limite = async () => true, cerradas = new Set() } = {}) {
+function monta({ partidos = [], resultados = async () => new Map(), jugadas = async () => [], cuentas = [persona('ana'), persona('beto'), persona('crea', { role: 'creador' })], limite = async () => true, cerradas = new Set(), anuncios = null } = {}) {
   const db = memoria();
   db.T.oddsy_accounts = cuentas;
   const P = crearPredicciones({ partido: async ({ liga, id }) => partidos.find((g) => g.liga === liga && g.id === id) ?? null, resultados, limite });
-  const G = crearGemas({ videos: async () => VIDEOS, limite }), E = crearEstrella({ jugadas, resultados, limite });
+  const G = crearGemas({ videos: async () => VIDEOS, anuncios: (db_, u, t) => anuncioDe(db_, u, t, anuncios), limite }), A = crearAnuncios({ config: () => anuncios, limite }), E = crearEstrella({ jugadas, resultados, limite });
   const auth = { verify: async (t) => (t ? { sub: t, email: `${t}@prueba.test` } : null), vivo: async (t) => !cerradas.has(t) };
-  const app = createCuenta({ auth, db, rutas: { ...P.rutas, ...G.rutas, ...E.rutas }, now: () => db.reloj.now });
+  const app = createCuenta({ auth, db, rutas: { ...P.rutas, ...G.rutas, ...A.rutas, ...E.rutas }, now: () => db.reloj.now });
   const va = async (quien, metodo, ruta, body) => {
     const [path, qs = ''] = ruta.split('?');
     return (await app.handle({ method: metodo, path, query: new URLSearchParams(qs), headers: { cookie: quien ? `${ACCESS_COOKIE}=${quien}` : '' }, body, ip: '1.1.1.1' })).body;
   };
-  return { db, P, G, E, va, trae: (q, r) => va(q, 'GET', r), manda: (q, r, b = {}) => va(q, 'POST', r, b) };
+  const llama = async (qs, headers = {}) => (await app.handle({ method: 'GET', path: 'anuncio-visto', query: new URLSearchParams(qs), headers })).body; // el servidor de la empresa: sin sesión
+  return { db, P, G, E, va, llama, trae: (q, r) => va(q, 'GET', r), manda: (q, r, b = {}) => va(q, 'POST', r, b) };
 }
 const codigo = (code, status = 409) => (e) => { assert.equal(e.status, status, e.message); if (code) assert.equal(e.code, code); return true; };
 const fut = (home, away, mas = {}) => ({ home, away, name: 'STATUS_FULL_TIME', ...mas });
@@ -323,6 +327,47 @@ test('videos: tope del día, uno a la vez, y el que cruza la medianoche cuenta',
   m.db.reloj.now = Date.parse('2026-12-27T04:59:40Z');
   await m.manda('beto', 'video-empieza', { video: 'v0' }); m.db.reloj.now += 40_000;
   assert.equal((await m.manda('beto', 'video-termina', { video: 'v0', respuesta: 1 })).gemas, PREMIOS.video);
+});
+
+// ---------- anuncios ----------
+const AD = { lugar: 77, espacio: 'gemas', clave: 'clave-de-prueba' }, ANA = '11111111-2222-4333-8444-555555555555';
+// La firma como la arma el ejemplo de ayeT: parámetros ordenados, codificados como en una URL, HMAC-SHA256 en hexadecimal.
+const avisoDe = (vista, persona = ANA, mas = {}, clave = AD.clave) => { const p = { transaction_id: vista, external_identifier: persona, network: 'ayetstudios', payout_usd: '0.004', ...mas }, orden = Object.keys(p).sort().map((k) => `${k}=${encodeURIComponent(p[k]).replace(/%20/g, '+')}`).join('&');
+  return [new URLSearchParams(p).toString(), { 'x-ayetstudios-security-hash': createHmac('sha256', clave).update(orden).digest('hex') }]; };
+const conAnuncios = (mas = {}) => monta({ anuncios: AD, cuentas: [persona(ANA), persona('beto')], ...mas });
+
+test('anuncios: apagados sin las tres variables, y entonces nadie suma por ahí', async () => {
+  const v = { AYET_PLACEMENT: '77', AYET_ADSLOT: 'gemas', AYET_API_KEY: 'k' };
+  assert.deepEqual(anunciosDe(v), { lugar: 77, espacio: 'gemas', clave: 'k' });
+  for (const k of Object.keys(v)) assert.equal(anunciosDe({ ...v, [k]: '' }), null, k);
+  assert.equal(anunciosDe({ ...v, AYET_PLACEMENT: 'x1' }), null); assert.equal(anunciosDe({}), null);
+  const m = conAnuncios({ anuncios: null });
+  assert.deepEqual(await m.trae(ANA, 'anuncio'), { hay: false }); assert.equal((await m.trae(ANA, 'gemas')).anuncio, null);
+  await assert.rejects(m.llama(...avisoDe('tx-000001')), codigo(null, 404)); assert.equal(m.db.saldo(ANA), 0);
+});
+
+test('anuncios: solo suma el aviso firmado; repetido o veinte a la vez, una sola vez', async () => {
+  const m = conAnuncios(), [qs, firma] = avisoDe('tx-000001', ANA, { offer_name: 'Un anuncio & más' });
+  assert.deepEqual(await m.trae(ANA, 'anuncio'), { hay: true, gemas: PREMIOS.anuncio, vistos: 0, tope: PREMIOS.anunciosPorDia, saldo: 0, infinitas: false, lugar: 77, espacio: 'gemas', persona: ANA });
+  assert.doesNotMatch(JSON.stringify([await m.trae(ANA, 'anuncio'), await m.trae(ANA, 'gemas')]), /clave-de-prueba/);
+  for (const [q, h] of [[qs, {}], [qs, { 'x-ayetstudios-security-hash': 'zz' }], [qs.replace('tx-000001', 'tx-000002'), firma], [`${qs}&extra=1`, firma], avisoDe('tx-000001', ANA, {}, 'otra')]) await assert.rejects(m.llama(q, h), codigo('firma', 403));
+  assert.equal(m.db.saldo(ANA), 0);
+  const l = await Promise.all(Array.from({ length: 20 }, () => m.llama(qs, firma)));
+  assert.equal(l.reduce((s, r) => s + r.sumo, 0), PREMIOS.anuncio); assert.equal(m.db.saldo(ANA), PREMIOS.anuncio);
+  m.db.reloj.now += D; assert.deepEqual(await m.llama(qs, firma), { sumo: 0 }); // el mismo, reintentado al otro día
+  assert.equal((await m.trae(ANA, 'gemas')).movimientos[0].texto, 'Viste un anuncio');
+  await assert.rejects(m.llama(...avisoDe('tx-9', 'beto')), codigo(null, 400));
+  assert.deepEqual(await m.llama(...avisoDe('tx-000009', ANA.replaceAll('1', '9'))), { sumo: 0 }); // no existe: 200, para que no insista
+});
+
+test('anuncios: tope por día de Colombia, aparte del de los videos', async () => {
+  const m = conAnuncios(); let n = 0; const otro = () => m.llama(...avisoDe(`tx-${String(++n).padStart(6, '0')}`));
+  for (let i = 0; i < PREMIOS.anunciosPorDia; i++) assert.equal((await otro()).sumo, PREMIOS.anuncio);
+  assert.equal((await otro()).sumo, 0);
+  const g = await m.trae(ANA, 'gemas'); assert.deepEqual(g.anuncio, { gemas: PREMIOS.anuncio, vistos: PREMIOS.anunciosPorDia, tope: PREMIOS.anunciosPorDia }); assert.equal(g.hoy.videos, 0);
+  m.db.reloj.now = Date.parse('2026-12-27T04:59:00Z'); assert.equal((await otro()).sumo, 0);
+  m.db.reloj.now = Date.parse('2026-12-27T05:01:00Z'); assert.equal((await otro()).sumo, PREMIOS.anuncio);
+  assert.equal(firmaBuena(new URLSearchParams('b=2&a=1'), createHmac('sha256', 'k').update('a=1&b=2').digest('hex'), 'k'), true);
 });
 
 // ---------- estrella ----------

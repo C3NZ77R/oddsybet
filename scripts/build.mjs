@@ -13,9 +13,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const LINK = /^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm;
-// Lo que no va al precache: el propio sw.js, archivos de verificación, el texto de la licencia y los videos (pesan y el
-// service worker no los toca).
-export const SKIP = /^(sw\.js$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/)/;
+// Lo que no va al precache: el propio sw.js, archivos de verificación, el texto de la licencia, los videos (pesan y el
+// service worker no los toca) y lo del anuncio, que sin red no sirve.
+export const SKIP = /^(sw\.js$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|ads\.txt$)/;
 // Las páginas de la app y los nombres de sus hojas juntas. vercel.json las guarda un año (llevan huella).
 export const PAGES = [{ html: 'index.html', core: 'v2' }, { html: 'clasica.html', core: 'bundle', views: 'views' }];
 const BUILT = /^css\/(v2|bundle|views)\.[0-9a-f]+\.css$/;

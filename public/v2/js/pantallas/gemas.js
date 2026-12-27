@@ -25,6 +25,9 @@ const videos = (d) => { const { hoy, premios } = d, quedan = Math.max(0, hoy.top
   return h`<section class="seccion videos"><header><h2>Videos de hoy</h2><p class="cuenta" role="img" aria-label="${hoy.videos} de ${hoy.tope} videos con gemas">${Array.from({ length: hoy.tope }, (_, i) => gema({ caras: i < hoy.videos ? CARAS : 0, t: 22 }))}</p></header>
     <p class="nota">${!l.length ? 'Hoy no hay videos. Vuelve mañana.' : quedan && faltan ? h`Cortos y al grano. Cada uno da ${gemasTexto(premios.video)} una vez al día, hasta ${hoy.tope} videos.` : `Listo por hoy: ya sumaste con ${hoy.videos} videos. Mañana vuelven a dar gemas.`}</p>
     <ul class="tapas">${l.map((v) => tapa(v, quedan ? premios.video : 0))}</ul></section>`; };
+// Un anuncio de otra empresa a cambio de gemas: se abre en su propia página (/anuncio.html). Sin configurar no sale nada.
+const anuncio = (a) => { if (!a) return ''; const quedan = Math.max(0, a.tope - a.vistos);
+  return h`<section class="seccion anuncio"><h2>${quedan ? h`Ve un anuncio y gana ${gemasTexto(a.gemas)}` : 'Ya viste los anuncios de hoy'}</h2><p class="nota">${quedan ? `Es un video de otra empresa. ${quedan === 1 ? 'Te queda 1 hoy.' : `Te quedan ${quedan} hoy.`}` : 'Mañana vuelven a dar gemas.'}</p>${quedan ? h`<a class="boton" href="/anuncio.html">Ver el anuncio ${mas(a.gemas)}</a>` : ''}</section>`; };
 // Racha: diez casillas; en la 3, la 5 y la 10 hay premio.
 const racha = (yo, premios) => { const va = yo?.racha?.actual ?? 0, metas = Object.entries(premios.rachas).map(([k, n]) => [+k, n]).sort((a, b) => a[0] - b[0]), fin = metas.at(-1)[0], sigue = metas.find(([k]) => k > va);
   return h`<li class="de-racha"><h3>Racha de aciertos</h3><p>${va ? h`Llevas <b>${va}</b> ${va === 1 ? 'acierto' : 'seguidos'}.` : 'Tu racha está en cero.'} ${sigue ? `${va ? `Te ${sigue[0] - va === 1 ? 'falta 1' : `faltan ${sigue[0] - va}`}` : `Acierta ${sigue[0]} seguidas`} para ganar ${gemasTexto(sigue[1])}.` : 'Ya pasaste por todos los premios.'}</p>
@@ -52,7 +55,7 @@ export default {
       if (!d) el.innerHTML = h`${sinCuenta(E)}${claro}`;
       else if (d.perfil) el.innerHTML = h`<div class="vacio"><h1>Te falta un paso</h1><p>Termina de llenar tu perfil para juntar gemas.</p><a class="boton" href="#entrar-datos">Completar mi perfil</a></div>${claro}`;
       else {
-        const vio = antes; el.innerHTML = h`${cabeza(d, estrellaHoy(E), vio)}${videos(d)}<div class="par">${formas(d, sesion.yo)}${movimientos(d.movimientos)}</div>${claro}`;
+        const vio = antes; el.innerHTML = h`${cabeza(d, estrellaHoy(E), vio)}${anuncio(d.anuncio)}${videos(d)}<div class="par">${formas(d, sesion.yo)}${movimientos(d.movimientos)}</div>${claro}`;
         if (!d.infinitas) { sesion.saldo(d.saldo); if (vio != null && vio < d.saldo) cuentaA(el.querySelector('[data-cifra]'), vio, d.saldo); antes = d.saldo; }
         el.querySelector('[data-mas]')?.addEventListener('click', (e) => { const u = el.querySelector('[data-movs]'); u.insertAdjacentHTML('beforeend', h`${d.movimientos.slice(6).map(movimiento)}`); e.currentTarget.remove(); u.children[6].tabIndex = -1; u.children[6].focus(); });
         el.querySelector('[data-joya]').addEventListener('click', (e) => { const g = e.currentTarget.firstElementChild; g.classList.remove('nace', 'toca'); g.getBoundingClientRect(); g.classList.add('toca'); });

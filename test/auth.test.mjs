@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync, createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { cleanEmail, passwordProblem, checkBirthdate, createAuth, cookie, TERMS_VERSION } from '../lib/auth.mjs';
+import { cleanEmail, passwordProblem, checkBirthdate, createAuth, cookie, TERMS_VERSION, PRIVACY_VERSION } from '../lib/auth.mjs';
 import { authEnv, createVerifier, decode, parseCookies, isPublicApi, ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/jwt.mjs';
-import { createGate, sameOrigin, SECURITY_HEADERS, loginRequired } from '../lib/gate.mjs';
+import { createGate, sameOrigin, SECURITY_HEADERS, AD_CSP, AD_PAGE, headersFor, loginRequired } from '../lib/gate.mjs';
 import { pwHint } from '../public/views/cuenta.js';
 
 const URL_ = 'https://proj.supabase.co';
@@ -105,8 +105,8 @@ test('candado: rutas abiertas, sin sesión 401, sin perfil 403, origen ajeno 403
 
   assert.equal(await run('GET', '/index.html'), null); // estáticos: la página de entrar
   assert.equal(await run('GET', '/api/auth/me'), null);
-  for (const p of ['/api/auth/me', '/api/picklog/tick', '/api/betano/ingest', '/api/track/tick']) assert.ok(isPublicApi(p), p);
-  for (const p of ['/api/games', '/api/track/bets', '/api/chat', '/api/photo', '/api/authx']) assert.ok(!isPublicApi(p), p);
+  for (const p of ['/api/auth/me', '/api/picklog/tick', '/api/betano/ingest', '/api/track/tick', '/api/cuenta/anuncio-visto']) assert.ok(isPublicApi(p), p);
+  for (const p of ['/api/games', '/api/track/bets', '/api/chat', '/api/photo', '/api/authx', '/api/cuenta/anuncio']) assert.ok(!isPublicApi(p), p);
 
   assert.equal((await run('GET', '/api/picks')).status, 401);
   assert.equal((await run('GET', '/api/picks', ck('basura'))).status, 401);
@@ -578,6 +578,11 @@ test('servidor: app pone las cabeceras de seguridad y cierra el API sin sesión;
   assert.deepEqual(Object.fromEntries(all.headers.map((x) => [x.key.toLowerCase(), x.value])), SECURITY_HEADERS);
   assert.match(SECURITY_HEADERS['content-security-policy'], /script-src 'self'(;|$)/);
   assert.match(SECURITY_HEADERS['content-security-policy'], /frame-ancestors 'none'/);
+  const ad = vercel.headers.find((x) => x.source === AD_PAGE); // la página del anuncio: la única con otra CSP, igual en los dos lados
+  assert.deepEqual({ ...SECURITY_HEADERS, ...Object.fromEntries(ad.headers.map((x) => [x.key.toLowerCase(), x.value])) }, headersFor(AD_PAGE));
+  assert.ok(vercel.headers.indexOf(ad) > vercel.headers.indexOf(all), 'va después de la general, para ganarle');
+  for (const p of ['/', '/anuncio.html/', '/clasica.html', '/api/cuenta/anuncio']) assert.equal(headersFor(p), SECURITY_HEADERS, p);
+  assert.doesNotMatch(AD_CSP, /unsafe-eval|\*/); assert.match(AD_CSP, /frame-ancestors 'none'/);
   const mw = readFileSync(new URL('../lib/vercel-middleware.mjs', import.meta.url), 'utf8'); // se activa con el candado
   assert.match(mw, /matcher: '\/api\/:path\*'/);
 });
@@ -593,7 +598,7 @@ test('páginas legales: existen, sin scripts y enlazadas desde la app y el regis
   }
   const priv = readFileSync(new URL('../public/legal/privacidad.html', import.meta.url), 'utf8');
   assert.match(priv, /Ley 1581 de 2012/);
-  assert.match(priv, new RegExp(`Versión ${TERMS_VERSION}`));
+  assert.match(priv, new RegExp(`Versión ${PRIVACY_VERSION}`));
 });
 
 test('authEnv: sin la clave pública usa la del servidor, y con un proyecto aparte no mezcla las de los dos', () => {
