@@ -307,3 +307,27 @@ test('picksOf: con la línea de la casa MIN_ODDS se mide con la cuota propia, no
   assert.equal(picksOf('basketball', ml(0.84, 1.13, 1.3)).length, 1);
   assert.deepEqual(picksOf('basketball', ml(0.75, 1.27, 1.22)), []);
 });
+
+test('tenis: con lectura de Betano el partido por jugar se cotiza con su cuota (x.mkt y x.bk), también con una de hace 10 h; sin lectura, con el Elo', async () => {
+  const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+  const start = Date.parse('2026-12-04T18:00Z'), now = start - 11 * H, date = '20261204';
+  const evento = { name: 'Copa Prueba', major: false, groupings: [{ grouping: { slug: 'mens-singles' }, competitions: [{ id: '900010', date: '2026-12-04T18:00Z', status: { type: { name: 'STATUS_SCHEDULED', state: 'pre' } }, round: { displayName: 'Round 1' },
+    competitors: [['990010', 'Primero Uno'], ['990011', 'Segundo Dos']].map(([id, n], k) => ({ id, order: k + 1, winner: false, athlete: { displayName: n }, linescores: [] })) }] }] };
+  await withEspn((u) => (/\/rankings$/.test(u.pathname) ? fx('atp-rankings.json') : /^\d{8}$/.test(u.searchParams.get('dates')) ? { events: [evento] } : /\/scoreboard$/.test(u.pathname) ? fx('atp-month.json') : null), async () => {
+    const lee = (at) => ({ games: [{ t: start, teams: ['Primero Uno', 'Segundo Dos'], ml: [1.5, 2.6], ou: [], gou: [], at }] });
+    const uno = async (book) => (await getMarkets('atp', { date, book, now })).data[0], ml = (g) => pick(g.markets, 'ml')[0].selections;
+    const solo = await uno(null), con = await uno(lee(now - 10 * H)), nada = await uno({ games: [] });
+    assert.equal(solo.x.mkt, undefined);
+    assert.deepEqual(nada.markets, solo.markets);
+    assert.deepEqual([con.x.mkt, con.x.bk, con.lineAt], [1, 1, undefined]);
+    assert.ok(Math.abs(ml(con)[0].p - 2.6 / 4.1) < 1e-3);
+    ml(con).forEach((s, i) => assert.ok(Math.abs(s.pModel - ml(solo)[i].p) < 1e-3, 'y guarda lo que decía el Elo'));
+    assert.equal(ml(con)[0].betano, undefined, 'una lectura de hace 10 h ancla la p, pero no se muestra como precio');
+    assert.ok(pick(con.markets, 'first_set')[0].selections[0].p > pick(solo.markets, 'first_set')[0].selections[0].p, 'el primer set se mueve con ella');
+    // Contra la misma casa que da la p no hay errores de cuota.
+    const { data } = await getPicks('atp', { date, book: lee(now - H / 2), now });
+    assert.deepEqual(data[0].value, []);
+    assert.ok(data[0].picks.every((p) => p.p >= 0.55));
+    assert.equal(data[0].picks.find((p) => p.market === 'ml').betano, 1.5);
+  });
+});

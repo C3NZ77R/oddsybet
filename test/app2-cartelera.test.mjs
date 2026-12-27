@@ -2,7 +2,8 @@
 // valueOf) y el cruce con Betano son los de verdad.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculoDe, cartelera, contextoDe, detalleDe, dudaBetano, estadoDe, gana100, partidoDe } from '../lib/app2/cartelera.mjs';
+import { calculoDe, cartelera, contextoDe, detalleDe, estadoDe, gana100, partidoDe } from '../lib/app2/cartelera.mjs';
+import { dudaBetano } from '../lib/ancla.mjs';
 import { equipoDe, textoJugada } from '../lib/app2/comun.mjs';
 import { gameFor, priceFor } from '../public/betano.js';
 
