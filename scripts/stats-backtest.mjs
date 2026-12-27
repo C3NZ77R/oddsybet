@@ -3,8 +3,8 @@
 // anterior) y mide el log-loss exacto de cuatro mercados: total, local, visita y quién saca más.
 //
 // Un mercado de una liga se publica si le gana a la media en las tres ventanas (2018-21, donde se eligió DOMINIO; 2022-23 y
-// 2024 en adelante, que no se usaron para elegir nada) y si las dos últimas juntas pasan Holm al 5 % entre todos los
-// mercados medidos. El error estándar es el mayor de dos: por partido y por semana.
+// 2024 en adelante, que no se usaron para elegir nada) y si las dos últimas juntas pasan Holm al 5 % entre todo lo medido
+// (OTRAS). El error estándar es el mayor de dos: por partido y por semana.
 //
 // Uso: node scripts/stats-backtest.mjs [liga …] [--stat corners] [--write]. Con todo son unos 80 marcadores anuales y varios
 // minutos; ESPN_CACHE=carpeta reusa lo bajado. --write guarda data/stats-gate.json (solo con todas las ligas y estadísticas:
@@ -86,10 +86,14 @@ export const midePor = (filas) => Object.fromEntries(MERCADOS.map((k) => {
   return [k, { ...Object.fromEntries(Object.entries(VENTANAS).map(([v, r]) => [v, de(r)])), fuera: de([VENTANAS.prueba[0], Infinity]) }];
 }));
 
+// En la misma auditoría se midieron otras 75 cosas de fútbol: las que no pasaron cuentan en Holm como cualquier otra (las que
+// sí van adelante en la lista y no mueven el corte de las demás). Por eso quedan por fuera tres mercados con z de −3.4.
+export const OTRAS = 32;
+
 // medidas: { liga: { stat: midePor() } } → { liga: { stat: [claves que se publican] } }
-export function puerta(medidas, alfa = 0.05) {
+export function puerta(medidas, alfa = 0.05, otras = OTRAS) {
   const todas = Object.entries(medidas).flatMap(([liga, de]) => Object.entries(de).flatMap(([stat, ks]) => Object.entries(ks).map(([k, m]) => ({ liga, stat, k, m }))));
-  const pasa = holm(todas.map((x) => (x.m.fuera.z == null ? 1 : dosColas(x.m.fuera.z))), alfa);
+  const pasa = holm([...todas.map((x) => (x.m.fuera.z == null ? 1 : dosColas(x.m.fuera.z))), ...Array(otras).fill(1)], alfa);
   const out = {};
   todas.forEach((x, i) => {
     const ks = ((out[x.liga] ??= {})[x.stat] ??= []);

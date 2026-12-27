@@ -1314,7 +1314,6 @@
     "theta": -1
    },
    "publish": [
-    "saves_ou",
     "saves_home_ou",
     "saves_away_ou",
     "saves_1x2"
@@ -3573,7 +3572,6 @@
     "theta": -1.75
    },
    "publish": [
-    "corners_away_ou",
     "corners_1x2"
    ],
    "vsBase": {
@@ -3923,7 +3921,6 @@
     "theta": -0.5
    },
    "publish": [
-    "sot_ou",
     "sot_home_ou",
     "sot_away_ou",
     "sot_1x2"
