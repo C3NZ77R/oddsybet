@@ -40,6 +40,7 @@ test('norm y parseNum', () => {
   assert.equal(parseNum(null), null);
   assert.equal(parseNum('Más de .5'), 0.5); // antes salía 5
   assert.equal(parseNum('-.5'), -0.5);
+  assert.deepEqual(['220½', '½', 'Más de 24¾', '1.234,5', '1.85'].map(parseNum), [220.5, 0.5, 24.75, 1234.5, 1.85]);
 });
 
 // Partido de hoy: Lakers (visitante) en Denver.

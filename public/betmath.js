@@ -316,6 +316,7 @@ export const NORMAL = new Set(['pts', 'pra', 'pr', 'pa']); // volúmenes altos: 
 // La línea .5 donde Más queda más cerca del 50 %, como la pone Betano (una línea por jugador, 2026-11-04). Con la mediana
 // + 0.5, un jugador de 1 robo quedaba en 1.5 con el Menos al 75 %, y Betano lo tiene en 0.5.
 export function bookLine(kind, mean, variance) {
+  if (!Number.isFinite(mean) || !Number.isFinite(variance)) return null; // con NaN el ciclo de abajo no termina
   const off = (l) => Math.abs(propOver(kind, mean, variance, l) - 0.5);
   let line = 0.5;
   while (propOver(kind, mean, variance, line + 1) >= 0.5) line += 1;
@@ -352,6 +353,7 @@ export function propMean(values, kind, sport) {
 // values: del más reciente al más viejo. null con menos de MIN_GAMES partidos. kind 'binary': la media es P(Más 0.5).
 // sport: para los pesos de la media y el factor de la varianza (sin él, o en un deporte sin medir, los de siempre y ×1).
 export function propLine(values, kind = 'count', sport) {
+  values = values.filter(Number.isFinite);
   if (values.length < MIN_GAMES) return null;
   const avg = (xs) => sum(xs) / xs.length;
   const m = propMean(values, kind, sport);

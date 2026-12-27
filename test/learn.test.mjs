@@ -185,7 +185,7 @@ test('binsOf: acierto del registro por mercado y tramo de 10 puntos de la p most
   assert.ok(!('bins' in learnModel({ soccer: rows(50) }, { now: NOW })));
 });
 
-test('isoFit: curva creciente, encogida hacia la p_raw de cada tramo; isoLookup interpola entre tramos y fuera del rango devuelve p', async () => {
+test('isoFit: curva creciente, encogida hacia la p_raw de cada tramo; isoLookup interpola entre tramos y fuera del rango va en línea recta a 0 y a 1', async () => {
   const { isoFit, isoLookup } = await import('../lib/learn.mjs');
   const steps = isoFit([[0.5, 1], [0.6, 0], [0.7, 1], [0.8, 1]], 0);
   assert.deepEqual(steps, [[0.5, 0.5], [0.6, 0.5], [0.7, 1], [0.8, 1]]); // cada tramo plano con sus dos extremos
@@ -193,12 +193,12 @@ test('isoFit: curva creciente, encogida hacia la p_raw de cada tramo; isoLookup 
   assert.equal(isoLookup(steps, 0.55), 0.5);
   assert.ok(Math.abs(isoLookup(steps, 0.65) - 0.75) < 1e-9, 'entre tramos, línea recta');
   assert.equal(isoLookup(steps, 0.75), 1);
-  assert.equal(isoLookup(steps, 0.95), 0.95);
+  assert.ok(Math.abs(isoLookup([[0.5, 0.5], [0.8, 0.7]], 0.9) - 0.85) < 1e-9 && isoLookup([[0.5, 0.5], [0.8, 0.7]], 1) === 1, 'sobre el último, sin salto en el borde');
   assert.equal(isoLookup(steps, 0.45), 0.45);
   assert.equal(isoLookup(undefined, 0.42), 0.42);
   // El caso del registro: bajo el primer escalón ya no recibe el valor del primero (0.45 pasaba a 0.60, por encima de su 0.55).
   const t = [[0.55, 0.6], [0.7, 0.68]];
-  assert.equal(isoLookup(t, 0.45), 0.45);
+  assert.ok(Math.abs(isoLookup(t, 0.45) - 0.6 * 0.45 / 0.55) < 1e-9);
   assert.ok(isoLookup(t, 0.45) < isoLookup(t, 0.55));
   assert.equal(isoLookup([[0.6, 0.5]], 0.6), 0.5);
 });

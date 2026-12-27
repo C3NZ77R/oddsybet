@@ -65,11 +65,14 @@ test('impliedNormal: el mu y el total que salen reproducen la línea', () => {
   close(normalOver(total, 19.2, 221.5), 0.47);
   assert.ok(mu > 6 && mu < 8 && total > 220 && total < 222);
   // Sin hándicap, del ganador; sin nada, null.
-  // Línea entera: la devolución no cuenta, como en la cuota sin margen (sin empate en el ganador, ±7 con push en 7).
+  // Línea entera: la devolución no cuenta, como en la cuota sin margen (sin empate en el ganador, ±7 con push en 7 y sin el margen 0).
   const ml = impliedNormal({ ml: [0.7, 0.3] }, { sigma: 12.5, sigmaT: 19.2 });
   const [o, u] = [normalOver(ml.mu, 12.5, 0), 1 - normalOver(ml.mu, 12.5, -1)];
   close(o / (o + u), 0.7);
-  close(impliedNormal({ spread: { line: -7, p: 0.5 } }, { sigma: 12.5, sigmaT: 19.2 }).mu, 7, 1e-6);
+  // −7 parejo queda en la mitad entre −6.5 y −7.5, no pegado a −7.5 (el margen 0 no existe en básquet).
+  const de = (l) => impliedNormal({ spread: { line: l, p: 0.5 } }, { sigma: 12.5, sigmaT: 19.2 }).mu;
+  close(de(-7), (de(-6.5) + de(-7.5)) / 2, 0.02);
+  close(de(7), -de(-7), 1e-6);
   assert.deepEqual(impliedNormal({}, { sigma: 12.5, sigmaT: 19.2 }), { mu: null, total: null });
 });
 
@@ -87,7 +90,7 @@ test('anchor: peso 0 = la línea, peso 1 = el modelo; sin línea, el modelo', ()
   const nba = { kind: 'normal', mu: 2, sigma: 12.5, total: 230, sigmaT: 19.2 };
   const line = { spread: { line: -7, p: 0.5 }, total: { line: 220, p: 0.5 } };
   const m0 = anchor('basketball', nba, line, { mu: 0, total: 0 });
-  close(m0.mu, 7, 1e-3);
+  close(coverAt(m0.mu, 12.5, -7), 0.5, 1e-6);
   close(m0.total, 220, 1e-3);
   assert.deepEqual(anchor('basketball', nba, line, { mu: 1, total: 1 }), nba);
   close(anchor('basketball', nba, line, { mu: 0.5, total: 0.2 }).total, 0.2 * 230 + 0.8 * 220, 1e-3);
@@ -165,8 +168,10 @@ test('total de goles de cuarto: lineOf lo acepta con 1X2 de tres salidas e impli
 
 test('coverAt: media línea como spreadCover; entera sin la devolución, y el ancla reproduce la línea entera', () => {
   close(coverAt(5, 12.5, -5.5), spreadCover(5, 12.5, -5.5));
-  const [o, u] = [normalOver(5, 12.5, 6), 1 - normalOver(5, 12.5, 5)];
+  const tie = 1 - normalOver(5, 12.5, 0) - normalOver(-5, 12.5, 0), [o, u] = [normalOver(5, 12.5, 6), 1 - normalOver(5, 12.5, 5) - tie];
   close(coverAt(5, 12.5, -6), o / (o + u));
+  // Cubrir es más difícil con cada medio punto, también al pasar por las líneas enteras.
+  for (const x of [-9, -2.5, 0, 4, 11]) for (let l = -14; l < 14; l += 0.5) assert.ok(coverAt(x, 12.5, l + 0.5) >= coverAt(x, 12.5, l) - 1e-9, `mu ${x}, línea ${l}`);
   close(coverAt(5, 12.5, -6) + coverAt(-5, 12.5, 6), 1);
   const model = { kind: 'normal', mu: 1, sigma: 12.5, total: 220, sigmaT: 19.1 };
   const m = anchor('basketball', model, { spread: { line: -6, p: 0.53 } }, { mu: 0, total: 0 });

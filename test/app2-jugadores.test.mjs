@@ -31,7 +31,7 @@ test('fútbol: líneas con sus palabras y, sin precio de Betano, ni veredicto ni
   const d = await pide(lineas, { deporte: 'futbol' }, FUTBOL), l = d.lineas[0];
   assert.deepEqual([d.deporte, d.lineas.length, d.total, d.parcial], ['futbol', 2, 2, undefined]);
   assert.deepEqual(d.ligas, [{ liga: 'epl', ligaNombre: 'Premier League', deporte: 'futbol', n: 2, partidos: 1 }]);
-  assert.deepEqual([l.id, l.jid, l.partido, l.stat, l.statNombre, l.linea, l.lado, l.p, l.vale, l.desde], ['epl-296395-shots', '296395', 'epl-401', 'shots', 'remates', 2.5, 'mas', 0.46, 2.17, 2.28]);
+  assert.deepEqual([l.id, l.jid, l.partido, l.stat, l.statNombre, l.linea, l.lado, l.p, l.vale, l.desde], ['epl-296395-shots', '296395', 'epl-401', 'shots', 'remates', 2.5, 'mas', 0.46, 2.17, 2.29]);
   assert.deepEqual([l.jugador, l.dorsal, l.pos, l.equipo, l.rival, l.local, l.visitante, l.color], ['Cole Palmer', '10', 'Volante', 'Chelsea', 'Coventry City', 'Coventry City', 'Chelsea', '#144992']);
   assert.deepEqual(l.casas, { betano: null });
   for (const k of ['pMercado', 'brecha', 'semaforo', 'betanoMas', 'aviso']) assert.ok(!(k in l), k);

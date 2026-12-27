@@ -40,7 +40,7 @@ export async function loadSport(sport) {
         if (s.results.length) seasons[s.season] = s.results;
       } catch { break; } // la primera que falta corta: las más viejas tampoco están
     }
-    out.push({ id: lg.id, seasons });
+    if (Object.keys(seasons).length) out.push({ id: lg.id, seasons }); // Euroliga y EuroCup no salen de ESPN: sin temporadas tumbaban `reproducir`
   }
   return out;
 }

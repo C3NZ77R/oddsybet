@@ -60,7 +60,7 @@ test('jugadas: la mejor de cada partido, los tres deportes mezclados, con su for
   const j = d.jugadas.find((x) => x.deporte === 'basket');
   assert.deepEqual(j, { id: 'nba-101-ml', partido: 'nba-101', liga: 'nba', ligaNombre: j.ligaNombre, deporte: 'basket', inicio: NBA.start,
     local: { id: '8', nombre: 'Detroit Pistons', corto: 'Pistons', abbr: 'DET', color: '#112233', record: '1-0', puntos: null }, visitante: { id: '14', nombre: 'Miami Heat', corto: 'Heat', abbr: 'MIA', color: '#112233', record: '1-0', puntos: null },
-    mercado: 'ml', seleccion: 'Local', linea: null, texto: 'Gana Pistons', p: 0.62, vale: 1.61, desde: 1.69, pModelo: 0.64, pApertura: null, casas: { betano: null }, leida: null });
+    mercado: 'ml', seleccion: 'Local', linea: null, texto: 'Gana Pistons', p: 0.62, vale: 1.61, desde: 1.7, pModelo: 0.64, pApertura: null, casas: { betano: null }, leida: null });
   assert.equal(d.deportes.futbol.n, 1);
   assert.deepEqual(d.deportes.tenis.proximo, { inicio: ATP.start, liga: 'atp', ligaNombre: d.deportes.tenis.proximo.ligaNombre, texto: 'Sinner vs. Zhang' });
 });
@@ -206,10 +206,10 @@ test('la estrella escondida: ni su jugada ni ninguna señal de qué partido es',
   assert.ok(!JSON.stringify([p, u]).includes('estrella'));
   assert.equal(u.mercados.length, 3, 'los mercados van como están');
   assert.ok((await todasLasJugadas({ db, now: NOW })).some((j) => j.id === 'epl-201-dc'), 'el servidor sí la necesita');
-  // Otra selección o línea del mismo mercado no es la estrella; una estrella ilegible no deja salir ninguna de ese partido.
+  // Otra selección del mismo mercado no es la estrella, otra línea sí; una estrella ilegible no deja salir ninguna de ese partido.
   const con = async (x) => (await mundo().rutas.partidos.armar({ q: q(), db: base([{ ...fila, pick: x }]), now: NOW })).partidos.find((y) => y.clave === 'epl-201').jugada?.mercado ?? null;
   assert.equal(await con({ ...pick, seleccion: 'Local o empate' }), 'dc');
-  assert.equal(await con({ ...pick, linea: 1.5 }), 'dc');
+  assert.equal(await con({ ...pick, linea: 1.5 }), 'btts');
   assert.equal(await con(null), null);
   const sin = await rutas.jugadas.armar({ q: q(), db: base(null), now: NOW });
   assert.ok(sin.estrellas, 'si la tabla falla un momento, siguen las últimas que se vieron');
