@@ -293,15 +293,21 @@ export function normalOver(mu, sigma, line) {
   return 1 - normCdf((cut - mu) / sigma);
 }
 
+// Asimetría de los puntos y sus sumas: k · desvío / media, con tope. Con la normal a secas, a un jugador de menos de 8 puntos
+// de media le dábamos 50 % al Más y salía 43 %. scripts/jugadores-lab.mjs, NBA 2025-26 para ajustar y 2026-27 para medir.
+export const PROP_ASIM = { k: 0.4, max: 0.5 };
+
 // P(más de line) de un prop (lib/props.mjs): normal o binomial negativa con la media y la varianza del jugador. En una
 // línea entera el push se descuenta (la apuesta se devuelve); acotada a [0.01, 0.99].
 export function propOver(kind, mean, variance, line) {
   if (kind === 'binary') return Math.min(0.99, Math.max(0.01, line < 1 ? mean : 0)); // 0/1 por partido (doble-doble): la media es P(Más 0.5)
   let over, under;
   if (kind === 'normal') {
-    const sd = Math.max(Math.sqrt(variance), 1);
-    over = normalOver(mean, sd, line);
-    under = Number.isInteger(line) ? normCdf((line - 0.5 - mean) / sd) : 1 - over;
+    // Con asimetría (Edgeworth de primer orden): los puntos tienen cola hacia arriba y la mediana queda por debajo de la media.
+    const sd = Math.max(Math.sqrt(variance), 1), g = mean > 0 ? Math.min(PROP_ASIM.max, PROP_ASIM.k * sd / mean) : 0;
+    const cola = (cut) => { const z = (cut - mean) / sd, zc = Math.max(-2.5, Math.min(2.5, z)); return 1 - normCdf(z) + g / 6 * (zc * zc - 1) * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI); };
+    over = cola(Number.isInteger(line) ? line + 0.5 : line);
+    under = Number.isInteger(line) ? 1 - cola(line - 0.5) : 1 - over;
   } else {
     // P(X ≤ k) sumando la misma recurrencia de negBinPmf de una pasada (antes la repetía desde cero por cada valor).
     const r = variance > mean ? (mean * mean) / (variance - mean) : 0, q = r ? mean / (r + mean) : 0, p0 = r ? Math.pow(1 - q, r) : Math.exp(-mean);
@@ -331,7 +337,15 @@ export function bookLine(kind, mean, variance) {
 // rol) y ×0.7 baja el log-loss en la prueba y en la reserva (casi todo en la línea propia; lejos de ella las colas quedan
 // algo confiadas); en la normal ×1 es el mínimo (×0.9 y ×1.1 pierden, y de ×1.2 a ×1.8, más). Centrar en la mezcla sube la
 // varianza y pierde: queda apagado.
-export const PROP_VAR = { basketball: { normal: 1, count: 0.7 } };
+// Medido otra vez el 2026-12-27 en una escalera de líneas (de 0.6 a 1.6 veces la propia) y con 530 jugadores
+// (scripts/jugadores-lab.mjs): el ×0.7 parejo dejaba cortas las colas de los rebotes, las asistencias, los triples y los tiros
+// libres. Ahora va por estadística, ajustado en la 2025-26: −0.0016 ± 0.0001 allá y −0.0023 ± 0.0002 en la 2026-27.
+/** @type {Record<string, Record<string, number>>} */
+export const PROP_VAR = { basketball: { normal: 1, count: 0.7, reb: 0.9, ast: 0.9, '3pm': 1, ra: 0.9, stl: 0.7, blk: 0.7, sb: 0.8, to: 0.8, fgm: 0.9, ftm: 1.1, fta: 1.1 } };
+// Varianza / media típica de cada estadística en la rotación de la NBA 2025-26. La varianza de cada jugador se encoge hacia
+// ella con peso k partidos: con 10 partidos la suya sola es casi ruido. Conteos −0.0003 ± 0.0001 y puntos −0.0004 ± 0.0001 en la prueba.
+/** @type {Record<string, { k: number, razon: Record<string, number> }>} */
+export const PROP_LIGA = { basketball: { k: 40, razon: { pts: 3.26, reb: 1.44, ast: 1.28, '3pm': 1.18, pra: 3.43, pr: 3.36, pa: 3.22, ra: 1.68, stl: 1.07, blk: 1.11, sb: 1.13, to: 1.03, fgm: 1.3, ftm: 1.95, fta: 2.15 } } };
 export const PROP_CENTER = /** @type {'all' | 'blend'} */ ('all');
 
 // Pesos de la media por deporte y forma: [últimos 5, últimos 10, últimos 20, todos]. Sin pesos medidos (fútbol, los
@@ -354,13 +368,16 @@ export function propMean(values, kind, sport) {
 
 // values: del más reciente al más viejo. null con menos de MIN_GAMES partidos. kind 'binary': la media es P(Más 0.5).
 // sport: para los pesos de la media y el factor de la varianza (sin él, o en un deporte sin medir, los de siempre y ×1).
-export function propLine(values, kind = 'count', sport) {
+// stat: la estadística, para su factor de varianza y la razón de la liga (sin ella, los de su forma).
+export function propLine(values, kind = 'count', sport, stat) {
   values = values.filter(Number.isFinite);
   if (values.length < MIN_GAMES) return null;
   const avg = (xs) => sum(xs) / xs.length;
   const m = propMean(values, kind, sport);
   const c = PROP_CENTER === 'blend' ? m : avg(values);
-  const variance = (PROP_VAR[sport]?.[kind] ?? 1) * values.reduce((s, x) => s + (x - c) ** 2, 0) / (values.length - 1);
+  const liga = PROP_LIGA[sport], razon = kind === 'binary' ? undefined : liga?.razon[stat], n = values.length;
+  const propia = values.reduce((s, x) => s + (x - c) ** 2, 0) / (n - 1);
+  const variance = (PROP_VAR[sport]?.[stat] ?? PROP_VAR[sport]?.[kind] ?? 1) * (razon ? (n * propia + liga.k * razon * m) / (n + liga.k) : propia);
   const line = kind === 'binary' ? 0.5 : bookLine(kind, m, variance);
   return { line, mean: m, variance, pOver: propOver(kind, m, variance, line) };
 }

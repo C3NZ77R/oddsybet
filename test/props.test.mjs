@@ -37,9 +37,12 @@ test('pts usa la normal; los conteos, la binomial negativa', () => {
   const m = (w5 * avg(vals.slice(0, 5)) + w10 * avg(vals.slice(0, 10)) + w20 * avg(vals.slice(0, 20)) + wall * avg(vals)) * PROP_BIAS.basketball.normal;
   const sd = Math.sqrt(vals.reduce((s, x) => s + (x - avg(vals)) ** 2, 0) / (vals.length - 1));
   assert.ok(Math.abs(r.mean - m) < 1e-12);
-  assert.equal(r.pOver, Math.min(0.99, Math.max(0.01, normalOver(r.mean, Math.max(sd, 1), r.line))));
-  const over = playerProps(log, 'basketball', { ...ctx, minutesMix: 0 }).find((p) => p.stat === 'pts' && p.side === 'Over');
-  assert.equal(over.p, r.pOver); // sin los minutos: aquí se mira la forma (la media en dos pasos tiene su prueba)
+  // Normal con cola hacia arriba (PROP_ASIM): cerca de la media, el Más queda por debajo de la normal a secas y por encima muy lejos.
+  const recta = normalOver(r.mean, Math.max(sd, 1), r.line);
+  assert.ok(r.pOver < recta && r.pOver > recta - 0.04, `${r.pOver} ${recta}`);
+  assert.ok(propOver('normal', 20, 49, 34.5) > normalOver(20, 7, 34.5));
+  const over = playerProps(log, 'basketball', { ...ctx, minutesMix: 0, start: null }).find((p) => p.stat === 'pts' && p.side === 'Over'); // sin fecha: sin regreso tras la pausa
+  assert.equal(over.p, propLine(vals, 'normal', 'basketball', 'pts').pOver); // con la varianza encogida a la de los puntos en la liga // sin los minutos: aquí se mira la forma (la media en dos pasos tiene su prueba)
   assert.notEqual(over.p, propLine(vals, 'count', 'basketball').pOver);
 });
 const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -86,8 +89,10 @@ test('propOver: líneas personalizadas; en una línea entera el push se descuent
   const over2 = 1 - pois[0] - pois[1] - pois[2];
   assert.ok(Math.abs(propOver('count', 2, 2, 2.5) - over2) < 1e-12);
   assert.ok(Math.abs(propOver('count', 2, 2, 2) - over2 / (over2 + pois[0] + pois[1])) < 1e-12); // X = 2 se devuelve
-  assert.ok(Math.abs(propOver('normal', 10, 16, 10.5) - normalOver(10, 4, 10.5)) < 1e-12);
-  assert.ok(Math.abs(propOver('normal', 10, 16, 10) - 0.5) < 1e-12); // simétrica alrededor de la media
+  // La cola larga va hacia arriba: en la media el Más vale menos de la mitad, y las dos caras siempre suman 1.
+  assert.ok(propOver('normal', 10, 16, 10.5) < normalOver(10, 4, 10.5));
+  assert.ok(propOver('normal', 10, 16, 10) < 0.5 && propOver('normal', 10, 16, 10) > 0.47);
+  for (let l = 0.5; l < 40; l++) assert.ok(propOver('normal', 10, 16, l + 1) <= propOver('normal', 10, 16, l), `baja con la línea ${l}`);
   assert.equal(propOver('count', 1, 1, 30), 0.01);
   assert.equal(propOver('normal', 30, 4, 0.5), 0.99);
 });
@@ -124,8 +129,9 @@ test('doble-doble y triple-doble: 0/1 por partido, una sola línea 0.5 con P(Má
   const games = Array.from({ length: 20 }, (_, i) => ({ stats: { pts: 24, reb: i % 5 ? 11 : 6, ast: 4 } })); // 80 % doble-doble
   const dd = playerProps({ athlete: { id: '7', name: 'Pívot' }, games }, 'basketball', ctx).filter((p) => p.stat === 'dd');
   assert.deepEqual(dd.map((p) => [p.side, p.line]), [['Over', 0.5], ['Under', 0.5]]); // antes: Más 1.5, imposible
-  // antes: 0.40 en la línea 0.5. La media mezclada (0.8) encogida hacia la tasa base: (20·m + k·base) / (20 + k) (SHRINK)
-  assert.ok(dd[0].p > 0.6 && dd[0].p < 0.8, `p ${dd[0].p}`);
+  // La media mezclada (0.8) encogida hacia la tasa base (SHRINK) y mezclada con sus partes (DD_PARTES): con 10 rebotes de media
+  // (11 cuatro de cada cinco veces) llegar a 10 es cosa de 50 %, así que baja de 0.68 a 0.57.
+  assert.ok(dd[0].p > 0.5 && dd[0].p < 0.68, `p ${dd[0].p}`);
   assert.equal(dd[0].kind, 'binary');
   const r = propLine(Array(12).fill(1), 'binary');
   assert.equal(r.line, 0.5);
@@ -271,8 +277,11 @@ test('propLine: la varianza de los conteos del baloncesto lleva su factor medido
   assert.equal(PROP_CENTER, 'all'); // alrededor de la media de todos: centrar en la mezcla perdió en el backtest
   const m = vals.reduce((s, x) => s + x, 0) / vals.length;
   assert.ok(Math.abs(plain.variance - vals.reduce((s, x) => s + (x - m) ** 2, 0) / (vals.length - 1)) < 1e-12);
-  const over = playerProps(nbaLog(), 'basketball', ctx).find((p) => p.stat === 'reb' && p.side === 'Over');
-  assert.ok(Math.abs(over.variance - propLine(nbaLog().games.map((g) => g.stats.reb), 'count', 'basketball').variance) < 1e-12);
+  const over = playerProps(nbaLog(), 'basketball', { ...ctx, start: null }).find((p) => p.stat === 'reb' && p.side === 'Over'), rebs = nbaLog().games.map((g) => g.stats.reb);
+  assert.ok(Math.abs(over.variance - propLine(rebs, 'count', 'basketball', 'reb').variance) < 1e-12);
+  // Con su estadística: factor propio y la varianza encogida a la típica de la liga con peso k (con 12 partidos, casi toda prestada).
+  const { PROP_LIGA } = await import('../public/betmath.js'), { k, razon } = PROP_LIGA.basketball, s2 = propLine(rebs, 'count').variance, n = rebs.length;
+  assert.ok(Math.abs(over.variance - PROP_VAR.basketball.reb * (n * s2 + k * razon.reb * propMean(rebs, 'count', 'basketball')) / (n + k)) < 1e-9);
 });
 
 test('propMean: pesos y sesgo medidos en el baloncesto; los de siempre en los demás deportes y en los binarios', () => {
@@ -293,7 +302,7 @@ test('propMean: pesos y sesgo medidos en el baloncesto; los de siempre en los de
 });
 
 test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido solo en la NBA y con el sesgo de la forma', async () => {
-  const { twoStepMean, MINUTES_MIX } = await import('../lib/props.mjs');
+  const { twoStepMean, MINUTES_MIX, minutesMixOf } = await import('../lib/props.mjs');
   const { PROP_BIAS } = await import('../public/betmath.js');
   assert.deepEqual(MINUTES_MIX, { nba: 0.25 });
   assert.equal(twoStepMean(Array(7).fill([10, 30])), null);
@@ -303,6 +312,32 @@ test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido 
   const log = { athlete: { id: '1', name: 'Uno' }, games }, of = (ctx) => playerProps(log, 'basketball', { gameId: 'g', team: 'A', opp: 'B', ...ctx }).find((p) => p.stat === 'pts' && p.side === 'Over');
   const off = of({ league: 'wnba' }), on = of({ league: 'nba' });
   assert.equal(of({ league: 'nba', minutesMix: 0 }).mean, off.mean);
-  assert.ok(Math.abs(on.mean - (0.75 * off.mean + 0.25 * PROP_BIAS.basketball.normal * twoStepMean(pts))) < 1e-9);
+  // De 24 a 36 minutos es más de un 25 %: el rol cambió y los minutos de ahora pesan la mitad (MINUTES_JUMP). Con 27, un cuarto.
+  const mezcla = (m, w) => (1 - w) * off.mean + w * PROP_BIAS.basketball.normal * m;
+  assert.ok(Math.abs(on.mean - mezcla(twoStepMean(pts), 0.5)) < 1e-9);
   assert.ok(on.mean > off.mean); // juega más minutos que antes
+  assert.equal(minutesMixOf(games, 'nba'), 0.5);
+  assert.equal(minutesMixOf(games.map((g, i) => ({ minutes: i < 3 ? 27 : 24 })), 'nba'), 0.25);
+  assert.equal(minutesMixOf(games.map((g, i) => ({ minutes: i < 3 ? 15 : 24 })), 'nba'), 0.5);
+  assert.equal(minutesMixOf(games, 'wnba'), 0);
+});
+
+test('regreso: quien vuelve de una pausa produce menos; sin fecha, en otra liga o jugando seguido no cambia nada', async () => {
+  const { regreso } = await import('../lib/props.mjs'), dia = (n) => [{ date: new Date(Date.parse('2026-12-27T00:00:00Z') - n * 86_400_000).toISOString() }], f = (n, l = 'nba') => regreso(dia(n), '2026-12-27T00:00:00Z', l);
+  assert.deepEqual([f(1), f(5), f(2, 'wnba')], [1, 1, 1]);
+  assert.ok(Math.abs(f(10) - 0.95) < 1e-9 && Math.abs(f(15) - 0.9) < 1e-9 && Math.abs(f(40) - 0.9) < 1e-9 && Math.abs(f(170) - 0.93) < 1e-9);
+  assert.equal(regreso([], '2026-12-27T00:00:00Z', 'nba'), 1);
+  assert.equal(regreso(dia(20), undefined, 'nba'), 1);
+  // La línea y la p salen de la media ya bajada.
+  const log = { athlete: { id: '1', name: 'Uno' }, games: Array.from({ length: 20 }, (_, i) => ({ minutes: 30, date: new Date(Date.parse('2026-12-01T00:00:00Z') - 2 * i * 86_400_000).toISOString(), stats: { pts: 20 + (i % 5) } })) };
+  const de = (start) => playerProps(log, 'basketball', { league: 'nba', gameId: 'g', team: 'A', opp: 'B', start }).find((p) => p.stat === 'pts' && p.side === 'Over');
+  assert.ok(Math.abs(de('2026-12-21T00:00:00Z').mean / de('2026-12-03T00:00:00Z').mean - 0.9) < 1e-9);
+  assert.ok(de('2026-12-21T00:00:00Z').line < de('2026-12-03T00:00:00Z').line);
+});
+
+test('doble-doble con sus partes: dos o más de tres', async () => {
+  const { ddDePartes } = await import('../lib/props.mjs');
+  assert.equal(ddDePartes([1, 1, 0]), 1);
+  assert.equal(ddDePartes([1, 0, 0]), 0);
+  assert.ok(Math.abs(ddDePartes([0.5, 0.5, 0.5]) - 0.5) < 1e-12);
 });

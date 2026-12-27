@@ -3,26 +3,32 @@
 // logs de las plantillas de hoy (.cache/espn; con --red baja los que falten, de a dos). Ajuste: NBA 2025-26; prueba: 2026-27.
 // Cada variante se mide en la línea propia y en una escalera de líneas alrededor (lo que la persona ve al mover la línea),
 // con log-loss pareado y el error agrupado por partido. Puerta: mejora en las dos ventanas, z ≤ −2.5 en la prueba y Holm.
+// 2026-12-27, PROP_V 2 contra 1 (530 jugadores, 407 504 líneas propias): escalera −0.0029 ± 0.0003 en el ajuste y −0.0057 ± 0.0005
+// en la prueba (466 partidos, z −11.7); línea propia −0.0022 ± 0.0003 y −0.0054 ± 0.0006; calibración 0.0255 → 0.0083. Las 15
+// estadísticas mejoran en las dos ventanas; los tapones, dentro del error (−0.0004 ± 0.0004).
+// No entraron: una memoria distinta por estadística (+0.0006 ± 0.0002 en la prueba), tiros libres = intentos × acierto (+0.0001 ±
+// 0.0002), puntos armados con tiros (−0.0004 ± 0.0004 y peor en el ajuste), triples = intentos × acierto (−0.0005 ± 0.0004), 4 % de
+// salida temprana (−0.0001 ± 0.0000 encima de lo demás, z −2.3), noche seguida (z −2.1), ritmo con el total de la casa (−0.0001 ±
+// 0.0002), puntos del equipo según la casa (+0.0009 ± 0.0002) y menos minutos en palizas previstas (+0.0002 ± 0.0002).
 // Uso: node scripts/jugadores-lab.mjs [--red] [--liga=wnba]
-import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { getGamelog, getRoster, fetchJson, mapLimit } from '../lib/espn.mjs';
-import { oppFactor, twoStepMean, played, MINUTES_MIX, OPP } from '../lib/props.mjs';
+import { oppFactor, played, OPP, statLine } from '../lib/props.mjs';
 import { STATS as TODAS, statOf } from '../public/stats.js';
-import { bookLine, propMean, propOver, MAX_P, MIN_GAMES, NORMAL, PROP_BIAS, PROP_VAR } from '../public/betmath.js';
+import { normalOver, propOver, MAX_P, MIN_GAMES, NORMAL } from '../public/betmath.js';
 import { politeFetch } from './backtest.mjs';
 import { holm, dosColas } from '../lib/pruebas.mjs';
 
 const CACHE = fileURLToPath(new URL('../.cache/espn/', import.meta.url)), DIA = 86_400_000, EPS = 1e-12;
 export const STATS = TODAS.basketball.filter((d) => d.market && !d.binary).map((d) => d.key);
 export const kindDe = (s) => (NORMAL.has(s) ? 'normal' : 'count');
+const valor = (s, g) => statOf('basketball', s, g.stats);
 const media = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 export const ESCALERA = [0.6, 0.8, 1, 1.25, 1.6]; // veces la línea propia, a la media línea más cercana
 
 /** Game logs de la liga: Map id → partidos (del más nuevo al más viejo), y la posición de cada uno. */
 export async function bajar(liga = 'nba', { red = false, temporadas = 3 } = {}) {
-  const real = globalThis.fetch, polite = politeFetch(red ? real : async () => new Response('{}', { status: 504 }), { dir: CACHE, timeoutMs: 20_000 });
+  const real = globalThis.fetch, polite = politeFetch(red ? real : async () => new Response('{}', { status: 404 }), { dir: CACHE, timeoutMs: 20_000 });
   const pide = async (url) => { const r = await polite(url).catch(() => null); return r?.ok ? r.json() : null; };
   globalThis.fetch = polite;
   try {
@@ -53,10 +59,10 @@ function rivales(logs, h, desde) {
     de: (o, s, ms) => { const c = celdas.get(`${o}|${s}`); if (!c) return null; const w = 0.5 ** ((ms - c.t) / (h * DIA)); return { v: c.v * w, e: c.e * w }; } };
 }
 
-/** Una fila por jugador de rotación, partido y estadística, con lo publicado (m, v, f, L, p) y sus partidos previos. */
+/** Una fila por jugador de rotación, partido y estadística, con lo publicado (M, V, L, p), el factor del rival f y sus partidos previos. */
 export function filas(logs, { pos = new Map(), liga = 'nba', minimo = 16, temporadas = null } = {}) {
   const jugadores = [...logs].map(([pid, gs]) => ({ pid, js: gs.filter(played).sort((a, b) => b.date.localeCompare(a.date)) }));
-  const ult = jugadores.reduce((m, j) => j.js.reduce((x, g) => Math.max(x, g.season), m), 0), van = temporadas ?? [ult - 1, ult], cfg = OPP[liga] ?? null, mezcla = MINUTES_MIX[liga] ?? 0;
+  const ult = jugadores.reduce((m, j) => j.js.reduce((x, g) => Math.max(x, g.season), m), 0), van = temporadas ?? [ult - 1, ult], cfg = OPP[liga] ?? null;
   const R = cfg && rivales(logs, cfg.h, van[0] - 1), citas = [];
   for (const j of jugadores) { j.val = Object.fromEntries(STATS.map((s) => [s, j.js.map((g) => statOf('basketball', s, g.stats))])); j.js.forEach((g, i) => { if (van.includes(g.season) && g.minutes > 0) citas.push({ j, i, g, t: Date.parse(g.date) }); }); }
   citas.sort((a, b) => a.t - b.t);
@@ -70,11 +76,11 @@ export function filas(logs, { pos = new Map(), liga = 'nba', minimo = 16, tempor
       const final = j.val[s][i]; if (final == null) continue;
       const kind = kindDe(s), xs = j.val[s].slice(i + 1, fin), vs = xs.filter((v) => v != null); if (vs.length < MIN_GAMES || !vs.some((v) => v > 0)) continue;
       cita.vals[s] = vs;
-      const bias = PROP_BIAS.basketball[kind], c = media(vs), var1 = vs.reduce((a, x) => a + (x - c) ** 2, 0) / (vs.length - 1), v = PROP_VAR.basketball[kind] * var1;
-      const dos = mezcla ? twoStepMean(prev.map((x, k) => [xs[k], x.minutes]).filter((p) => p[0] != null && p[1] > 0)) : null, m1 = propMean(vs, kind, 'basketball'), m = dos == null ? m1 : (1 - mezcla) * m1 + mezcla * bias * dos;
-      const m20 = media(vs.slice(0, 20)), f = cfg?.stats.includes(s) ? oppFactor(R.de(String(g.opp?.id), s, t), m20, cfg) : 1, M = m * f, V = v * (kind === 'normal' ? f * f : f), L = bookLine(kind, M, V), p = propOver(kind, M, V, L);
+      const c = media(vs), var1 = vs.reduce((a, x) => a + (x - c) ** 2, 0) / (vs.length - 1);
+      const m20 = media(vs.slice(0, 20)), f = cfg?.stats.includes(s) ? oppFactor(R.de(String(g.opp?.id), s, t), m20, cfg) : 1;
+      const { mean: M, variance: V, line: L, pOver: p } = statLine(s, kind, 'basketball', prev, (x) => valor(s, x), { league: liga, f, start: g.date });
       if (p < 1 - MAX_P || p > MAX_P) continue;
-      out.push({ g: g.eventId, season: g.season, t, pid: j.pid, s, kind, m, v, var1, f, m20, M, V, L, p, y: final, cita });
+      out.push({ g: g.eventId, season: g.season, t, pid: j.pid, s, kind, var1, f, m20, M, V, L, p, y: final, cita });
     }
   }
   return out;
@@ -86,7 +92,7 @@ const ll = (p, si) => -Math.log(Math.max(EPS, si ? p : 1 - p));
 export function mide(rs, f, base = (r, L) => (L === r.L ? r.p : propOver(r.kind, r.M, r.V, L)), modo = 'escalera') {
   const por = new Map(); let n = 0, tot = 0;
   for (const r of rs) for (const L of modo === 'propia' ? [r.L] : lineasDe(r)) {
-    const k = `${r.s}|${L}`, b = (r.base ??= {})[k] ??= base(r, L), d = ll(f(r, L), r.y > L) - ll(b, r.y > L), c = por.get(r.g) ?? [0, 0];
+    const b = base(r, L), d = ll(f(r, L), r.y > L) - ll(b, r.y > L), c = por.get(r.g) ?? [0, 0];
     c[0] += d; c[1]++; por.set(r.g, c); n++; tot += d;
   }
   const m = tot / n, G = por.size; let s2 = 0; for (const [d, k] of por.values()) s2 += (d - m * k) ** 2;
@@ -98,6 +104,21 @@ export function ece(rs, f, modo = 'escalera') {
   const b = Array.from({ length: 10 }, () => [0, 0, 0]);
   for (const r of rs) for (const L of modo === 'propia' ? [r.L] : lineasDe(r)) { const p = f(r, L), c = b[Math.min(9, Math.floor(p * 10))]; c[0]++; c[1] += p; c[2] += r.y > L; }
   const n = b.reduce((s, c) => s + c[0], 0); return b.reduce((s, c) => s + Math.abs(c[1] - c[2]), 0) / n;
+}
+// Lo que se publicaba hasta el 2026-12-27 (PROP_V 1): normal sin asimetría, conteos con ×0.7 parejo, sin encoger la varianza,
+// minutos siempre a un cuarto y sin regreso. Para ver cuánto se ganó.
+const MEZCLA1 = { normal: [0.2, 0.2, 0.3, 0.3, 0.98], count: [0.1, 0.2, 0.2, 0.5, 0.99] };
+export function anterior(liga) {
+  return (r, L) => {
+    const q = (r.v1 ??= (() => {
+      const vs = r.cita.vals[r.s], w = MEZCLA1[r.kind], mins = r.cita.prev.filter((g) => valor(r.s, g) != null && g.minutes > 0), t = (k) => mins.reduce((s, g) => s + k(g), 0);
+      const m1 = w[0] * media(vs.slice(0, 5)) + w[1] * media(vs.slice(0, 10)) + w[2] * media(vs.slice(0, 20)) + w[3] * media(vs);
+      const m2 = media(mins.slice(0, 3).map((g) => g.minutes)) * t((g) => valor(r.s, g)) / t((g) => g.minutes);
+      return { m: (liga === 'nba' ? 0.75 * m1 + 0.25 * m2 : m1) * w[4] * r.f, v: r.var1 * (r.kind === 'normal' ? r.f * r.f : 0.7 * r.f) };
+    })());
+    if (r.kind === 'count') return propOver('count', q.m, q.v, L);
+    return Math.min(0.99, Math.max(0.01, normalOver(q.m, Math.max(1, Math.sqrt(q.v)), L)));
+  };
 }
 export const publicada = (r, L) => (L === r.L ? r.p : propOver(r.kind, r.M, r.V, L));
 /** La puerta de la segunda etapa para una lista de { nombre, f, de(r) }: ajuste y prueba, propia y escalera, ECE y Holm. */
@@ -113,4 +134,17 @@ export function puerta(rs, variantes, { log = console.log } = {}) {
   res.forEach((x, i) => { x.holm = h[i]; x.entra = x.ajuste.d < 0 && x.prueba.z <= -2.5 && h[i] && x.pruebaP.d <= 0.001 && x.ajusteP.d <= 0.001 && x.ece <= 0.005 && x.peor <= 0.001;
     const t = (r) => `${(1e4 * r.d).toFixed(1)}±${(1e4 * r.se).toFixed(1)}`; log(`${x.entra ? 'ENTRA ' : '      '}${x.nombre.padEnd(34)} escalera ajuste ${t(x.ajuste)} prueba ${t(x.prueba)} z ${x.prueba.z.toFixed(1)} | propia ${t(x.ajusteP)} / ${t(x.pruebaP)} | ece ${(1e4 * x.ece).toFixed(0)} peor ${(1e4 * x.peor).toFixed(1)} n ${x.prueba.n} (${x.prueba.partidos})`); });
   return res;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const liga = process.argv.find((a) => a.startsWith('--liga='))?.slice(7) ?? 'nba', { logs, pos } = await bajar(liga, { red: process.argv.includes('--red') });
+  console.log(`${liga}: ${logs.size} jugadores`);
+  if (!logs.size) { console.log('Sin game logs guardados: corre con --red.'); process.exit(0); }
+  const rs = filas(logs, { pos, liga }), antes = anterior(liga), ult = rs.reduce((m, r) => Math.max(m, r.season), 0), t = (x) => `${(1e4 * x.d).toFixed(1)}±${(1e4 * x.se).toFixed(1)} (z ${x.z.toFixed(1)})`;
+  console.log(`${rs.length} líneas. Publicado hoy menos lo de antes (log-loss × 10 000; negativo = mejor), en la escalera y en la línea propia; calibración antes → hoy`);
+  for (const [nombre, q] of [['ajuste', rs.filter((r) => r.season < ult)], ['prueba', rs.filter((r) => r.season === ult)]]) {
+    if (!q.length) continue;
+    console.log(`${nombre} todo: ${t(mide(q, publicada, antes))} · propia ${t(mide(q, publicada, antes, 'propia'))} · ece ${ece(q, antes).toFixed(4)} → ${ece(q, publicada).toFixed(4)}`);
+    for (const s of STATS) { const x = q.filter((r) => r.s === s); if (x.length) console.log(`  ${s.padEnd(4)} ${t(mide(x, publicada, antes))} · dijo ${media(x.map((r) => r.p)).toFixed(3)} salió ${media(x.map((r) => Number(r.y > r.L))).toFixed(3)} (n ${x.length})`); }
+  }
 }

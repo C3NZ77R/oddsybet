@@ -8122,6 +8122,32 @@
         },
         "adopt": true
       }
+    },
+    "nbaV2": {
+      "from": "scripts/jugadores-lab.mjs",
+      "at": "2026-12-27",
+      "v": 2,
+      "players": 530,
+      "train": {
+        "season": 2026,
+        "diff": -0.0029,
+        "se": 0.0003,
+        "ece": [
+          0.0139,
+          0.0115
+        ]
+      },
+      "test": {
+        "season": 2027,
+        "games": 466,
+        "diff": -0.0057,
+        "se": 0.0005,
+        "ownLine": -0.0054,
+        "ece": [
+          0.0255,
+          0.0083
+        ]
+      }
     }
   },
   "market": {

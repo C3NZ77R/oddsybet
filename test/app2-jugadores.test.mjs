@@ -42,7 +42,7 @@ test('básquet: con las dos cuotas de Betano se elige lado, se le quita su ganan
   const pts = d.lineas.find((l) => l.id === 'nba-3202-pts'), reb = d.lineas.find((l) => l.id === 'nba-3202-reb'), otro = d.lineas.find((l) => l.jid === WILLIAMS.id);
   assert.deepEqual([pts.linea, pts.lado, pts.casas.betano, pts.betanoMas, pts.betanoMenos, pts.pMercado], [24.5, 'mas', 1.9, 1.9, 1.9, 0.5]); // se mueve a la línea de Betano
   assert.ok(pts.p > 0.5 && pts.p < 0.6 && Math.abs(pts.brecha - (pts.p - 0.5)) < 1e-9);
-  assert.equal(pts.semaforo, 'distinto');
+  assert.equal(pts.semaforo, 'cerca'); // era 'distinto': con la asimetría de los puntos un punto por encima de la línea ya no vale 6 puntos de probabilidad
   assert.equal(reb.semaforo, 'desconfia'); // creemos 50 % donde Betano dice 28 %
   assert.equal(d.lineas.at(-1), reb, 'lo que no nos creemos va al final');
   assert.equal(otro.casas.betano, null);
