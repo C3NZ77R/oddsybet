@@ -2,17 +2,75 @@
   "escrito": "2026-12-27",
   "nota": "Valores congelados ANTES de mirar 2022-2024. Se escogieron mirando 2025 y 2026, así que esos dos años no cuentan como prueba. Lo que no tiene historia (Challenger, WTA 125) se examina una sola vez con enero a marzo de 2027.",
   "ventanas": {
-    "atras": { "ligas": ["atp", "wta"], "desde": "2022-01-01", "hasta": "2025-01-01" },
-    "ajuste": { "desde": "2022-01-01", "hasta": "2023-01-01" },
-    "prueba": { "desde": "2023-01-01", "hasta": "2025-01-01" },
-    "cerrado": { "ligas": ["challenger", "wta125", "atp", "wta"], "desde": "2027-01-01", "hasta": "2027-04-01" }
+    "atras": {
+      "ligas": [
+        "atp",
+        "wta",
+        "wta125"
+      ],
+      "desde": "2022-01-01",
+      "hasta": "2025-01-01"
+    },
+    "ajuste": {
+      "desde": "2022-01-01",
+      "hasta": "2023-01-01"
+    },
+    "prueba": {
+      "desde": "2023-01-01",
+      "hasta": "2025-01-01"
+    },
+    "cerrado": {
+      "ligas": [
+        "challenger",
+        "wta125",
+        "atp",
+        "wta"
+      ],
+      "desde": "2027-01-01",
+      "hasta": "2027-04-01"
+    }
   },
   "regla": "Los dos modelos con la pendiente móvil de producción, mismos partidos. Diferencia de log-loss por partido con el error agrupado por semana: z <= -2.5 y además Holm (5 %) entre todo lo medido. Cada año por separado tiene que bajar. En los mercados de primer set, hándicap y total de games ninguno empeora más de 0.001, y la calibración (ECE) no sube más de 0.005. Un componente entra si pasa solo y si quitarlo del conjunto empeora.",
   "congelado": {
-    "atp": { "ret": 1, "sets": 0.5, "mov": 0.4, "act": [-0.11, 0.04] },
-    "wta": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 250, "act": [-0.13, 0.032] },
-    "wta125": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 250, "act": [-0.13, 0.032] },
-    "challenger": { "ret": 1, "sets": 0.5, "mov": 0.4, "newDrop": 200, "act": [-0.25, 0.026] }
+    "atp": {
+      "ret": 1,
+      "sets": 0.5,
+      "mov": 0.4,
+      "act": [
+        -0.11,
+        0.04
+      ]
+    },
+    "wta": {
+      "ret": 1,
+      "sets": 0.5,
+      "mov": 0.4,
+      "newDrop": 250,
+      "act": [
+        -0.13,
+        0.032
+      ]
+    },
+    "wta125": {
+      "ret": 1,
+      "sets": 0.5,
+      "mov": 0.4,
+      "newDrop": 250,
+      "act": [
+        -0.13,
+        0.032
+      ]
+    },
+    "challenger": {
+      "ret": 1,
+      "sets": 0.5,
+      "mov": 0.4,
+      "newDrop": 200,
+      "act": [
+        -0.25,
+        0.026
+      ]
+    }
   },
   "significado": {
     "ret": "los partidos con retiro cuentan (los que no se jugaron, no)",
@@ -22,7 +80,134 @@
     "act": "se suma al logit antes de la pendiente: act[0] * diferencia de ln(1 + dias sin jugar, tope 200) + act[1] * diferencia de partidos en los últimos 30 días"
   },
   "comparaciones": {
-    "A, con los valores congelados, 2022 a 2024": ["ret", "sets", "mov", "newDrop (WTA)", "act", "todo", "todo menos cada uno"],
-    "B, encima de lo que entre, ajuste 2022 y prueba 2023-2024": ["debut en la clasificación", "pausa que acerca al promedio", "experiencia en cuadro principal", "misma superficie", "a cinco sets", "K de Grand Slam", "Glicko", "cabeza de serie", "en casa", "edad", "puntaje de games", "sede", "actividad en el primer set", "ajuste logístico semanal", "árboles", "curva en el tiempo"]
+    "A, con los valores congelados, 2022 a 2024": [
+      "ret",
+      "sets",
+      "mov",
+      "newDrop (WTA)",
+      "act",
+      "todo",
+      "todo menos cada uno"
+    ],
+    "B, encima de lo que entre, ajuste 2022 y prueba 2023-2024": [
+      "debut en la clasificación",
+      "pausa que acerca al promedio",
+      "experiencia en cuadro principal",
+      "misma superficie",
+      "a cinco sets",
+      "K de Grand Slam",
+      "Glicko",
+      "cabeza de serie",
+      "en casa",
+      "edad",
+      "puntaje de games",
+      "sede",
+      "actividad en el primer set",
+      "ajuste logístico semanal",
+      "árboles",
+      "curva en el tiempo"
+    ]
+  },
+  "wta125": {
+    "escrito": "2026-12-27, antes de medir ninguno de estos partidos por separado",
+    "nota": "ESPN mete los WTA 125 dentro de la WTA y no dice la categoría. Esta es la lista de los que fueron WTA 125 cada año, por el nombre con que ESPN los guarda. En producción el WTA 125 usa el mismo Elo de la WTA, así que aquí se mide la misma historia y solo se cuentan estos partidos.",
+    "torneos": {
+      "2022": [
+        "L'Open 35 de Saint Malo",
+        "Trophée Clarins",
+        "Makarska Open",
+        "BBVA Open Internacional De Valencia",
+        "Veneto Open",
+        "Grand Est Open 88",
+        "Nordea Open",
+        "Open delle Puglie",
+        "Tiriac Foundation Trophy",
+        "Abierto Tampico",
+        "Dow Tennis Classic",
+        "LP Open by IND",
+        "IEB+ Argentina Open",
+        "Open Angers Loire",
+        "Open BLS de Limoges",
+        "AnyTech365 Andalucia Open",
+        "Liqui Moly Open",
+        "Unicredit Iasi Open",
+        "Thoreau Tennis Open 125",
+        "Odlum Brown VanOpen",
+        "Budapest Open 125",
+        "Open Capfinances Rouen",
+        "Montevideo Open",
+        "Creand-Andorrà Open"
+      ],
+      "2023": [
+        "L'Open 35 de Saint Malo",
+        "Trophée Clarins",
+        "Makarska Open",
+        "BBVA Open Internacional De Valencia",
+        "Veneto Open",
+        "Grand Est Open 88",
+        "Nordea Open",
+        "Open delle Puglie",
+        "Tiriac Foundation Trophy",
+        "Abierto Tampico",
+        "Dow Tennis Classic",
+        "LP Open by IND",
+        "IEB+ Argentina Open",
+        "Open Angers Loire",
+        "Open BLS de Limoges",
+        "Copa Oster",
+        "Banorte Tennis Open",
+        "Catalonia Open Solgironès",
+        "Firenze Ladies Open",
+        "Open Solgironès",
+        "Unicredit Iasi Open",
+        "Warsaw T-Mobile Polish Open",
+        "Golden Gate Open at Stanford",
+        "Kia Open",
+        "Chicago Women's Open",
+        "Zavarovalnica Triglav Ljubljana",
+        "Parma Ladies Open",
+        "Open Capfinances Rouen",
+        "Engie Open",
+        "Creand-Andorrà Open",
+        "Montevideo Open"
+      ],
+      "2024": [
+        "L'Open 35 de Saint Malo",
+        "Trophée Clarins",
+        "Makarska Open",
+        "BBVA Open Internacional De Valencia",
+        "Veneto Open",
+        "Grand Est Open 88",
+        "Nordea Open",
+        "Open delle Puglie",
+        "Tiriac Foundation Trophy",
+        "Abierto Tampico",
+        "Dow Tennis Classic",
+        "LP Open by IND",
+        "IEB+ Argentina Open",
+        "Open Angers Loire",
+        "Open BLS de Limoges",
+        "Workday Canberra International",
+        "L&T Maha Open",
+        "Puerto Vallarta Open",
+        "Fifth Third Charleston 125",
+        "Megasaray Hotels Open",
+        "Banorte Tennis Open",
+        "Open Solgironès",
+        "Oeiras Jamor Ladies Open",
+        "Catalonia Open Solgironès",
+        "Parma Ladies Open",
+        "Warsaw T-Mobile Polish Open",
+        "MSC Hamburg Ladies Open",
+        "Kia Open",
+        "Montreux Nestlé Open",
+        "Guadalajara 125 Open",
+        "Zavarovalnica Triglav Ljubljana",
+        "Hong Kong 125 Open",
+        "Bolivia Open",
+        "Reto Win Tennis Cali Open",
+        "Engie Open"
+      ]
+    }
   }
 }
