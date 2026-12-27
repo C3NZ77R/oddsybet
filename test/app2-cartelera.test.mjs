@@ -64,6 +64,14 @@ test('jugadas: la mejor de cada partido, los tres deportes mezclados, con su for
   assert.deepEqual(d.deportes.tenis.proximo, { inicio: ATP.start, liga: 'atp', ligaNombre: d.deportes.tenis.proximo.ligaNombre, texto: 'Sinner vs. Zhang' });
 });
 
+test('goles: lo de ambos marcan y más de 2.5 de cada partido de fútbol por jugar, sin la jugada', async () => {
+  const conTotal = structuredClone(MERCADOS[201]); conTotal.markets.push(...[1.5, 2.5].map((l) => ({ key: 'ou', label: `Total de goles ${l}`, selections: [sel('Más', l === 2.5 ? 0.55 : 0.8, { line: l }), sel('Menos', l === 2.5 ? 0.45 : 0.2, { line: l })] })));
+  const { rutas, pedidos } = mundo({ sobre: { getMarkets: async (liga) => ({ data: liga === 'epl' ? [{ gameId: '201', ...conTotal }] : [] }) } }), d = await rutas.goles.armar({ q: q(), db: null, now: NOW });
+  assert.deepEqual(d.partidos.map((p) => [p.clave, p.marcan, p.mas25, p.jugada ?? null]), [['epl-201', 0.5877, 0.55, null]]); assert.ok(pedidos.every((p) => !/^(nba|atp|wta)/.test(p)));
+  assert.deepEqual((await mundo().rutas.goles.armar({ q: q(), db: null, now: Date.parse(EPL.start) + H })).partidos, []); // ya empezó
+  await assert.rejects(rutas.goles.armar({ q: q({ dias: '9' }), db: null, now: NOW }), { status: 400 });
+});
+
 test('partidos: gana suma 1 con empate en fútbol, tenis con ranking, torneo y superficie; filtros y parámetros malos', async () => {
   const { rutas, pedidos } = mundo(), d = await rutas.partidos.armar({ q: q(), db: null, now: NOW });
   sinRotos(d);

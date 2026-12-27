@@ -13,7 +13,7 @@ una sola dependencia en producción. Lo público para IA y buscadores está en `
 ## Dónde va cada cosa
 
 - `public/index.html` y `public/v2/`: la app. Una sola dirección; las pantallas van detrás del `#`, que Google no ve.
-- `lib/web/`: las páginas para buscadores (`/pronosticos`, `/partido`, `/guias`…). HTML completo hecho en el servidor; su único script es el contador.
+- `lib/web/`: las páginas para buscadores (`/pronosticos`, `/partido`, `/jugador`, `/guias`, `/videos`…). HTML completo hecho en el servidor; su único script es el contador, menos en `/calculadora-de-apuestas`, que se entiende también sin el suyo.
 - `lib/app2/`: los datos que usan las dos. `docs/oddsy-2.md` dice cómo se calculan.
 - `server.mjs`: todas las rutas. En Vercel entra por `api/**/[...path].mjs`; no agregues funciones (el plan admite 12).
 - `public/clasica.html`: la versión anterior. No se indexa.
@@ -30,10 +30,11 @@ una sola dependencia en producción. Lo público para IA y buscadores está en `
 
 ## SEO: cómo no romperlo
 
-- Los slugs de `lib/web/ligas.mjs` y `rutaPartido` son para siempre. Si uno cambia, deja un 301.
+- Los slugs de `lib/web/ligas.mjs`, `rutaPartido`, `rutaJugador`, las guías y los videos son para siempre. Si uno cambia, deja un 301.
 - Liga nueva en `public/leagues.js`: agrega su slug y su texto en `lib/web/ligas.mjs`. `test/web.test.mjs` te lo recuerda.
 - Página nueva: usa `pagina()` de `lib/web/plantilla.mjs`, ponla en `rutaWeb`, en `mapa()` y en `vercel.json`.
 - Cada página tiene un solo H1, título y descripción propios, y se entiende sin JavaScript.
 - Una página sin contenido va con `indexar: false`; una fuente caída responde 503, nunca 200.
+- Video nuevo en `lib/videos.mjs`: su página sale sola; pon su fecha en `SUBIDO` de `lib/web/videos.mjs`.
 - El dominio no se escribe a mano: `sitio()` en `lib/web`, y el build lo cambia en `index.html`, `robots.txt` y `llms.txt`.
 - Después de publicar un cambio grande: `node scripts/indexnow.mjs https://<dominio>`.
