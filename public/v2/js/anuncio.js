@@ -17,7 +17,7 @@ const ofrece = () => muestra(h`<span class="joya">${gema({ caras: CARAS, nuevas:
   <h1>Ve un anuncio y gana <b>${gemasTexto(d.gemas)}</b></h1>
   <p class="frase">Es un video de otra empresa. Míralo completo y las gemas llegan solas. ${d.tope - d.vistos === 1 ? 'Te queda 1 hoy.' : `Te quedan ${d.tope - d.vistos} hoy.`}</p>
   <p class="botones"><button type="button" class="boton" data-ver>Ver el anuncio ${mas(d.gemas)}</button>${vuelve('Ahora no', 'suave')}</p>
-  <p class="aviso-ad">Al tocar «Ver el anuncio» aceptas que se abra el video de ayeT-Studios y de sus anunciantes. Ellos usan cookies y reciben tu dirección IP y un código que no dice quién eres. No les damos tu nombre, tu correo ni lo que haces en Oddsy. Más en <a href="/legal/privacidad.html#anuncios">Privacidad</a>.</p>`);
+  <p class="aviso-ad">Al tocar «Ver el anuncio» aceptas que se abra el video de ayeT-Studios y de sus anunciantes. Ellos usan cookies y reciben tu dirección IP y un código que no dice quién eres. No les damos tu nombre, tu correo ni lo que haces en Oddsy. Más en <a href="/legal/privacidad.html#anuncios">Privacidad</a> y en <a href="https://www.ayetstudios.com/privacy" target="_blank" rel="noopener noreferrer">la política de ayeT-Studios</a>.</p>`);
 
 const FALLA = {
   bloqueado: ['Tu navegador bloqueó el anuncio', 'Pasa cuando hay un bloqueador de publicidad. Si quieres las gemas, desactívalo en esta página e intenta otra vez.'],

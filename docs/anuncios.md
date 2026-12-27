@@ -13,6 +13,17 @@ Un solo lugar en toda la web: la tarjeta en Gemas, que abre `/anuncio.html`. Má
 
 Apagarlo: borrar cualquiera de las tres variables y volver a desplegar.
 
+## Cobrar
+
+El pago se configura en la cuenta de ayeT-Studios, nunca en Oddsy. Leído el 26 de diciembre de 2026 en sus [condiciones](https://www.ayetstudios.com/publisher-terms) y su [ayuda](https://docs.ayetstudios.com/v/product-docs/dashboard-setup/account/payments-and-billing):
+
+- **Registro** (<https://www.ayetstudios.com/account/login/register-publisher>): Account Type «Publisher», Contact Details «Person» o «Business», nombre, dirección, país y «VAT No.». Las condiciones (2.1) piden número de identificación tributaria: en Colombia, el NIT del RUT. Confirmar con ellos qué aceptan de una persona natural.
+- **Dónde se pone el pago:** Account Settings → Billing Setting → «Payout Method and Currency» → «Update Billing Information».
+- **Medios:** la ayuda nombra PayPal y las condiciones (5.1) hablan de transferencia a cuenta bancaria, con el costo a cargo de quien cobra. La lista completa solo se ve con la cuenta abierta.
+- **Mínimo:** la ayuda dice US$25 por PayPal; las condiciones dicen US$100, y que lo que no llegue se paga al cierre del año. Preguntar cuál vale.
+- **Cuándo:** se cierra por mes y pagan dentro de los 30 días siguientes, en dólares.
+- **Nunca** ver anuncios propios para sumar ni pedirle a la gente que los vea por ayudar: lo tratan como fraude y retienen el pago (5.6).
+
 ## Cómo funciona
 
 - El navegador nunca decide las gemas. ayeT llama a `GET /api/cuenta/anuncio-visto` con la cabecera `X-Ayetstudios-Security-Hash` (HMAC-SHA256 de los parámetros con la API key). Con firma buena suma 30 gemas, una vez por `transaction_id`.
