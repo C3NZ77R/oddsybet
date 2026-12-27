@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 const lee = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-const sinApp = !existsSync(new URL('../movil/android', import.meta.url)) && 'la app no se sube a Vercel (.vercelignore)';
+const sinApp = !existsSync(new URL('../movil/android/app/src/main/AndroidManifest.xml', import.meta.url)) && 'la app no se sube a Vercel (.vercelignore borra los archivos y deja las carpetas)';
 const guardado = new Map(), avisos = [];
 globalThis.self = globalThis;
 globalThis.caches = { open: async () => ({ match: async (u) => guardado.get(u)?.clone(), put: async (u, r) => { guardado.set(u, r); }, delete: async (u) => guardado.delete(u), keys: async () => [...guardado.keys()] }) };
