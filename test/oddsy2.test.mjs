@@ -175,6 +175,13 @@ test('vercel: los videos se guardan en caché, las hojas con huella para siempre
   assert.equal(csp['media-src'] ?? csp['default-src'], "'self'"); assert.equal(csp['script-src'], "'self'");
 });
 
+// ---------- portada ----------
+test('portada: con las tres tarjetas a la vez, el aro y la cuota se miden por su tarjeta y no por la ventana (se cortaba la cuota)', () => {
+  const reglas = lee('public/v2/css/hoy.css').match(/\.p-hoy \.todos \.(?:disco|precio)[^{]*\{[^}]*\}/g).join('\n');
+  assert.match(reglas, /\.disco\{--d:[^}]*cqi/); assert.match(reglas, /\.precio b\{font-size:[^}]*cqi/); assert.doesNotMatch(reglas, /\dvw/);
+  assert.match(lee('public/v2/css/hoy.css'), /\.todos \.medidor\{[^}]*container-type:inline-size/);
+});
+
 // ---------- textos legales ----------
 test('legales: completos, sin espacios por llenar, con la versión vigente y lo que de verdad se guarda', async () => {
   const { TERMS_VERSION, PRIVACY_VERSION } = await import('../lib/legal.mjs'), doc = (f) => lee(`public/legal/${f}.html`);
