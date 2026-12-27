@@ -2,6 +2,7 @@
 // /api/track/* con el id y el secreto del dispositivo (store 'track').
 import { store } from './store.js';
 import { SLOW } from './api.js';
+import { authFetch } from './session.js';
 
 // 'ok' se pueden activar · 'ios-install' iPhone sin agregar a inicio · 'denied' permiso negado · 'unsupported' sin push.
 export function pushSupport({ standalone, hasPush, ios, permission }) {
@@ -29,7 +30,7 @@ async function call(method, path, body) {
   let res, data;
   try {
     try {
-      res = await fetch(`/api/track/${path}`, {
+      res = await authFetch(`/api/track/${path}`, {
         method,
         headers: { ...auth(), ...(body !== undefined && { 'content-type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),

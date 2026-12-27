@@ -1,1 +1,1 @@
-export { handler as default } from '../server.mjs';
+export { app as default } from '../server.mjs';

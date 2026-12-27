@@ -9,11 +9,12 @@ import { openOverlay, closeOverlay, overlayHash } from './overlay.js';
 import { initPwa, buzz } from './pwa.js';
 import { settings, isAdult, confirmAdult, pausedFor, addStake, overLimit, stakedToday, cop } from './prefs.js';
 import { initVitals } from './vitals.js';
+import session, { rememberTarget } from './session.js';
 
 const $ = (s) => document.querySelector(s);
 const LEAGUE_VIEWS = ['picks', 'games', 'live', 'props', 'insights', 'popular'];
 const DETAIL_VIEWS = ['props', 'games', 'live'];
-const NAMES = { props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP', ajustes: 'Ajustes', precision: 'Precisión' };
+const NAMES = { cuenta: 'Mi cuenta', props: 'Props', games: 'Partidos', live: 'En vivo', picks: 'Mejores apuestas', insights: 'Tendencias', popular: 'Populares', 'tennis-rankings': 'Ranking ATP', 'tennis-player': 'Jugador ATP', ajustes: 'Ajustes', precision: 'Precisión' };
 // Con la pausa voluntaria (Ajustes) estas vistas no muestran pronósticos.
 const PAUSED_VIEWS = new Set(['picks', 'props', 'live', 'insights', 'popular']);
 const lastLeague = () => leagueById(store.get('league')) ?? LEAGUES[0];
@@ -24,6 +25,7 @@ const home = (lg) => `#/${lg.id}/picks`;
 const defaultHash = () => home(lastLeague());
 const BETS_HASH = '#/mis-apuestas'; // Mis apuestas vive en el panel Mis picks; esta ruta lo abre en esa pestaña
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+const OPEN_ACCOUNT = ['entrar', 'registro', 'recuperar']; // las pantallas de cuenta sin sesión
 // La hoja de las vistas (boot.js la activa sin bloquear el primer pintado): una vista no se pinta sin ella. Con tope,
 // por si la hoja no llega: mejor una vista sin algún estilo que «Cargando…» para siempre.
 const cssReady = Promise.race([/** @type {any} */ (self).oddsyCss ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3_000))]);
@@ -35,6 +37,9 @@ function parse(hash) {
   const seg = path.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const query = new URLSearchParams(qs);
   const r = (name, league = null, id) => ({ name, league, params: id != null ? { id } : {}, query });
+  // Cuentas (views/cuenta.js): params.id es la pantalla.
+  if (OPEN_ACCOUNT.includes(seg[0]) && seg.length === 1) return r('cuenta', null, seg[0]);
+  if (seg[0] === 'cuenta' && (seg.length === 1 || (seg.length === 2 && ['perfil', 'nueva-clave'].includes(seg[1])))) return r('cuenta', null, seg[1] ?? '');
   if (seg[0] === 'share' && seg.length === 1) return r('share');
   if (seg[0] === 'betano' && seg.length === 1) return r('betano');
   // '#/nba/seguir' era el arranque de las instalaciones viejas: no abre el panel, cae en parse → null y va a los pronósticos.
@@ -63,9 +68,36 @@ function runCleanup() {
   try { fn?.(); } catch (err) { console.error(err); }
 }
 
+// Pantallas de cuenta: sin sesión, solo entrar, registro y recuperar; con sesión y sin perfil (+18 y Términos), solo
+// completarlo. Solo se consulta la sesión al abrir una de ellas: el resto de la app no espera a /api/auth/me. El que de
+// verdad protege los datos (con REQUIRE_LOGIN=1) es el candado del servidor, lib/gate.mjs.
+async function accountGuard(r) {
+  let s;
+  try {
+    s = await session.load();
+  } catch (err) {
+    $('#view').innerHTML = String(ui.errorBox(err.code === 'sin-auth' ? new Error('El inicio de sesión todavía no está disponible.') : err));
+    return false;
+  }
+  const sub = r.params.id, open = OPEN_ACCOUNT.includes(sub);
+  if (!s) {
+    if (open) return true;
+    location.replace('#/entrar');
+    return false;
+  }
+  if (s.needsProfile) {
+    if (sub === 'perfil' || sub === 'nueva-clave') return true;
+    location.replace('#/cuenta/perfil');
+    return false;
+  }
+  if (open || sub === 'perfil') { location.replace(defaultHash()); return false; }
+  return true;
+}
+
 async function route() {
   const r = parse(location.hash);
   if (!r) return location.replace(defaultHash());
+  if (r.name === 'cuenta' && !(await accountGuard(r))) return;
   if (r.name === 'share') return importShare(r.query);
   if (r.name === 'betano') return importBetano(r.query);
   // Aviso, atajo o captura: abre Mis apuestas sobre la vista que estaba (antes mandaba a la NBA y cambiaba la liga guardada).
@@ -372,6 +404,32 @@ store.on('rg', renderSlip);
 store.on('settings', () => { renderSlip(); if (lastRoute) updateChrome(parse(lastRoute) ?? { league: null }, lastLeague()); });
 
 window.addEventListener('hashchange', (e) => { if (!overlayHash(e)) route(); });
+// Cuentas. body[data-auth]: 'off' sin inicio de sesión configurado (no se muestra nada de cuentas), 'guest' sin sesión,
+// 'in' con sesión y 'out' cuando el servidor exige entrar (REQUIRE_LOGIN): ahí auth.css deja solo la tarjeta de entrar.
+const acct = $('.acct-link'), legal = $('footer .legal-links');
+let hadSession = false; // para decir «tu sesión terminó» solo a quien de verdad había entrado
+function showAccount(s) {
+  if (session.ready()) hadSession = true;
+  const configured = s !== undefined;
+  if (acct) acct.hidden = !configured;
+  if (legal) legal.hidden = !configured;
+  if (!configured) return void (document.body.dataset.auth = 'off');
+  if (document.body.dataset.auth !== 'out' || session.ready()) document.body.dataset.auth = session.ready() ? 'in' : 'guest';
+  if (acct) {
+    acct.href = s ? '#/cuenta' : '#/entrar';
+    acct.querySelector('span').textContent = s ? 'Mi cuenta' : 'Entrar';
+    acct.setAttribute('aria-label', s ? 'Mi cuenta' : 'Entrar');
+  }
+}
+session.onChange(showAccount);
+// Una llamada al API supo que hace falta la sesión (candado activo) o el perfil: a la pantalla que toca, sin perder la vista.
+window.addEventListener('oddsy:auth', (e) => {
+  if (parse(location.hash)?.name === 'cuenta') return;
+  rememberTarget(location.hash);
+  if (e.detail === 'perfil') return location.replace('#/cuenta/perfil');
+  document.body.dataset.auth = 'out';
+  location.replace(hadSession ? '#/entrar?aviso=sesion' : '#/entrar');
+});
 // Tocar un aviso con Oddsy abierto: el service worker pide abrir Mis apuestas (sin sacar a la persona de su vista).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   const hash = e.data?.type === 'open' ? new URL(e.data.url, location.origin).hash : '';
@@ -434,6 +492,8 @@ renderSlip();
 initSwipe();
 // Lo que no hace falta para el primer pintado (chat, burbujas de ayuda, pistas de scroll, tarjetas para compartir) se
 // baja cuando el navegador queda libre, después de la hoja de las vistas (el chat usa sus estilos).
+// ¿Hay cuentas? Se pregunta cuando el navegador queda libre: sin configurar (503 sin-auth), nada de cuentas se muestra.
+cssReady.then(() => idle(() => session.load().catch(() => showAccount(undefined))));
 cssReady.then(() => idle(() => Promise.all(['chat', 'fabs', 'tips', 'scrollhint', 'sharecard'].map((n) => import(`./${n}.js`)))
   .then(([chat, fabs, tips, hints, cards]) => { chat.initChat(); fabs.initFabs(); tips.initTips(); hints.initScrollHints(); cards.initShareCards(toast); })
   .catch((err) => console.error(err))));
