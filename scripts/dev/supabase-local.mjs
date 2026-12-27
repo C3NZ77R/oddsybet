@@ -348,12 +348,13 @@ function crearAuth({ sql, json }, base) {
     },
     'GET user': async (b, q, req) => usuario((await deToken(req)).u),
     async 'PUT user'(b, q, req) {
-      const { u } = await deToken(req), c = {};
+      const { u, sid } = await deToken(req), c = {};
       if (b?.email && b.email !== u.email) throw malAuth(400, 'no_emulado', 'El emulador no cambia el correo');
       if (b?.password !== undefined) {
         claveFuerte(b.password);
         if (claveOk(b.password, u.encrypted_password)) throw malAuth(422, 'same_password', 'New password should be different from the old password.');
         c.encrypted_password = clave(b.password);
+        for (const [k, s] of [...sesiones]) if (s.usuario === u.id && k !== sid) cerrarSesion(k); // como GoTrue: esta sigue, las demás no
       }
       if (b?.data) c.raw_user_meta_data = mezclar(u.raw_user_meta_data, b.data);
       return usuario(Object.keys(c).length ? await guardar(u.id, c) : u);
@@ -419,7 +420,7 @@ function crearAuth({ sql, json }, base) {
     const c = {};
     if (b.app_metadata) c.raw_app_meta_data = mezclar(u.raw_app_meta_data, b.app_metadata);
     if (b.user_metadata) c.raw_user_meta_data = mezclar(u.raw_user_meta_data, b.user_metadata);
-    if (b.password) { claveFuerte(b.password); c.encrypted_password = clave(b.password); }
+    if (b.password) { claveFuerte(b.password); c.encrypted_password = clave(b.password); for (const [k, s] of [...sesiones]) if (s.usuario === uid) cerrarSesion(k); } // desde el admin GoTrue cierra todas
     if (b.email) c.email = validar(b, false);
     if (b.email_confirm && !u.email_confirmed_at) c.email_confirmed_at = 'now';
     return usuario(Object.keys(c).length ? await guardar(uid, c) : u);

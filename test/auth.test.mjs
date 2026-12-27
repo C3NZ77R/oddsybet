@@ -141,12 +141,14 @@ test('candado: rutas abiertas, sin sesión 401, sin perfil 403, origen ajeno 403
 const OPS = { eq: (x, v) => String(x) === v, gt: (x, v) => String(x) > v, lt: (x, v) => String(x) < v, is: (x) => x == null, in: (x, v) => v.slice(1, -1).split(',').includes(String(x)) };
 const filtra = (rows, q) => rows.filter((r) => [...q].every(([k, e]) => /^(select|order|limit|offset|on_conflict)$/.test(k) || OPS[e.slice(0, e.indexOf('.'))](r[k], e.slice(e.indexOf('.') + 1))));
 function fakeSupabase() {
-  const users = new Map(), hits = new Map(), calls = [], correos = [], codigos = new Map(), refresh = new Map(), archivos = new Set();
+  const users = new Map(), hits = new Map(), calls = [], correos = [], codigos = new Map(), refresh = new Map(), vivas = new Map(), archivos = new Set();
   const T = Object.fromEntries(['oddsy_accounts', 'oddsy_consents', 'oddsy_creators', 'oddsy_predictions', 'oddsy_gems', 'oddsy_video_views', 'oddsy_star_opens', 'oddsy_messages', 'api_cache'].map((t) => [t, []]));
   const sb = { users, T, calls, correos, archivos, caido: false, falla: {}, cuenta: (id) => T.oddsy_accounts.find((a) => a.user_id === id), usuario: (email) => [...users.values()].find((x) => x.email === email) };
   let n = 0;
   const json = (b, status = 200) => new Response(b === undefined ? null : JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
-  const session = (u) => { const rt = `rt-${++n}`; refresh.set(rt, u.id); return { access_token: hs256(claims({ sub: u.id, email: u.email, app_metadata: u.app_metadata })), refresh_token: rt, expires_in: 3600, user: u }; };
+  const session = (u, sid = `s-${++n}`) => { const rt = `rt-${++n}`; vivas.set(sid, u.id); refresh.set(rt, { id: u.id, sid }); return { access_token: hs256(claims({ sub: u.id, session_id: sid, email: u.email, app_metadata: u.app_metadata })), refresh_token: rt, expires_in: 3600, user: u }; };
+  // Como GoTrue: cambiar la clave con el token propio deja viva esa sesión; desde el admin se cierran todas.
+  const cierra = (id, menos) => { for (const [sid, de] of [...vivas]) if (de === id && sid !== menos) vivas.delete(sid); };
   sb.crea = (u) => { const user = { id: `${String(++n).padStart(8, '0')}-2222-4333-8444-555555555555`, created_at: new Date().toISOString(), email_confirmed_at: null, app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [{}], ...u }; users.set(user.id, user); return user; };
   sb.bienvenidas = new Set();
   sb.entra = (u) => { const s = session(u); return `${ACCESS_COOKIE}=${s.access_token}; ${REFRESH_COOKIE}=${s.refresh_token}`; };
@@ -190,18 +192,24 @@ function fakeSupabase() {
         if (!user?.password || user.password !== body.password) return json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
         return user.email_confirmed_at ? json(session(user)) : json({ error_code: 'email_not_confirmed' }, 400);
       }
-      if (grant === 'refresh_token') { const id = refresh.get(body.refresh_token); refresh.delete(body.refresh_token); return users.has(id) ? json(session(users.get(id))) : json({ error_code: 'refresh_token_not_found' }, 400); }
+      if (grant === 'refresh_token') { const { id, sid } = refresh.get(body.refresh_token) ?? {}; refresh.delete(body.refresh_token); return users.has(id) && vivas.has(sid) ? json(session(users.get(id), sid)) : json({ error_code: 'refresh_token_not_found' }, 400); }
       const c = codigos.get(body.auth_code); codigos.delete(body.auth_code);
       return c && createHash('sha256').update(body.code_verifier).digest('base64url') === c.reto ? json(session(c.u)) : json({ error_code: 'bad_code_verifier' }, 400);
     }
-    if (p === '/auth/v1/user') { const user = users.get(decode(auth.replace('Bearer ', ''))?.payload?.sub); if (!user) return json({}, 401); if (m === 'PUT') user.password = body.password; return json(user); }
-    if (p === '/auth/v1/logout') return json(undefined, 204);
+    if (p === '/auth/v1/user' || p === '/auth/v1/logout') {
+      const { sub, session_id: sid } = decode(auth.replace('Bearer ', ''))?.payload ?? {}, user = users.get(sub);
+      if (!user) return json({}, 401);
+      if (!vivas.has(sid)) return json({ error_code: 'session_not_found' }, 403);
+      if (p.endsWith('logout')) { const s = q.get('scope') ?? 'global'; if (s === 'local') vivas.delete(sid); else cierra(sub, s === 'others' ? sid : null); return json(undefined, 204); }
+      if (m === 'PUT') { user.password = body.password; cierra(sub, sid); }
+      return json(user);
+    }
     assert.equal(auth, 'Bearer service', `${p}: solo con la service role key`);
     if (p.startsWith('/auth/v1/admin/users/')) {
       const user = users.get(p.split('/').pop());
       if (!user) return json({}, 404);
       if (m === 'DELETE') users.delete(user.id);
-      if (m === 'PUT') { user.app_metadata = { ...user.app_metadata, ...body.app_metadata }; if (body.password) user.password = body.password; }
+      if (m === 'PUT') { user.app_metadata = { ...user.app_metadata, ...body.app_metadata }; if (body.password) { user.password = body.password; cierra(user.id); } }
       return json(user);
     }
     if (p.startsWith('/storage/v1/object/oddsy-avatars')) { if (m === 'POST') archivos.add(p.split('/').pop()); else body.prefixes.forEach((f) => archivos.delete(f)); return json({}); }
@@ -484,9 +492,22 @@ test('creador: que el dueño toque «confirmar» en un registro ajeno no le da n
   const malo = await post('login', { email: 'jefe@oddsy.co', password: CLAVE });
   assert.deepEqual([malo.status, malo.body.creador, malo.body.confirmado], [200, false, true]);
   // El dueño entra con Google: es el creador, y la clave del intruso deja de servir.
-  assert.equal((await get('me', await google('jefe@oddsy.co'))).body.creador, true);
+  const suya = await google('jefe@oddsy.co');
+  assert.equal((await get('me', suya)).body.creador, true);
   assert.equal((await post('login', { email: 'jefe@oddsy.co', password: CLAVE })).status, 400);
   assert.ok(sb.calls.includes('POST /auth/v1/logout?scope=others'));
+  // Y la sesión con la que acaba de entrar sigue viva: se puede renovar.
+  assert.equal((await post('refresh', {}, suya)).status, 200, 'cambiar la clave no lo saca de su propia sesión');
+  // Si Supabase no deja cambiarla con su token, se cambia desde el admin (cierra todo) y vuelve solo a Google, una vez.
+  const ze = sb.crea({ email: 'ze@x.co', password: CLAVE, email_confirmed_at: '2026-01-01', app_metadata: { providers: ['email'], oddsy: { createdHere: true } } });
+  sb.falla = { '/auth/v1/user': [422, { error_code: 'reauthentication_needed' }] };
+  const vuelta = async () => { const g = await get('google'), reto = new URL(g.location).searchParams.get('code_challenge'); return get('callback', cookieHeader(jar(g.cookies)), sb.google('ze@x.co', reto)); };
+  const uno = await vuelta();
+  assert.deepEqual([uno.location, jar(uno.cookies)[ACCESS_COOKIE], ze.password !== CLAVE], ['/api/auth/google', undefined, true]);
+  sb.falla = {};
+  const dos = await vuelta();
+  assert.equal(dos.location, '/#entrar-listo');
+  assert.ok(jar(dos.cookies)[ACCESS_COOKIE]);
 
   // Lo mismo en una cuenta cualquiera: la clave que puso otro en el correo de Luz se acaba cuando Luz entra con Google.
   await post('signup', alta({ email: 'luz@x.co', username: 'intruso3' }));

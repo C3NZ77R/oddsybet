@@ -338,7 +338,7 @@ const VISTAS = {
     f.addEventListener('submit', (e) => {
       e.preventDefault(); if (!f.correo) return; avisa(f); f.clave.type = 'password'; const correo = f.correo.value.trim().toLowerCase(), clave = f.clave.value; b.correo = correo;
       if (!CORREO.test(correo)) return void di(f, 'correo', correo ? 'Revisa el correo: algo no cuadra.' : 'Escribe tu correo.'); if (!clave) return void di(f, 'clave', 'Escribe tu clave.');
-      ocupado(f.querySelector('[type=submit]'), 'Entrando…', async () => { try { await auth('login', { email: correo, password: clave }); await adentro(el, ctx); } catch (x) { if (x.code === 'confirmar') { guarda({ correo, clave }); location.hash = '#entrar-revisa'; brindis('Primero confirma tu correo'); return; } if (x.status === 400) di(f, 'clave', x.message); else avisa(f, x.message); } });
+      ocupado(f.querySelector('[type=submit]'), 'Entrando…', async () => { try { await auth('login', { email: correo, password: clave }); await adentro(el, ctx); } catch (x) { if (x.code === 'confirmar') { guarda({ correo, clave }); location.hash = '#entrar-revisa'; brindis('Primero confirma tu correo'); return; } if (x.status === 400) di(f, 'clave', `${x.message} Si nunca creaste cuenta en Oddsy, ${c.google ? 'entra con Google o ' : ''}créala abajo.`); else avisa(f, x.message); } });
     });
   },
   crear: (el, ctx, c, { n }) => asistente(el, ctx, c, { modo: 'crear', lista: ['clave', 'quien', 'edad', 'imagen'], pide: n }),
