@@ -1,7 +1,7 @@
 // Señales en sombra (lib/shadow.mjs): fotos previas al partido, calificación, lectura de la IA e informe. Sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, AI_MODEL, AI_FALLBACKS, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
+import { injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, descansan, AI_MODEL, AI_FALLBACKS, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
 
 const now = Date.parse('2026-12-26T23:00:00Z'), start = '2026-12-27T00:00:00.000Z';
 const g = { id: 'g1', start, status: { state: 'pre' }, home: { id: '1', name: 'Hawks' }, away: { id: '2', name: 'Hornets' }, lastFive: { home: [{ result: 'W', score: '129-102' }], away: [] }, starters: null };
@@ -141,4 +141,37 @@ test('informe: ausencias por estado, IA contra modelo, veredictos y deriva', () 
   const few = shadowReport({ ai: ai.slice(0, 20), picks }, { now });
   assert.ok(few.forecast.n < REPORT.minN && !few.forecast.better); // con pocos picks nunca es candidata
   assert.deepEqual(shadowReport({}, { now }).status, []);
+});
+
+test('ai_call: cada intento queda anotado, también el que falla, con la espera que pide Google', async () => {
+  const filas = [], anota = (c) => filas.push(c);
+  const g429 = new Response(JSON.stringify({ error: { details: [{ '@type': 'QuotaFailure' }, { retryDelay: '34.2s' }] } }), { status: 429 });
+  const fetch = async (url, o) => (url.includes(AI_MODEL) ? g429 : gemini({ [second]: 503, [third]: good })(url, o));
+  assert.equal((await askGemini([], { key: 'k', fetch, anota })).model, third);
+  assert.deepEqual(filas.map((c) => [c.model, c.status, c.waitS]), [[AI_MODEL, '429', 35], [second, '503', null], [third, 'ok', null]]);
+  const seen = [];
+  await askGemini([], { key: 'k', saltar: new Set([AI_MODEL]), fetch: gemini({ [second]: good }, seen) });
+  assert.deepEqual(seen, [second]); // el que descansa no gasta cupo
+});
+
+test('ai_call: un modelo con 429 descansa su plazo, el doble cada vez que repite, y una buena lo despierta', () => {
+  const c = (min, status, waitS = null, model = 'a') => ({ model, status, waitS, at: new Date(now - min * 60_000).toISOString() });
+  const d = (...cs) => [...descansan(cs, now)];
+  assert.deepEqual(d(c(4, '429')), ['a']);
+  assert.deepEqual(d(c(6, '429')), []);
+  assert.deepEqual(d(c(6, '429', 600)), ['a']);
+  assert.deepEqual(d(c(9, '429'), c(20, '429')), ['a']);
+  assert.deepEqual(d(c(1, 'ok'), c(2, '429'), c(3, '429')), []);
+  assert.deepEqual(d(c(1, '503'), c(1, '429', null, 'b')), ['b']);
+});
+
+test('ai_call: el tope del día cuenta intentos; sin la tabla cuenta lecturas y no guarda nada', async () => {
+  const llenas = Array.from({ length: AI_LIMITS.callsPerDay }, () => ({ model: AI_MODEL, status: '503', at: new Date(now).toISOString() }));
+  assert.match((await runShadowTick(world({ db: { aiCallsSince: async () => llenas } }).deps, { now })).ai.skipped, /tope/);
+  const filas = [], db = { aiCallsSince: async () => llenas.slice(1), insertAiCalls: async (r) => filas.push(...r) };
+  const falla = async (p, { anota }) => { anota({ model: AI_MODEL, status: '503' }); throw new Error('Gemini 503'); };
+  assert.deepEqual((await runShadowTick(world({ db, deps: { ask: falla } }).deps, { now })).ai, { error: 'Gemini 503' });
+  assert.equal(filas.length, 1);
+  const sin = world({ db: { aiCallsSince: async () => { throw new Error('404'); }, insertAiCalls: async () => assert.fail('no hay tabla') } });
+  assert.deepEqual((await runShadowTick(sin.deps, { now })).ai, { read: 1, players: 1 });
 });

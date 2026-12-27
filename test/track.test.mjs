@@ -256,6 +256,6 @@ test('señales en vivo guardadas en state.live por cuarto, una vez, y liveRows p
   assert.ok(t.state.live[2][0] > 0 && t.state.live[2][0] < 1);
   const w = evaluateSelection(side({ side: 'away' }), game({ period: 3, clock: 720, winProb: 0.7 }), 0);
   assert.deepEqual(w.state.live[2], [0.3, 0.5]);
-  assert.deepEqual(liveRows({ ...s, status: 'cumplida', state: b.state }), [{ market: 'prop', stat: 'pts', q: 1, p, f, hit: true }]);
+  assert.deepEqual(liveRows({ ...s, status: 'cumplida', state: b.state }), [{ id: `${s.gameId}:prop:pts:${s.athleteId}:Over:${s.line}:1`, league: s.league, gameId: s.gameId, gameStart: s.gameStart, market: 'prop', stat: 'pts', side: 'Over', line: s.line, q: 1, p, f, hit: true }]);
   assert.deepEqual(liveRows({ ...s, status: 'anulada', state: b.state }), []);
 });

@@ -14,6 +14,7 @@ import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { runShadowTick, getShadowReport, shadowDeps } from './lib/shadow.mjs';
+import { runVigia, ultimaVigia, vigiaDeps } from './lib/vigia.mjs';
 import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
 import { parseBody } from './lib/chat.mjs';
@@ -255,7 +256,7 @@ async function picklogRoute(req, res, url) {
   if (job === 'warm') { const w = await warm(); return json(res, 200, { ...w, v2: await tickCalor({ db: dbFromEnv(), left }) }); } // precalentado (cron cada 30 min)
   if (job !== 'tick' && job !== 'learn') throw espn.httpError(404, 'No encontrado');
   const r = await picklog()[job]();
-  json(res, 200, job === 'tick' ? { ...r, v2: await tickJuego({ db: dbFromEnv(), left }) } : r);
+  json(res, 200, job === 'tick' ? { ...r, v2: await tickJuego({ db: dbFromEnv(), left }), vigia: left() ? await runVigia(vigiaDeps(dbFromEnv())).catch((err) => ({ error: err.message })) : null } : r);
 }
 
 // Oddsy 2.0: datos públicos (/api/app/*, lib/app2) y lo de cada persona (/api/cuenta/*, lib/cuenta; siempre no-store).
@@ -325,6 +326,7 @@ async function health() {
     db: dbOk === null ? 'sin configurar' : dbOk ? 'ok' : 'caída',
     dbMs: db ? Date.now() - t0 : null,
     model: modelDegraded() ? 'sin lo aprendido (valores por defecto)' : 'ok',
+    vigia: await ultimaVigia(db), // formato de ESPN y mercados que dejaron de cumplir (lib/vigia.mjs); no cambia status
     sources,
   };
 }

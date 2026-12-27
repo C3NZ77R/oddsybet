@@ -116,3 +116,21 @@ test('suelta el candado aunque falle la base de datos', async () => {
   await assert.rejects(runTick({ db, push: pusher(), liveGame: async () => null, now: NOW }));
   assert.deepEqual(db.log.at(-1), ['releaseLease']);
 });
+
+test('al resolverse, lo dicho en vivo se copia a live_log una vez por jugada y sin nada de la persona; sin la tabla sigue igual', async () => {
+  const con = (id) => bet(id, 'g1', { selections: [{ ...bet(id, 'g1').selections[0], league: 'nba', state: { live: { 1: [0.62, 0.25], 2: [0.71, 0.5] } } }] });
+  const fin = async () => live({ id: 'g1', state: 'post', pts: 30 });
+  const db = memDb([con('b1'), con('b2')]), filas = [];
+  db.saveLive = async (rows) => { filas.push(...rows); };
+  await runTick({ db, push: pusher(), liveGame: fin, now: NOW });
+  assert.deepEqual(filas.map((r) => [r.id, r.p, r.hit]), [['g1:prop:pts:9:Over:24.5:1', 0.62, true], ['g1:prop:pts:9:Over:24.5:2', 0.71, true]]);
+  assert.doesNotMatch(JSON.stringify(filas), /b1|b2|fcm|device/i);
+  await runTick({ db, push: pusher(), liveGame: fin, now: NOW });
+  assert.equal(filas.length, 2); // ya cerradas: no se repiten
+  for (const saveLive of [undefined, async () => { throw new Error('404'); }]) {
+    const sin = Object.assign(memDb([con('b1')]), { saveLive }), push = pusher();
+    await runTick({ db: sin, push, liveGame: fin, now: NOW });
+    assert.equal(sin.store.get('b1').selections[0].status, 'cumplida');
+    assert.equal(push.sent.length, 1);
+  }
+});
