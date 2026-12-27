@@ -1,6 +1,7 @@
 // Este celular: su identidad ante /api/track/* (la misma que guarda la versión anterior en public/track.js, clave
 // 'oddsy.track') y el permiso de notificaciones. No es la cuenta: los avisos llegan al celular que los pidió, con o sin sesión.
 //   soporte() → 'ok' (se pueden activar o ya lo están) · 'instala' (iPhone: solo con la app en la pantalla de inicio) · 'negado' · 'no'
+//               · 'app' (la app de Android: todavía no recibe notificaciones; harían falta las de Firebase)
 //   listo() → este celular ya recibe notificaciones · await activa() · await pide('POST', 'avisos', {…}) · await prueba()
 const K = 'oddsy.track';
 const lee = () => { try { const t = JSON.parse(localStorage.getItem(K) || 'null'); return t?.deviceId && t?.secret ? t : null; } catch { return null; } };
@@ -14,6 +15,7 @@ function guarda(t) {
 const ios = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const instalada = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 export function soporte() {
+  if (globalThis.oddsyApp) return 'app';
   if (ios() && !instalada()) return 'instala'; // en iPhone las notificaciones solo existen en la app instalada (iOS 16.4 o más)
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'no';
   return Notification.permission === 'denied' ? 'negado' : 'ok';

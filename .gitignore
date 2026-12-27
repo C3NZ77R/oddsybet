@@ -6,7 +6,5 @@ node_modules
 *.tgz
 .cache/
 *.keystore
-android/*
-!android/twa-manifest.json
 .lighthouseci
 test/visual/*.actual.png

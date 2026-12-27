@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="negro">#000000</color>
+    <!-- Los fondos de la web (meta theme-color, public/v2/js/entrada.js) -->
+    <color name="fondo">#F4F6F8</color>
+</resources>

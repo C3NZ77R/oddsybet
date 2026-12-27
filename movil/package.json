@@ -1,0 +1,20 @@
+{
+  "name": "oddsy-movil",
+  "version": "3.0.0",
+  "versionCode": 300,
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepara": "node prepara.mjs",
+    "apk": "node apk.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

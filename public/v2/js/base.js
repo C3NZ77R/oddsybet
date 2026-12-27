@@ -9,11 +9,15 @@ export const h = (t, ...v) => new Html(t.reduce((a, s, i) => a + s + (i < v.leng
 
 // ── datos del servidor (/api/app/<nombre>, lib/app2) ──
 // datos('jugadas') · datos('partido', { liga: 'epl', id: '740123' }) → promesa. La misma petición se comparte 60 s (fresco: true la repite).
-const cache = new Map(), VIDA = 60_000;
+// En la app de Android, nativa.js pone copias(url, baja, fresco): muestra lo último guardado mientras llega lo nuevo.
+const cache = new Map(), VIDA = 60_000; let copias = null;
+export const usaCopias = (f) => { copias = f; };
+export const renueva = (url, d) => { cache.set(url, { t: Date.now(), p: Promise.resolve(d) }); };
 export function datos(n, q = null, { fresco = false, vida = VIDA } = {}) {
   const url = `/api/app/${n}${q ? `?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== ''))}` : ''}`, ya = cache.get(url);
   if (ya && !fresco && Date.now() - ya.t < vida) return ya.p;
-  const p = fetch(url, fresco ? { cache: 'no-cache' } : {}).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'No pudimos cargar los datos.'), { status: r.status }); return d.data; }).catch((e) => { cache.delete(url); throw e.status ? e : Object.assign(new Error('Sin conexión. Revisa tu internet e intenta de nuevo.'), { red: true }); });
+  const baja = () => fetch(url, fresco ? { cache: 'no-cache' } : {}).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'No pudimos cargar los datos.'), { status: r.status }); return d.data; }).catch((e) => { throw e.status ? e : Object.assign(new Error('Sin conexión. Revisa tu internet e intenta de nuevo.'), { red: true }); });
+  const p = (copias ? copias(url, baja, fresco) : baja()).catch((e) => { cache.delete(url); throw e; });
   cache.set(url, { t: Date.now(), p }); if (cache.size > 80) cache.delete(cache.keys().next().value); return p;
 }
 // Pieza para cuando algo no cargó: h`${noCargo(e)}` y un botón [data-reintenta] que la pantalla escucha.

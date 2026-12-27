@@ -4,7 +4,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "bet.oddsy.app",
-      "sha256_cert_fingerprints": ["52:0B:4D:5E:29:C6:22:F1:30:D7:8A:E3:B9:DE:2B:6B:DD:F7:CB:5D:22:EE:53:13:1D:F1:61:0D:B8:72:73:87"]
+      "sha256_cert_fingerprints": ["DC:D0:74:05:23:0B:D4:EE:3B:37:FA:77:4B:42:E4:BF:4C:E2:08:43:B8:E8:59:B3:FF:F8:54:D3:F6:7D:81:C1", "52:0B:4D:5E:29:C6:22:F1:30:D7:8A:E3:B9:DE:2B:6B:DD:F7:CB:5D:22:EE:53:13:1D:F1:61:0D:B8:72:73:87"]
     }
   }
 ]

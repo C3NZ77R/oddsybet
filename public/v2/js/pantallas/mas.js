@@ -21,7 +21,7 @@ export const hasta = (t) => `${new Intl.DateTimeFormat('es-CO', { timeZone: 'Ame
 
 // ── la cuenta ──
 const yoHtml = (sesion) => { const y = sesion.yo;
-  if (!sesion.sabida) return h`<div class="tuyo"></div>`;
+  if (!sesion.sabida) return navigator.onLine === false ? h`<div class="tuyo sin"><h2>Sin conexión</h2><p>Tu cuenta aparece aquí cuando vuelva el internet.</p></div>` : h`<div class="tuyo"></div>`;
   if (!y) return h`<div class="tuyo sin"><h2>Tu racha, tus gemas y tu perfil</h2><p>Con una cuenta gratis se guardan y te siguen a cualquier celular.</p><div class="botones"><a class="boton chico" href="#entrar-crear">Crear cuenta</a><a class="boton suave chico" href="#entrar">Ya tengo cuenta</a></div></div>`;
   if (!y.completo) return h`<a class="tuyo" href="#entrar-datos">${avatar(y, 72)}<span class="quien"><b>Te falta un paso</b><small>Termina tu perfil para predecir y ganar gemas.</small></span>${FLECHA}</a>`;
   return h`<a class="tuyo" href="#cuenta">${avatar(y, 72)}<span class="quien"><b>${y.apodo || y.nombre || y.username}</b><small>@${y.username}. Ver tu cuenta</small></span>${FLECHA}<span class="dos num"><span><b>${num(y.racha?.actual ?? 0)}</b>${(y.racha?.actual ?? 0) === 1 ? 'acierto seguido' : 'aciertos seguidos'}</span><span><b>${y.gemas?.infinitas ? '∞' : num(y.gemas?.saldo ?? 0)}</b>gemas</span></span></a>`; };
@@ -94,7 +94,7 @@ export function confirmaPausa(dias) {
 
 // ── instalar ──
 const ios = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const instalada = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const instalada = () => Boolean(self.oddsyApp) || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 async function instalar() {
   const p = self.oddsyInstala;
   if (p) { self.oddsyInstala = null; p.prompt(); const { outcome } = await p.userChoice.catch(() => ({})); if (outcome === 'accepted') brindis('Listo: Oddsy queda en tu pantalla de inicio'); return; }

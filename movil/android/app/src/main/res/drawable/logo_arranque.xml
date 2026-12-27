@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El aro de la pantalla de arranque. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeWidth="10.54" android:pathData="M36.27,54a17.73,17.73 0 1,1 35.46,0a17.73,17.73 0 1,1 -35.46,0Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="sweep" android:centerX="54" android:centerY="54">
+                <item android:offset="0" android:color="#FFA6E98F" />
+                <item android:offset="0.25" android:color="#FFF6A47C" />
+                <item android:offset="0.5" android:color="#FFD14B8F" />
+                <item android:offset="0.75" android:color="#FF2FE2C4" />
+                <item android:offset="1" android:color="#FFA6E98F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

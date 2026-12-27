@@ -1,0 +1,56 @@
+apply plugin: 'com.android.application'
+
+// La versión sale de movil/package.json. La llave de firma vive fuera del repo: ODDSY_FIRMA apunta al .properties
+// (storeFile, storePassword, keyAlias, keyPassword); si no está, el APK sale sin firmar.
+def ficha = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+def firma = new Properties()
+def dondeFirma = file(System.getenv('ODDSY_FIRMA') ?: "${System.getProperty('user.home')}/.oddsy-android/firma/firma.properties")
+if (dondeFirma.exists()) dondeFirma.withInputStream { firma.load(it) }
+
+android {
+    namespace = "bet.oddsy.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "bet.oddsy.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode ficha.versionCode
+        versionName ficha.version
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    androidResources {
+        // El mp4 va sin comprimir (ya viene comprimido y el reproductor lo pide por trozos).
+        noCompress += ['mp4']
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    signingConfigs {
+        if (firma.storeFile) {
+            release {
+                storeFile dondeFirma.toPath().parent.resolve(firma.storeFile).toFile()
+                storePassword firma.storePassword
+                keyAlias firma.keyAlias
+                keyPassword firma.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (firma.storeFile) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.browser:browser:$androidxBrowserVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

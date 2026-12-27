@@ -7,6 +7,7 @@ import { avatar } from './avatares.js';
 import { iniciaVotos } from './voto.js';
 import { iniciaAvisos } from './avisos.js';
 import { enPausa } from './pausa.js';
+const nativa = self.oddsyApp ? await import('./nativa.js').catch((e) => { console.error(e); }) : null; // app de Android: antes de pedir datos
 
 const NOMBRES = ['hoy', 'partido', 'predice', 'jugadores', 'jugador', 'registro', 'tenis', 'casas', 'avisos', 'mias', 'rachas', 'preguntar', 'bienvenida', 'mas', 'entrar', 'cuenta', 'gemas', 'video', 'estrella', 'ranking', 'pausa'];
 const NAV = { partido: 'hoy', estrella: 'hoy', ranking: 'predice', jugador: 'jugadores', video: 'gemas', rachas: 'mas', tenis: 'mas', casas: 'mas', registro: 'mas', gemas: 'mas', cuenta: 'mas', entrar: 'mas', avisos: 'mas', bienvenida: 'mas' };
@@ -23,7 +24,8 @@ function marca(n) {
 ancho.addEventListener('change', () => marca(ruta().n));
 // La portada conserva el título del HTML: es el que Google muestra, y él entra siempre por la bienvenida.
 const portada = document.title, PORTADA = new Set(['hoy', 'bienvenida']);
-async function pinta() {
+async function pinta(igual) { // igual: la misma pantalla con datos nuevos (nativa.js), sin mover el foco
+  igual = igual === true;
   let { n, param } = ruta();
   if (!LIBRES.has(n) && enPausa()) n = 'pausa';
   else if (!estado.get('mayor') && !LIBRES.has(n)) { location.replace('#bienvenida'); return; } // antes de cualquier jugada, confirmar la mayoría de edad
@@ -33,7 +35,7 @@ async function pinta() {
     const m = (await import(`./pantallas/${n}.js`)).default; if (t !== turno) return;
     const caja = document.createElement('div'); caja.className = `p-${n}`; el.replaceChildren(caja); // vacía, el css muestra «Cargando…»
     const s = await m.render(caja, { param, estado, sesion, ir: (x) => { location.hash = x; } }); if (t !== turno) { if (typeof s === 'function') s(); return; }
-    salir = typeof s === 'function' ? s : null; document.title = PORTADA.has(n) ? portada : `${typeof m.titulo === 'function' ? m.titulo(param) : m.titulo} · Oddsy Bet`; scrollTo(0, 0); el.focus({ preventScroll: true });
+    salir = typeof s === 'function' ? s : null; document.title = PORTADA.has(n) ? portada : `${typeof m.titulo === 'function' ? m.titulo(param) : m.titulo} · Oddsy Bet`; if (!igual) { scrollTo(0, 0); el.focus({ preventScroll: true }); }
   } catch (e) {
     if (t !== turno) return; console.error(e);
     el.innerHTML = h`<div class="cargando"><div><h2>No se pudo abrir esta pantalla</h2><p class="mudo">${e?.status || e?.red || e?.code === 'red' ? e.message : 'Vuelve a intentarlo.'}</p><p class="botones"><button type="button" class="boton" data-otra>Reintentar</button><a class="boton suave" href="#hoy">Ir a Hoy</a></p></div></div>`;
@@ -64,7 +66,8 @@ sesion.al(async () => {
   try { const r = await manda('visita'); try { localStorage.setItem('oddsy2.visita', k); } catch { /* igual */ } sesion.saldo(r.saldo); if (r.sumo > 0 && !sesion.yo?.gemas?.infinitas) brindis(`+${r.sumo} gemas por entrar hoy`); } catch { /* mañana será */ } finally { visitando = false; }
 });
 iniciaVotos(); iniciaAvisos();
-pinta();
+nativa?.inicia({ repinta: () => pinta(true), ruta });
+pinta(); nativa?.lista();
 // Si la red o el servidor fallan no se sabe quién es: se vuelve a preguntar al volver la red y, si no, cada vez más espaciado.
 let otraVez, espera = 5000;
 const pregunta = () => { clearTimeout(otraVez); if (sesion.sabida) return; sesion.carga().then(() => { if (!sesion.sabida) { otraVez = setTimeout(pregunta, espera); espera = Math.min(espera * 2, 60_000); } }, (e) => console.error(e)); };

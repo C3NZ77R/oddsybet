@@ -372,6 +372,26 @@ test('auth: sin SITE_URL, un Host inventado no cambia a dónde lleva el enlace d
   for (const h of [{ host: 'malo.example' }, { host: 'oddsybet.vercel.app', 'x-forwarded-host': 'malo.example' }, { host: 'localhost.malo.example' }, {}]) assert.equal(await vuelve(h), 'https://oddsybet.vercel.app/api/auth/callback?next=google');
 });
 
+test('auth: la app de Android vuelve por su propia dirección y, si el celular la abre en el navegador, el código regresa a la app', async () => {
+  const { sb, get, post } = arma(), app = { 'user-agent': 'Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile OddsyApp/1' }, chrome = { 'user-agent': 'Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile' }, pc = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0)' };
+  const g = await get('google', '', undefined, app), suyas = cookieHeader(jar(g.cookies));
+  assert.equal(new URL(g.location).searchParams.get('redirect_to'), 'https://oddsybet.vercel.app/api/auth/callback/app?next=google');
+  assert.equal(new URL((await get('google', '', undefined, chrome)).location).searchParams.get('redirect_to'), 'https://oddsybet.vercel.app/api/auth/callback?next=google', 'la web sigue igual');
+  // El navegador no tiene el verificador: no gasta el código, lo devuelve a la app.
+  const q = sb.google('ana@correo.co', new URL(g.location).searchParams.get('code_challenge')), n = sb.calls.length;
+  const ida = await get('callback/app', '', q, chrome);
+  assert.deepEqual([ida.status, ida.location, ida.cookies], [302, `/abrir-app.html?next=google&code=${q.get('code')}`, undefined]); assert.equal(sb.calls.length, n);
+  assert.equal((await get('callback/app', '', new URLSearchParams({ next: 'https://malo.example', code: '"><script>' }), chrome)).location, '/abrir-app.html?next=google&error=1');
+  assert.equal((await get('callback-app', '', new URLSearchParams({ next: 'google', error: 'x' }), app)).location, '/#entrar-error-google', 'el nombre con que llega en Vercel');
+  const vuelta = await get('callback/app', suyas, q, app);
+  assert.equal(vuelta.location, '/#entrar-listo'); assert.ok(jar(vuelta.cookies)['__Host-oddsy_at']);
+  // Con el verificador vencido la app dice que falló, no se manda a sí misma; y un correo abierto en el computador lo explica.
+  assert.equal((await get('callback/app', '', q, app)).location, '/#entrar-error-google');
+  assert.equal((await get('callback/app', '', new URLSearchParams({ next: 'confirm', code: 'abcdefgh123' }), pc)).location, '/#entrar-confirmado-otro');
+  await post('signup', alta(), '', '1.2.3.4', app);
+  assert.ok(sb.calls.some((c) => c.startsWith('POST /auth/v1/signup?redirect_to=https%3A%2F%2Foddsybet.vercel.app%2Fapi%2Fauth%2Fcallback%2Fapp%3Fnext%3Dconfirm')));
+});
+
 test('auth: entrar con Google sin perfil → completarlo (+18) lo pone en el token; la fecha no se cambia después', async () => {
   const { sb, post, get, google } = arma();
   const cookies = await google('g@gmail.com'), id = sb.usuario('g@gmail.com').id;

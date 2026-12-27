@@ -1,22 +1,62 @@
 # Oddsy en Android
 
-La app de Android es una TWA (Trusted Web Activity) generada con Bubblewrap desde `android/twa-manifest.json`: Chrome abre
-`oddsybet.vercel.app` a pantalla completa, sin barra de dirección, verificada por `public/.well-known/assetlinks.json`.
-Todo lo que se despliega en Vercel llega a la app sin publicar una versión nueva en Google Play.
+La app (`movil/`) es un proyecto Android con Capacitor. Las pantallas viajan **dentro del APK** y solo los datos van a la red,
+así que abre sin cargar una página. Usa la misma dirección de la web (`https://oddsybet.vercel.app`, `server.hostname`):
+la cuenta, las cookies y las reglas del servidor son exactamente las mismas.
 
-## Publicar una versión
+| Qué | Dónde |
+|---|---|
+| Arranque, logo y enlaces que abren la app | `MainActivity.java` |
+| Qué sale del celular, qué va a la red y qué abre afuera | `Navegador.java`, `Afuera.java`, `Rutas.java` |
+| Las pantallas y su actualización | `Paquete.java` |
+| Lo que la página le pide a la app | `OddsyPlugin.java` y `public/v2/js/nativa.js` |
 
-1. Guardar en los secretos del repo (Settings → Secrets and variables → Actions):
-   - `ANDROID_KEYSTORE_BASE64`: `base64 -w0 oddsy.keystore`
-   - `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_PASSWORD`
-2. Actions → **App de Android** → Run workflow, con la versión visible (p. ej. `2.1.0`).
-3. Descargar el artefacto `oddsy-android-<versión>` (`.aab` y `.apk` firmados) y subir el `.aab` a Play Console.
+La página sabe que está en la app por `self.oddsyApp` (`OddsyApp/1` en el user agent, `public/v2/js/entrada.js`).
 
-El `versionCode` sale del número de corrida + 100: nunca se repite. Solo hace falta una versión nueva en Play cuando cambia
-`twa-manifest.json` (íconos, accesos directos, `share_target`, colores): el resto llega con cada despliegue.
+## Se actualiza sola
 
-Íconos: `node scripts/make-icons.mjs` genera los normales, los maskable (purpose `maskable` aparte), el monocromo de
-Android 13+, el ícono chico de los avisos (`badge-96.png`) y uno por acceso directo.
+Cada despliegue de la web deja `/app.json` (`scripts/build.mjs`) con la versión y la huella de cada archivo. La app la mira al
+abrir, baja por detrás lo que cambió, comprueba las huellas y lo usa la próxima vez que se abre. Si una versión no logra abrir
+tres veces seguidas, vuelve a la que trae el APK. Los videos nuevos no se bajan: se ven por la red.
+
+Un APK nuevo solo hace falta si cambia algo de `movil/android` (ícono, permisos, plugins). Si `nativa.js` empieza a necesitar
+algo que los APK instalados no tienen, se sube `NATIVA` en `scripts/build.mjs` y en `Paquete.java`: los viejos se quedan en su
+última versión buena.
+
+## Compilar
+
+Con Java 21, el kit de Android (plataforma 37) y la llave:
+
+```
+cd movil && npm ci
+node apk.mjs
+```
+
+Deja en `movil/salida/` el `.apk` (para instalar a mano) y el `.aab` (para Google Play). La versión y el `versionCode` están en
+`movil/package.json`: el código sube en cada APK que se reparta. También se puede compilar en GitHub: Actions → **App de
+Android** → Run workflow.
+
+## La llave de firma
+
+Vive fuera del repositorio, en `~/.oddsy-android/firma/` (`oddsy.keystore` y `firma.properties`; otra ruta con
+`ODDSY_FIRMA`). **Hay que guardar una copia de esa carpeta en otro lugar**: sin ella, quien instaló el APK a mano no puede
+actualizar. En Play, además, Google firma con una llave suya: su huella SHA-256 (Play Console → Integridad de la app) se agrega
+a `public/.well-known/assetlinks.json`.
+
+Para GitHub Actions: secretos `ANDROID_KEYSTORE_BASE64` (`base64 -w0 oddsy.keystore`) y `ANDROID_KEYSTORE_PASSWORD`.
+
+## Entrar con Google
+
+Google no deja entrar desde un WebView: la app abre el ingreso en una pestaña del navegador y vuelve por
+`/api/auth/callback/app`, la única dirección de la web que Android le entrega a la app (App Link). El código solo sirve en la
+app, que guarda el verificador (PKCE). Si el celular no reconoce el enlace, `public/abrir-app.html` la abre con un botón.
+
+## Lo que falta
+
+- **Notificaciones con la app cerrada**: un WebView no recibe Web Push. Hace falta un proyecto de Firebase y que
+  `lib/push.mjs` mande por ahí a los celulares con la app. Mientras tanto la app lo dice y los avisos se revisan al abrir.
+- **iPhone**: el mismo proyecto sirve (`npx cap add ios`), con las partes nativas en Swift. Se compila en un Mac o en un
+  servicio con Mac, con una cuenta de Apple Developer.
 
 ## Política de Google Play para contenido de apuestas
 
@@ -36,20 +76,3 @@ relacionado con apuestas. Lo que la app ya cumple y lo que hay que hacer en la c
 
 Antes de cada envío conviene revisar la página vigente de la política («Real-Money Gambling, Games, and Contests») porque
 cambia; esta tabla es un punto de partida, no asesoría legal.
-
-## ¿Pasar de TWA a Capacitor?
-
-| | TWA (hoy) | Capacitor |
-|---|---|---|
-| Actualizaciones | Al desplegar en Vercel, al instante | Web al instante (si carga remoto); lo nativo, con versión en Play |
-| Widgets en la pantalla de inicio | No | Sí, con código nativo (Kotlin) por widget |
-| Avisos | Web Push de Chrome (canales por sitio) | Firebase Cloud Messaging con canales propios por tipo de aviso |
-| Peso y mantenimiento | ~1 MB, sin código nativo | Proyecto Android completo, plugins y Gradle que mantener |
-| Requisitos | Chrome instalado (casi siempre) | Ninguno |
-
-Recomendación: seguir con la TWA mientras lo que se necesite quepa en la web. Las preferencias de avisos por tipo y las
-horas de silencio ya se aplican en el servidor (tick), y eso cubre la mayor parte de lo que darían los canales nativos.
-Capacitor vale la pena el día que se quiera un widget con el marcador en vivo o la apuesta seguida en la pantalla de
-inicio: ahí la TWA no llega. El paso sería un proyecto Capacitor que carga `oddsybet.vercel.app` (server.url), el plugin
-de push con FCM en el servidor (`lib/push.mjs` mandaría por FCM a los celulares nativos y por Web Push al resto) y un
-widget nativo que lea `/api/track/bets`.

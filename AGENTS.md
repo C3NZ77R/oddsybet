@@ -17,6 +17,7 @@ una sola dependencia en producción. Lo público para IA y buscadores está en `
 - `lib/app2/`: los datos que usan las dos. `docs/oddsy-2.md` dice cómo se calculan.
 - `server.mjs`: todas las rutas. En Vercel entra por `api/**/[...path].mjs`; no agregues funciones (el plan admite 12).
 - `public/clasica.html`: la versión anterior. No se indexa.
+- `movil/`: la app de Android, con las pantallas de `public/` adentro (`docs/android.md`). Lo que hagas en la web le llega sola al publicar.
 
 ## Reglas que no se negocian
 

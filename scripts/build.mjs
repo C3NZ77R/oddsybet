@@ -5,18 +5,24 @@
 //   2. Minifica los módulos JS y las hojas (esbuild, sin juntar módulos: cada pantalla sigue cargándose aparte).
 //   3. Estampa en sw.js la versión (hash de public/) y la lista de precache, sin los videos: cada despliegue es un service
 //      worker nuevo con su propia caché, y la app pide «Actualizar» en vez de mezclar módulos de dos versiones.
+//   4. Escribe app.json: la versión y la huella de cada archivo. La app de Android (movil/) la lee para ponerse al día sola.
 // Reescribe archivos de public/ en su lugar: solo corre en Vercel (VERCEL=1) o con --force, nunca por accidente en local.
+// Con --dir=<carpeta> trabaja sobre una copia de public/ (movil/prepara.mjs).
 import { readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), COPIA = process.argv.find((a) => a.startsWith('--dir='))?.slice(6);
+const PUBLIC = COPIA ? path.resolve(COPIA) : path.join(RAIZ, 'public');
+// Lo que la app de Android tiene que saber hacer para esta web (Paquete.java, NATIVA). Sube solo si public/v2/js/nativa.js
+// empieza a pedirle algo que un APK ya instalado no tiene: esos se quedan en la versión que ya bajaron.
+const NATIVA = 1;
 const LINK = /^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm;
 // Lo que no va al precache: el propio sw.js, archivos de verificación, el texto de la licencia, los videos (pesan y el
-// service worker no los toca) y lo del anuncio, que sin red no sirve.
+// service worker no los toca), lo del anuncio, que sin red no sirve, y lo de la app de Android (app.json, abrir-app).
 // Tampoco lo que solo leen los buscadores (robots, llms, la clave de IndexNow) ni la imagen de los enlaces compartidos.
-export const SKIP = /^(sw\.js$|google[0-9a-f]{16}\.html$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|404\.html$|icons\/compartir\.png$|[\w-]+\.txt$)/;
+export const SKIP = /^(sw\.js$|google[0-9a-f]{16}\.html$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|404\.html$|app\.json$|abrir-app\.(html|js)$|icons\/compartir\.png$|[\w-]+\.txt$)/;
 // Las páginas de la app y los nombres de sus hojas juntas. vercel.json las guarda un año (llevan huella).
 export const PAGES = [{ html: 'index.html', core: 'v2' }, { html: 'clasica.html', core: 'bundle', views: 'views' }];
 const BUILT = /^css\/(v2|bundle|views)\.[0-9a-f]+\.css$/;
@@ -77,7 +83,7 @@ export function stampSw(sw, version, files) {
 }
 
 async function main() {
-  if (!process.env.VERCEL && !process.argv.includes('--force')) {
+  if (!process.env.VERCEL && !COPIA && !process.argv.includes('--force')) {
     console.log('build: solo corre en Vercel (o con --force): reescribe public/ en su lugar.');
     return;
   }
@@ -118,6 +124,10 @@ async function main() {
   for (const f of files) hash.update(f).update(await readFile(path.join(PUBLIC, f)));
   const version = hash.digest('hex').slice(0, 12);
   await writeFile(path.join(PUBLIC, 'sw.js'), stampSw(await read('sw.js'), version, files.filter((f) => f !== 'index.html'))); // index.html es '/'
+  const enApp = [...files, ...(await walk(PUBLIC)).filter((f) => f.startsWith('v2/video/'))].sort(), archivos = {};
+  for (const f of enApp) archivos[f] = createHash('sha256').update(await readFile(path.join(PUBLIC, f))).digest('hex');
+  const csp = JSON.parse(await readFile(path.join(RAIZ, 'vercel.json'), 'utf8')).headers.find((h) => h.source === '/(.*)').headers.find((h) => h.key === 'Content-Security-Policy').value;
+  await writeFile(path.join(PUBLIC, 'app.json'), JSON.stringify({ v: version, en: Date.now(), nativa: NATIVA, csp, archivos }));
   console.log(`build: versión ${version}, ${joined.size} hojas en ${made.join(', ') || '(ninguna)'}, ${files.length} archivos en el precache.`);
 }
 

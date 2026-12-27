@@ -1,7 +1,8 @@
 // Clásico y antes que todo (la CSP no deja scripts en línea): enlaces de la versión anterior, tema, lo que ya nos dijo en
-// ella y el service worker. Deja en self: oddsyTema (la usa «Más»), oddsyDestino (a dónde iba, para la bienvenida) y
-// oddsyInstala (el permiso del navegador para instalar la app).
+// ella y el service worker. Deja en self: oddsyTema (la usa «Más»), oddsyDestino (a dónde iba, para la bienvenida),
+// oddsyInstala (el permiso del navegador para instalar la app) y oddsyApp (true dentro de la app de Android, movil/).
 (() => {
+  self.oddsyApp = /\bOddsyApp\//.test(navigator.userAgent ?? '');
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
 
   // La versión anterior usaba #/liga/vista (enlaces compartidos, avisos del celular, el marcador de Betano): sigue viva en
@@ -25,7 +26,9 @@
   const oscuro = matchMedia('(prefers-color-scheme: dark)'), raiz = document.documentElement; let tema = mio.tema;
   const pinta = () => {
     if (tema === 'light' || tema === 'dark') raiz.dataset.theme = tema; else delete raiz.dataset.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', (tema === 'dark' || (tema !== 'light' && oscuro.matches)) ? '#000000' : '#f4f6f8');
+    const negro = tema === 'dark' || (tema !== 'light' && oscuro.matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', negro ? '#000000' : '#f4f6f8');
+    if (self.oddsyApp) self.Capacitor?.nativePromise?.('SystemBars', 'setStyle', { style: negro ? 'DARK' : 'LIGHT' })?.catch(() => {}); // la hora y la batería, legibles sobre ese color
   };
   self.oddsyTema = (t) => { tema = t; pinta(); };
   oscuro.addEventListener('change', pinta); pinta();
@@ -36,6 +39,7 @@
 
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); self.oddsyInstala = e; dispatchEvent(new Event('oddsy:instala')); });
   addEventListener('appinstalled', () => { self.oddsyInstala = null; dispatchEvent(new Event('oddsy:instala')); });
+  if (self.oddsyApp) return; // en la app las pantallas ya están en el celular y las copias las lleva nativa.js
   // Una copia guardada puede llegar antes que version.js: queda anotada.
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'copia') self.oddsyCopia = e.data.at ?? ''; });
   navigator.serviceWorker?.register('/sw.js').catch(() => {});

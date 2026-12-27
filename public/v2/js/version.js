@@ -5,14 +5,14 @@ import { h, hora, diaISO, fecha } from './base.js';
 
 const sw = () => navigator.serviceWorker;
 // Franja debajo de la cabecera, en el flujo (no tapa nada). Una por asunto.
-function franja(id, texto, boton, alTocar) {
+export function franja(id, texto, boton, alTocar) {
   let caja = document.querySelector('.franjas');
   if (!caja) { caja = document.createElement('div'); caja.className = 'franjas'; caja.setAttribute('role', 'status'); document.querySelector('main').prepend(caja); }
   let f = caja.querySelector(`[data-f="${id}"]`);
   if (!texto) { f?.remove(); return; }
   if (!f) { f = document.createElement('p'); f.dataset.f = id; caja.append(f); }
   f.innerHTML = h`<span>${texto}</span>${boton ? h`<button type="button" class="boton chico" data-si>${boton}</button>` : ''}<button type="button" class="ico" data-no aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
-  f.querySelector('[data-si]')?.addEventListener('click', (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Actualizando…'; alTocar(); });
+  f.querySelector('[data-si]')?.addEventListener('click', (e) => { e.currentTarget.disabled = true; if (id === 'version') e.currentTarget.textContent = 'Actualizando…'; alTocar(); });
   f.querySelector('[data-no]').addEventListener('click', () => f.remove());
 }
 
@@ -47,8 +47,9 @@ const copia = (at) => { // las respuestas viven 60 s en memoria (base.js): despu
 export function vigila() {
   const red = () => { if (!navigator.onLine) franja('red', 'Sin conexión: ves lo último que se guardó.'); };
   addEventListener('offline', red); red();
+  addEventListener('oddsy:copia', (e) => copia(e.detail)); // app de Android (nativa.js)
   addEventListener('online', () => { franja('red'); document.querySelector('#pantalla [data-otra], #pantalla [data-reintenta]')?.click(); });
-  if (!sw()) return;
+  if (!sw() || self.oddsyApp) return;
   sw().addEventListener('message', ({ data }) => {
     if (data?.type === 'copia') copia(data.at);
     else if (data?.type === 'open') { const u = new URL(data.url, location.origin); if (u.origin === location.origin && u.hash) location.hash = u.hash; }

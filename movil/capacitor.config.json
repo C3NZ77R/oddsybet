@@ -1,0 +1,10 @@
+{
+  "appId": "bet.oddsy.app",
+  "appName": "Oddsy",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "appendUserAgent": "OddsyApp/1",
+  "server": { "hostname": "oddsybet.vercel.app", "androidScheme": "https" },
+  "android": { "resolveServiceWorkerRequests": false },
+  "plugins": { "SystemBars": { "initialViewportFitValueHint": "cover" } }
+}

@@ -150,7 +150,7 @@ test('manifiesto: la entrada y los atajos abren pantallas que existen en la 2.0'
 test('build: una hoja para la 2.0, dos para la clásica, y ni un video en el precache', async () => {
   const { PAGES, SKIP, splitSheets, linkSheets } = await import('../scripts/build.mjs');
   assert.deepEqual(PAGES.map((p) => p.html), ['index.html', 'clasica.html']);
-  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json', 'anuncio.html', 'ads.txt']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
+  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json', 'anuncio.html', 'ads.txt', 'app.json', 'abrir-app.html', 'abrir-app.js']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
   const html = lee('public/index.html'), hojas = [...html.matchAll(/^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm)].map((m) => m[1]);
   assert.ok(hojas.length); assert.deepEqual(splitSheets(hojas), { core: hojas, views: [] });
   assert.equal((linkSheets(html, 'css/v2.abc.css', null).match(/rel="stylesheet"/g) ?? []).length, 1);

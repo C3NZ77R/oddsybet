@@ -5,6 +5,7 @@
   "functions": { "api/**/*.mjs": { "maxDuration": 60, "includeFiles": "{lib/**,data/**,docs/accuracy.json,docs/accuracy-bins.json,public/leagues.js,public/stats.js,public/betmath.js,public/live.js,public/quiet.js,public/betano.js,public/picktext.js,public/v2/js/calificar.js}" } },
   "rewrites": [
     { "source": "/p/:path*", "destination": "/api/og?path=:path*" },
+    { "source": "/api/auth/callback/app", "destination": "/api/auth/callback-app" },
     { "source": "/pronosticos/:resto*", "destination": "/api/web?ruta=/pronosticos/:resto*" },
     { "source": "/partido/:resto*", "destination": "/api/web?ruta=/partido/:resto*" },
     { "source": "/guias/:resto*", "destination": "/api/web?ruta=/guias/:resto*" },
