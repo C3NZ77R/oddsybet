@@ -14,7 +14,7 @@ import { getRankings, getPlayer } from './lib/tennis.mjs';
 import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { runShadowTick, getShadowReport, shadowDeps } from './lib/shadow.mjs';
-import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
+import { conLoDicho, picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
 import { parseBody } from './lib/chat.mjs';
 import { rateOk } from './lib/ratelimit.mjs';
@@ -105,7 +105,10 @@ const ROUTES = {
   '/api/picks': async (url) => {
     const league = leagueParam(url), date = param(url, 'date', RX.date);
     const [model, book] = [await currentModel(), await betanoBook()]; // con lo que aprendió el registro de picks
-    return short(await getPicks(league, { date, model, book }), book?.failed || modelDegraded());
+    const r = await getPicks(league, { date, model, book }), db = dbFromEnv();
+    // Lo ya jugado muestra lo que se dijo ese día; si el registro no carga, esos partidos salen sin pronóstico, no con otro.
+    const data = db ? await conLoDicho(db, league, r.data).catch(() => null) : r.data;
+    return short({ ...r, data: data ?? r.data.map((g) => (g.fin ? { ...g, picks: [] } : g)) }, book?.failed || modelDegraded() || !data);
   },
   '/api/accuracy': async () => ({ source: 'oddsy', data: getAccuracy() }),
   // «Cuando Oddsy dice X %, acertó Y %»: deciles del backtest publicado (docs/accuracy-bins.json); null sin datos de la liga.

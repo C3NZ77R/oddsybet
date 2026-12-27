@@ -69,7 +69,7 @@ export function propCase({ vals = [], line, side, stat = '', season, h2h, loc, m
     const seq = hitSeq(l10, line, side), streak = run(seq, good);
     const head = under(side) ? `${good ? 'Quedó' : 'Solo quedó'} por debajo de ${r1(line)}` : `${good ? 'Superó' : 'Solo superó'} ${r1(line)}`;
     const tail = streak >= 3 ? (good ? `, y viene de ${streak} seguidos` : `, y falló los últimos ${streak}`) : '';
-    return `${head} en ${r.hits} de sus últimos ${l10.length} (promedio ${r1(summarize(l10).avg)})${tail}`;
+    return `${head} en ${r.hits} de sus últimos ${r.n - r.pushes} (promedio ${r1(summarize(l10).avg)})${tail}`;
   });
 
   // 2. Temporada actual.
@@ -84,7 +84,7 @@ export function propCase({ vals = [], line, side, stat = '', season, h2h, loc, m
   // 4. Local o visita, como el próximo partido.
   if (loc) {
     const xs = fin(loc.vals).slice(0, 10);
-    split('loc', xs, CASE.loc.n, CASE.loc.hi, (good, r) => `De ${loc.where === 'home' ? 'local' : 'visitante'} ${verb(side, !good)} en ${r.hits} de sus últimos ${xs.length}`, 0.6);
+    split('loc', xs, CASE.loc.n, CASE.loc.hi, (good, r) => `De ${loc.where === 'home' ? 'local' : 'visitante'} ${verb(side, !good)} en ${r.hits} de sus últimos ${r.n - r.pushes}`, 0.6);
   }
 
   // 5. Defensa rival (Opp Rank): el tercio generoso o tacaño, ya relativo al lado; más peso cuanto más extremo.

@@ -114,10 +114,10 @@ export function predict(sport, prev, games, { lg = { sport }, extra = [] } = {})
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      [cut, ratings] = [c, poolRatings(lg, [sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, ...extra], { asOf: c, ...(centers && { centers }) })];
+      [cut, ratings] = [c, poolRatings(lg, [sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, ...extra], { asOf: c, league: lg.id, ...(centers && { centers }) })];
     }
     out.push({ id: g.id, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore, points: g.homeScore + g.awayScore,
-      model: tuneSoccer(expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral }), lg.id) });
+      model: tuneSoccer(expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, league: lg.id }), lg.id) }); // league: la WNBA tiene su σ y su encogimiento
   }
   return out;
 }
@@ -135,8 +135,8 @@ export function settle(key, s, { homeScore: h, awayScore: a }) {
     case 'dc': return { 'Local o empate': m >= 0, 'Local o visitante': m !== 0, 'Empate o visitante': m <= 0 }[s.name];
     case 'spread': case 'rl': return side * m + s.line === 0 ? null : side * m + s.line > 0;
     case 'ou': return over(h + a);
-    case 'ou_home': return over(h);
-    case 'ou_away': return over(a);
+    case 'ou_home': case 'pts_home': return over(h);
+    case 'ou_away': case 'pts_away': return over(a);
     case 'btts': return (h > 0 && a > 0) === (s.name === 'Sí');
     default: return undefined;
   }
@@ -405,7 +405,13 @@ async function main(args) {
       const lg = leagueById(id);
       const extra = [];
       for (const w of sport === 'soccer' ? lg.with ?? [] : []) extra.push([...(await getPastSeason(w, 2)).results, ...(await getPastSeason(w, 1)).results]);
-      runs.push({ id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results, { lg, extra }) });
+      const run = { id, sport, group: sport, season: test.season, prev: prev.results, preds: predict(sport, prev.results, test.results, { lg, extra }) };
+      // Básquet: el acierto histórico sale también de la temporada anterior entera (con la de antes como historia).
+      if (sport === 'basketball') {
+        const antes = await getPastSeason(id, 3).catch(() => null);
+        if (antes?.results.length) run.old = { season: prev.season, preds: predict(sport, antes.results, prev.results, { lg }) };
+      }
+      runs.push(run);
     } catch (err) {
       console.error(`${id}: ${err.message}`);
       process.exitCode = 1;
@@ -415,6 +421,8 @@ async function main(args) {
     console.error(`ESPN respondió ${espn.blocked} tras 4 intentos: se detuvo sin pedir más. Lo bajado quedó en .cache/espn/;`
       + ' volver a correr más tarde reanuda desde ahí.');
   }
+  // La calibración que saldría hoy: solo se imprime. Antes el básquet se medía con ella y la WNBA con la de la NBA, así que lo
+  // publicado en docs/accuracy.json no era lo que dice la app.
   const fits = {};
   for (const sport of new Set(runs.filter((r) => r.group === r.sport).map((r) => r.sport).filter((s) => SPORT_MODEL[s] === 'normal'))) {
     const f = fitNormal(sport, runs.filter((r) => r.group === sport).flatMap((r) => halves(r.preds)[0]));
@@ -427,10 +435,14 @@ async function main(args) {
   }
   const fresh = {};
   const counts = {}; // liga -> cuentas de aciertos de su mitad de prueba
-  for (const { id, sport, group, season, prev, preds } of runs) {
-    const f = fits[group];
-    const [cal, hold] = halves(f ? adjust(preds, f) : preds);
-    counts[id] = binCounts(sport, hold);
+  for (const run of runs) {
+    const { id, sport, group, season, prev, preds } = run;
+    const basket = group === 'basketball';
+    const f = group === 'euroleague' ? fits[group] : null;
+    // Básquet: la temporada entera con las constantes publicadas (aquí no se ajusta nada, no hay mitad que apartar). La segunda
+    // mitad sola daba el hándicap en 61.7 % cuando en la temporada fue 55.4 %.
+    const [cal, hold] = basket ? [null, preds] : halves(f ? adjust(preds, f) : preds);
+    counts[id] = basket ? addCounts([binCounts(sport, preds), run.old && binCounts(sport, run.old.preds)]) : binCounts(sport, hold);
     const half = (ps) => {
       const m = score(sport, ps);
       const b = baseline(sport, prev, ps);
@@ -439,7 +451,7 @@ async function main(args) {
     const out = half(hold);
     const g = gate(score(sport, hold).each, baseline(sport, prev, hold).each);
     const publish = g.publish;
-    fresh[id] = { season, ...out, se: r4(g.se), publish, measured: g.measured, at: today(), calibration: half(cal),
+    fresh[id] = { season, ...out, se: r4(g.se), publish, measured: g.measured, at: today(), ...(cal && { calibration: half(cal) }), ...(run.old && { before: { season: run.old.season, n: run.old.preds.length, logloss: r4(score(sport, run.old.preds).logloss) } }),
       ...(f && { k: r2(f.k), sigma: f.sigma, residualSd: r2(f.residualSd), sigmaT: r1(f.sigmaT) }) };
     console.log(`${id} ${season}: ${out.n} partidos de prueba, Brier ${out.brier} (referencia ${out.baseline.brier}, mejora ${r4(g.diff)} ± ${r4(g.se)}), log-loss`
       + ` ${out.logloss} (referencia ${out.baseline.logloss}) → ${publish ? 'se publica' : 'NO se publica'}`);
@@ -480,9 +492,11 @@ async function main(args) {
   for (const group of new Set(runs.map((r) => r.group))) {
     bins[group] = binsFrom(addCounts(Object.entries(byLeague).filter(([id]) => groupOf(id) === group).map(([, c]) => c)));
   }
+  // NBA y WNBA además por separado: no aciertan lo mismo.
+  for (const r of runs) if (r.group === 'basketball') bins[r.id] = binsFrom(counts[r.id]);
   if (runs.length) await writeFile(BINS, `{\n${Object.entries(byLeague).map(([id, c]) => `${JSON.stringify(id)}: ${JSON.stringify(c)}`).join(',\n')}\n}\n`);
   // Cada liga se mezcla con lo que ya tenía: otros scripts le cuelgan sus medidas (atp.set1, atp.markets, nba.absences).
-  const merged = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, { ...old[k], ...v }]));
+  const merged = Object.fromEntries(Object.entries(fresh).map(([k, v]) => { const { calibration, k: k0, sigma, residualSd, sigmaT, ...keep } = old[k] ?? {}; return [k, { ...keep, ...v }]; }));
   await writeFile(OUT, `${JSON.stringify({ ...old, ...merged, _bins: { ...old._bins, ...bins } }, null, 2)}\n`);
 }
 

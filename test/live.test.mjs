@@ -165,7 +165,7 @@ test('totalSignal: marcador contra la línea previa de Oddsy', () => {
 test('totalSignal: la WNBA usa su propio desvío del total; la NBA, el del básquet', () => {
   const g = (league) => ({ id: 'w', league, progress: 0.5, home: { score: 50 }, away: { score: 50 } });
   const z = (sd) => (100 - L.scoringShare('basketball', 0.5) * 160.5) / Math.sqrt(sd ** 2 * L.scoringShare('basketball', 0.5));
-  near(L.totalSignal(g('wnba'), 160.5, 'basketball').z, z(16.4));
+  near(L.totalSignal(g('wnba'), 160.5, 'basketball').z, z(17.3));
   near(L.totalSignal(g('nba'), 160.5, 'basketball').z, z(L.TOTAL.basketball.sd));
 });
 
