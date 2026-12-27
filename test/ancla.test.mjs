@@ -1,7 +1,7 @@
 // El ancla del tenis a la cuota de Betano (lib/ancla.mjs): cuándo se usa, cuándo no, y cómo llega a los mercados.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANCLA, anclaTenis } from '../lib/ancla.mjs';
+import { ANCLA, ANCLA_BASQUET, anclaTenis, lineaBetano } from '../lib/ancla.mjs';
 
 const H = 3_600_000, T = Date.parse('2026-12-20T18:00:00Z'), NOW = T - 5 * H;
 const D = { start: '2026-12-20T18:00:00Z', status: { state: 'pre' }, home: { name: 'Federico Coria' }, away: { name: 'Ivan Dreycopp' } };
@@ -34,4 +34,18 @@ test('ancla: en juego, terminado o apagada no se usa', () => {
 test('ancla: con el orden de las cuotas en duda no se usa (una p al revés es peor que ninguna)', () => {
   assert.equal(anclaTenis(libro({ ml: [1.3, 3.5], gh: [[4.5, 1.9, 1.85]] }), D, 0.5, NOW), null, 'el hándicap señala al otro favorito');
   assert.equal(anclaTenis(libro({ ml: [1.3, 3.5] }), D, 0.27, NOW), null, 'el Elo cuadra solo si se cruzan');
+});
+
+test('línea de Betano en básquet: con la forma de la casa, del local y del Más; apagada, vieja, en juego o sin saber de quién es, null', () => {
+  const E = { start: D.start, status: { state: 'pre' }, home: { name: 'Real Madrid' }, away: { name: 'Olympiacos' } }, on = { on: true };
+  const hit = (g = {}, flip = false) => ({ flip, g: { t: T, at: NOW - H, teams: flip ? ['Olympiacos', 'Real Madrid'] : ['Real Madrid', 'Olympiacos'], ml: [1.5, 2.6], spread: [-4.5, 1.9, 1.9], ou: [[160.5, 1.6, 2.2], [164.5, 1.9, 1.9]], ...g } });
+  const l = lineaBetano(hit(), E, NOW, on);
+  assert.ok(Math.abs(l.ml[0] - P) < 1e-9 && Math.abs(l.ml[0] + l.ml[1] - 1) < 1e-9);
+  assert.deepEqual([l.spread, l.total], [{ line: -4.5, p: 0.5 }, { line: 164.5, p: 0.5 }]); // del total, la más pareja
+  assert.ok(l.pow.ml[0] > l.ml[0]); // por potencias el favorito carga menos margen
+  const r = lineaBetano(hit({ ml: [2.6, 1.5], spread: [4.5, 1.8, 2] }, true), E, NOW, on); // Betano los lista al revés
+  assert.ok(Math.abs(r.ml[0] - P) < 1e-9 && r.spread.line === -4.5 && r.spread.p < 0.5);
+  assert.equal(ANCLA_BASQUET.on, false);
+  assert.equal(lineaBetano(hit(), E, NOW), null);
+  for (const [h, d, now] of [[hit(), E, NOW + 30 * H], [hit(), { ...E, status: { state: 'in' } }, NOW], [hit({ at: NOW - 25 * H }), E, NOW], [hit({ teams: ['Otro', 'Alguien'] }), E, NOW], [null, E, NOW], [hit({ ml: null, spread: null }), E, NOW]]) assert.equal(lineaBetano(h, d, now, on), null);
 });

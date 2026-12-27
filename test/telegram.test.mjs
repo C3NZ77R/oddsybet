@@ -22,7 +22,7 @@ function deps({ db, picks = [row(1), row(2), row(3), row(4)], prices = {}, sendF
 test('messageOf: encabezado, un bloque por pick con hora de Colombia y el cierre de juego responsable', () => {
   assert.equal(messageOf([row(1)], '2026-12-08', NOW), [
     '🎯 Mejores apuestas de hoy (2026-12-08)',
-    '1. A1 vs B1\nLiga BetPlay · 8:00 p. m.\nGana A1\nBetano la paga a 1.70 · 64 % según Oddsy\nStake sugerido: 2 % del banco (¼ de Kelly, tope 2 %)',
+    '1. A1 vs B1\nLiga BetPlay · 8:00 p. m.\nGana A1\nBetano la paga a 1.70 · 64 % según Oddsy\nStake sugerido: 1.5 % del banco (tope 2 %)',
     'Cuotas de Betano revisadas a las 10:00 a. m. Si alguna deja de tener ventaja, avisamos aquí.\nMás picks en https://oddsybet.vercel.app\n+18. Oddsy no recibe apuestas; juega con responsabilidad.',
   ].join('\n\n'));
   assert.equal(alertOf(row(1), 1.48), '⚠️ Cambio de cuota: Gana A1 (A1 vs B1) bajó a 1.48 en Betano. Ya no llega a 1.65.\n+18. Oddsy no recibe apuestas; juega con responsabilidad.');
@@ -92,12 +92,13 @@ test('solo con ventaja: la cuota de Betano llega a la mínima del pick y no es s
 });
 
 test('stakeOf: un cuarto de Kelly redondeado a medio punto, con tope del 2 % y nada sin ventaja', () => {
-  assert.equal(stakeOf(0.64, 1.62), 0.015); // Kelly 5.9 % → 1.5 %
-  assert.equal(stakeOf(0.6, 2.2), 0.02); // Kelly 26.7 % → 6.7 %, tope
+  // Antes 1.5 %: con 3.7 puntos de ventaja y un error de 4.9, la p no da para tanto (public/prefs.js, fraccion).
+  assert.equal(stakeOf(0.64, 1.62), 0.005);
+  assert.equal(stakeOf(0.6, 2.2), 0.02); // Kelly 26.7 % → 6.7 %, tope; ventaja muy por encima del error
   assert.equal(stakeOf(0.55, 1.8), null); // sin ventaja
   assert.equal(stakeOf(0.6, 1.68), null); // ventaja mínima: no llega a medio punto
   assert.equal(stakeOf(null, 1.8), null);
-  assert.match(messageOf([row(1, { betano: 1.62 })], '2026-12-08', NOW), /Stake sugerido: 1\.5 % del banco/);
+  assert.match(messageOf([row(1, { betano: 1.62 })], '2026-12-08', NOW), /Stake sugerido: 0\.5 % del banco/);
   assert.doesNotMatch(messageOf([row(1, { p: 0.5, betano: 1.8 })], '2026-12-08', NOW), /Stake/);
 });
 

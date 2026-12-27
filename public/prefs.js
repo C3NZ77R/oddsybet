@@ -3,6 +3,7 @@
 // diario, pausa voluntaria, horas de silencio y respaldo de lo guardado en el navegador. Sin DOM: se prueba en Node.
 import { store } from './store.js';
 import { inQuiet } from './quiet.js';
+import { fraccion } from './betmath.js';
 export { inQuiet };
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -18,7 +19,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   notify: { start: true, progress: true, final: true, quietFrom: null, quietTo: null }, // avisos; horas 0–23 en hora local
 });
 const ODDS = ['decimal', 'american'], THEMES = ['dark', 'light', 'system'], SAVER = ['auto', 'on', 'off'];
-const MAX_STAKE = 0.02; // nunca más del 2 % del banco en un pick, aunque Kelly pida más (como el canal)
 
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const money = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 1e12 ? Math.round(Number(v)) : null);
@@ -62,7 +62,7 @@ const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP',
 export const cop = (v) => (Number.isFinite(Number(v)) ? COP.format(Number(v)) : '—');
 
 /**
- * Stake sugerido con Kelly fraccional: f = frac · (p·d − 1)/(d − 1), con tope del 2 % del banco y redondeado a 100 COP.
+ * Stake sugerido con Kelly fraccional y encogido (fraccion), redondeado a 100 COP.
  * Sin ventaja (p·d ≤ 1), sin banco o con datos raros: null (no se sugiere apostar).
  */
 export function kellyStake({ p, odds, bankroll, frac = DEFAULT_SETTINGS.kelly }) {
@@ -70,7 +70,7 @@ export function kellyStake({ p, odds, bankroll, frac = DEFAULT_SETTINGS.kelly })
   if (!(d > 1) || !(q > 0 && q < 1) || !(bank > 0)) return null;
   const edge = q * d - 1;
   if (edge <= 0) return null;
-  const f = Math.min(MAX_STAKE, frac * (edge / (d - 1)));
+  const f = fraccion(q, d, frac);
   const stake = Math.round((bank * f) / 100) * 100;
   return stake > 0 ? { stake, fraction: f, edge } : null;
 }

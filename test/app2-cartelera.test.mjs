@@ -315,3 +315,15 @@ test('comun: el tenista por su nombre corto, la línea en 0 y los tiros de esqui
   assert.equal(f({ key: 'corners_away_ou', nombre: 'Más', linea: 4.5 }), 'Chelsea: más de 4,5 tiros de esquina');
   assert.equal(equipoDe({ id: 1, name: 'X', score: 'abc' }, 'epl').puntos, null);
 });
+
+test('combina: dos jugadas del mismo partido con su número verdadero, sin inventar cuando no se puede', async () => {
+  const { rutas } = mundo(), pide = (liga, id, jugadas) => rutas.combina.armar({ q: q({ liga, id, jugadas }), db: null, now: NOW });
+  const t = await pide('atp', '301', 'ml:0:,games_hcp:0:-3.5');
+  assert.ok(Math.abs(t.p - 0.52) < 0.01, `ganar por 4 games o más es casi siempre ganar: ${t.p}`); assert.equal(t.porSeparado, 0.364); assert.match(t.nota, /Van juntas/);
+  assert.equal(t.vale, Math.round(100 / t.p) / 100); assert.ok(t.desde > t.vale); assert.equal(t.jugadas.length, 2);
+  const b = await pide('nba', '101', 'ml:0:,ou:0:221.5'); assert.match(b.nota, /multiplicar las cuotas da lo mismo/); assert.ok(Math.abs(b.p - b.porSeparado) < 1e-3);
+  assert.equal((await pide('atp', '301', 'ml:0:,ml:1:')).imposible, true);
+  assert.equal((await pide('atp', '301', 'ml:0:,win_set:0:')).p, null, 'sin saber de quién es el set no hay número');
+  assert.equal((await pide('epl', '201', '1x2:2:,btts:0:')).p, null, 'sin total no se pueden sacar los goles');
+  for (const [j, s] of [['ml:0:', 400], ['ml:0:,ml:0:', 400], ['ml:0:,ou:0:200.5', 400]]) await assert.rejects(pide('nba', '101', j), (e) => e.status === s, j);
+});
