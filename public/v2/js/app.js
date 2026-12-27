@@ -34,7 +34,7 @@ async function pinta() {
     salir = typeof s === 'function' ? s : null; document.title = `${typeof m.titulo === 'function' ? m.titulo(param) : m.titulo} · Oddsy Bet`; scrollTo(0, 0); el.focus({ preventScroll: true });
   } catch (e) {
     if (t !== turno) return; console.error(e);
-    el.innerHTML = h`<div class="cargando"><div><h2>No se pudo abrir esta pantalla</h2><p class="mudo">${e?.status || e?.red ? e.message : 'Vuelve a intentarlo.'}</p><p class="botones"><button type="button" class="boton" data-otra>Reintentar</button><a class="boton suave" href="#hoy">Ir a Hoy</a></p></div></div>`;
+    el.innerHTML = h`<div class="cargando"><div><h2>No se pudo abrir esta pantalla</h2><p class="mudo">${e?.status || e?.red || e?.code === 'red' ? e.message : 'Vuelve a intentarlo.'}</p><p class="botones"><button type="button" class="boton" data-otra>Reintentar</button><a class="boton suave" href="#hoy">Ir a Hoy</a></p></div></div>`;
     el.querySelector('[data-otra]').addEventListener('click', pinta);
   }
 }
@@ -63,7 +63,10 @@ sesion.al(async () => {
 });
 iniciaVotos(); iniciaAvisos();
 pinta();
-sesion.carga().catch((e) => console.error(e));
+// Si la red o el servidor fallan no se sabe quién es: se vuelve a preguntar al volver la red y, si no, cada vez más espaciado.
+let otraVez, espera = 5000;
+const pregunta = () => { clearTimeout(otraVez); if (sesion.sabida) return; sesion.carga().then(() => { if (!sesion.sabida) { otraVez = setTimeout(pregunta, espera); espera = Math.min(espera * 2, 60_000); } }, (e) => console.error(e)); };
+addEventListener('online', pregunta); pregunta();
 // Una versión nueva espera a que la persona la acepte (sw.js): así nunca se mezclan módulos de dos publicaciones.
 import('./version.js').then((m) => m.vigila()).catch(() => {});
 // «Entrar» recuerda dónde estaba la persona, para devolverla ahí

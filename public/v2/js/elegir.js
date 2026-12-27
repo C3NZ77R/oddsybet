@@ -35,7 +35,7 @@ export async function elige(el, { alElegir, inicial = null, jugadores = true, al
     const g = ps.filter((x) => (!dep || x.deporte === dep) && (!q || dentro(buscaEn(x), q))), l = q.length > 1 ? [...quienes.values()].filter((x) => (!dep || x.deporte === dep) && dentro(`${x.jugador} ${x.equipo}`, q)).slice(0, 12) : [];
     caja.innerHTML = g.length || l.length ? h`${g.length ? h`<ul class="el-lista">${g.slice(0, q ? 40 : 14).map(fila)}</ul>` : ''}${!q && g.length > 14 ? h`<p class="nota">Hay ${g.length - 14} partidos más: búscalos por nombre.</p>` : ''}${l.length ? h`<h3 class="el-sub">Jugadores</h3><ul class="el-lista">${l.map(filaJugador)}</ul>` : ''}${q && buscando ? h`<p class="nota">Buscando también entre los jugadores…</p>` : ''}`
       : q && buscando ? h`<p class="mudo">Buscando entre los jugadores…</p>` : h`<div class="el-nada"><b>${q ? `No tenemos «${q}» en los próximos días` : `No hay ${dep ? `partidos de ${DEPORTE[dep].toLowerCase()}` : 'partidos'} en los próximos días`}</b><p>${q ? 'Prueba con el nombre del equipo o solo con el apellido.' : proximos().length ? 'Lo próximo:' : 'Mira otro deporte o vuelve mañana.'}</p>${q ? '' : h`<ul>${proximos().map(([d, x]) => h`<li class="dep-${d}"><i class="punto"></i> ${x.texto} <span class="menor">${x.ligaNombre}, ${cuando(x.inicio)}</span></li>`)}</ul>`}</div>`;
-    el.querySelector('[data-cuantos]').textContent = q ? `${g.length + l.length} resultados` : '';
+    el.querySelector('[data-cuantos]').textContent = q ? `${g.length + l.length} resultado${g.length + l.length === 1 ? '' : 's'}` : '';
   };
   const inicio = () => {
     const n = (d) => ps.filter((x) => x.deporte === d).length;

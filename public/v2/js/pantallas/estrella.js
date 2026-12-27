@@ -39,7 +39,7 @@ const cerrada = (e, E, yo, d) => {
     <div class="dice"><h1>${nombreEstrella(e)}</h1><p class="cual">${e.ligaNombre}, ${cuando(e.inicio)}${tarde ? '' : `, ${falta(e.inicio)}`}</p>
     ${tarde && !gratis ? h`<p class="tarde"><b>El partido ya empezó.</b> No se puede abrir; cuando termine la destapamos aquí, haya salido o no.</p>` : corto ? atajo(d) : h`<p class="botones"><button type="button" class="boton oscuro" data-abre>${gratis ? 'Abrirla gratis' : h`Abrirla por ${num(E.costo)} ${gema({ t: 22 })}`}</button></p>`}
     ${e.abiertas > 0 ? h`<p class="cuantas">${e.abiertas === 1 ? 'La abrió 1 persona' : `La abrieron ${num(e.abiertas)} personas`}</p>` : ''}</div></section>
-  <div class="par"><section class="seccion"><header><h2>Qué hay adentro</h2></header><ul class="puntos"><li><b>La jugada</b> y cuántas veces de cada 100 creemos que se da.</li><li><b>El porqué,</b> lo que la puede dañar y desde qué cuota ya no vale la pena.</li><li><b>Tus gemas de vuelta si falla.</b> Puede fallar, como cualquier jugada.</li></ul></section>${historial(E, e.id)}</div>`;
+  <div class="par"><section class="seccion"><header><h2>Qué hay adentro</h2></header><ul class="puntos"><li><b>La jugada</b> y cuántas veces de cada 100 creemos que se da.</li><li><b>El porqué,</b> lo que la puede dañar y desde qué cuota vale la pena.</li><li><b>Tus gemas de vuelta si falla.</b> Puede fallar, como cualquier jugada.</li></ul></section>${historial(E, e.id)}</div>`;
 };
 
 // ── una, abierta (o ya terminada, que la ve todo el mundo) ──

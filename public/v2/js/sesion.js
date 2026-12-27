@@ -5,7 +5,7 @@
 //   exige('para predecir') → true si ya hay cuenta completa; si no, abre la hoja para entrar y devuelve false.
 import { h, hoja, brindis } from './base.js';
 
-const oyen = new Set(); let yo; let cargando = null, renovando = null; // yo: undefined = sin preguntar, null = sin sesión
+const oyen = new Set(); let yo; let cargando = null, renovando = null; // yo: undefined = no se sabe (sin preguntar, o falló la red), null = sin sesión
 const avisa = () => { for (const f of oyen) { try { f(yo); } catch (e) { console.error(e); } } };
 const falla = (m, x) => Object.assign(new Error(m), x);
 const renueva = () => (renovando ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.ok, () => false).finally(() => { setTimeout(() => { renovando = null; }, 0); }));
@@ -31,9 +31,10 @@ export const sesion = {
   al(f) { oyen.add(f); return () => oyen.delete(f); },
   async carga({ fresco = false } = {}) {
     if (yo !== undefined && !fresco) return yo;
+    // Solo un 401 dice que no hay sesión. Sin red o con el servidor caído no se sabe: se deja así y app.js vuelve a preguntar.
     return cargando ??= (async () => {
-      try { yo = await pide('/api/auth/me'); } catch (e) { if (e.status === 401 || e.status === 503) yo = null; else { yo ??= null; if (fresco) throw e; } } finally { cargando = null; }
-      avisa(); return yo;
+      try { yo = await pide('/api/auth/me'); } catch (e) { if (e.status === 401) yo = null; else if (fresco) throw e; } finally { cargando = null; }
+      avisa(); return yo ?? null;
     })();
   },
   // Cambia lo que se muestra sin volver a pedir todo: sesion.pon({ gemas: { ...yo.gemas, saldo } })
@@ -41,11 +42,13 @@ export const sesion = {
   saldo(n) { if (yo && Number.isFinite(n)) sesion.pon({ gemas: { ...yo.gemas, saldo: n } }); },
   async sal() { try { await auth('logout'); } catch { /* las cookies igual vencen */ } try { localStorage.removeItem('oddsy.chat'); } catch { /* igual */ } yo = null; avisa(); },
 };
-const VOLVER = 'oddsy2.volver';
-export const recuerdaVolver = (hash = location.hash) => { try { if (!/^#entrar/.test(hash)) sessionStorage.setItem(VOLVER, hash || '#hoy'); } catch { /* sin almacenamiento */ } };
-export const tomaVolver = () => { try { const v = sessionStorage.getItem(VOLVER); sessionStorage.removeItem(VOLVER); return /^#[\w-]{2,80}$/.test(v ?? '') ? v : '#hoy'; } catch { return '#hoy'; } };
+// A dónde volver después de entrar. En localStorage porque el enlace del correo abre otra pestaña; vale una hora.
+const VOLVER = 'oddsy2.volver', HORA = 36e5;
+export const recuerdaVolver = (hash = location.hash) => { try { if (!/^#entrar/.test(hash)) localStorage.setItem(VOLVER, JSON.stringify({ a: hash || '#hoy', t: Date.now() })); } catch { /* sin almacenamiento */ } };
+export const tomaVolver = () => { try { const { a, t } = JSON.parse(localStorage.getItem(VOLVER)) ?? {}; localStorage.removeItem(VOLVER); return /^#[\w-]{2,80}$/.test(a ?? '') && Date.now() - t < HORA ? a : '#hoy'; } catch { return '#hoy'; } };
 export function exige(para = 'para seguir') {
   if (sesion.lista) return true;
+  if (!sesion.sabida) { sesion.carga().catch(() => {}); brindis('No pudimos revisar tu cuenta. Mira tu internet e intenta de nuevo.'); return false; }
   recuerdaVolver();
   if (sesion.entro) { location.hash = '#entrar-datos'; brindis('Te falta llenar tu perfil'); return false; }
   const d = hoja('Entra a Oddsy', h`<p>Crea tu cuenta gratis ${para}. Con ella guardas tu racha, tus gemas y tu perfil.</p>

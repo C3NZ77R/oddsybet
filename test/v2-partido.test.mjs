@@ -57,3 +57,8 @@ test('sin contexto no hay razones ni se cae', () => {
   assert.equal(ventajas(F({ contexto: null })), null); assert.equal(tramoDe({ todo: [], futbol: [] }, F(), 0.6), null); assert.equal(tramoDe(null, F(), 0.6), null);
   assert.deepEqual(tramoDe({ futbol: [{ desde: 60, hasta: 70, n: 9 }] }, F(), 0.6), { desde: 60, hasta: 70, n: 9 });
 });
+test('una opción con uno solo va en singular: +1 gol, −1 punto, +1 juego', () => {
+  const t = (texto) => textoOp({ local: {}, visitante: {} }, { key: 'hcp' }, { texto });
+  assert.deepEqual(['Arsenal +1 goles', 'Arsenal -1 goles', 'Spurs +1 puntos', 'Sinner -1 juegos', 'Arsenal +1.5 goles', 'Spurs +11 puntos'].map(t),
+    ['Arsenal +1 gol', 'Arsenal −1 gol', 'Spurs +1 punto', 'Sinner −1 juego', 'Arsenal +1,5 goles', 'Spurs +11 puntos']);
+});

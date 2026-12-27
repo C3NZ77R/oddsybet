@@ -22,10 +22,10 @@ const claims = (extra = {}) => ({ sub: UID, aud: 'authenticated', role: 'authent
 const H = (o) => new Headers(o);
 
 // ---------- validaciones ----------
-test('auth: correo, contraseña y fecha de nacimiento (+18 en hora de Colombia)', () => {
+test('auth: correo, clave y fecha de nacimiento (+18 en hora de Colombia)', () => {
   assert.equal(cleanEmail('  Ana@Correo.COM '), 'ana@correo.com');
   for (const bad of ['', 'ana', 'ana@', '@x.co', 'a b@x.co', 'ana@x', `${'a'.repeat(250)}@x.co`, '<a>@x.co']) assert.equal(cleanEmail(bad), null, bad);
-  assert.equal(passwordProblem('corta1'), 'La contraseña debe tener al menos 10 caracteres.');
+  assert.equal(passwordProblem('corta1'), 'La clave debe tener al menos 10 caracteres.');
   assert.match(passwordProblem('solamenteletras'), /letras y números/);
   assert.match(passwordProblem('1234567890'), /letras y números/);
   assert.match(passwordProblem('Password123'), /común/);
@@ -315,7 +315,7 @@ test('auth: entrar, renovar con el refresh token, sesión vencida, límite de in
   const { sb, auth, post, get, nueva } = arma();
   await nueva();
   const bad = await post('login', { email: 'ana@correo.co', password: 'mala' }, '', '9.9.9.9');
-  assert.equal(bad.body.error, 'Correo o contraseña incorrectos.');
+  assert.equal(bad.body.error, 'Correo o clave incorrectos.');
   assert.deepEqual((await post('login', { email: 'nadie@x.co', password: 'mala' }, '', '9.9.9.9')).body, bad.body, 'lo mismo exista o no el correo');
   const ok = await post('login', { email: 'ANA@correo.co', password: CLAVE }, '', '9.9.9.9');
   assert.deepEqual([ok.status, ok.body.username, ok.body.completo], [200, 'ana_77', true]);
@@ -385,7 +385,7 @@ test('auth: entrar con Google sin perfil → completarlo (+18) lo pone en el tok
   assert.equal((await post('profile', { ...datos, birthdate: '1990-03-03' }, c)).body.campo, 'nacimiento');
   assert.equal((await post('profile', { apodo: 'La Gabi' }, c)).status, 200, 'lo que ya está se puede omitir');
   assert.deepEqual([sb.cuenta(id).apodo, sb.cuenta(id).username, sb.T.oddsy_gems.length, sb.T.oddsy_consents.length], ['La Gabi', 'gabi', 1, 3]);
-  assert.equal((await post('delete', {}, c)).status, 400); // sin contraseña (Google): pide escribir ELIMINAR
+  assert.equal((await post('delete', {}, c)).status, 400); // sin clave (Google): pide escribir ELIMINAR
 });
 
 test('auth: usuario en uso, apartado 48 h sin confirmar, y la carrera la decide la base', async () => {
@@ -428,7 +428,7 @@ test('auth: registrarse con un correo que ya tiene cuenta no lo delata', async (
 
 test('auth: errores de correo de Supabase, en claro; AUTH_CORREO=off deja solo Google', async () => {
   const { sb, post, get } = arma();
-  for (const [code, status, rx] of [['email_address_not_authorized', 400, /entra con Google/], ['email_address_invalid', 400, /esa dirección/], ['over_email_send_rate_limit', 429, /muchos correos/], ['weak_password', 422, /contraseña/i]]) {
+  for (const [code, status, rx] of [['email_address_not_authorized', 400, /entra con Google/], ['email_address_invalid', 400, /esa dirección/], ['over_email_send_rate_limit', 429, /muchos correos/], ['weak_password', 422, /clave/i]]) {
     sb.falla = { '/signup': [status, { error_code: code, msg: 'x' }] };
     const r = await post('signup', alta({ email: `${code}@x.co` }));
     assert.ok(r.status >= 400 && r.status < 500, code);
