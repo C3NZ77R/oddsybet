@@ -24,7 +24,7 @@ import { ratingsFromResults, expected, SPORT_MODEL, SIGMA, SIGMA_T, MU_SHRINK } 
 import { poolRatings } from '../lib/pool.mjs';
 import { marketsFor } from '../lib/markets.mjs';
 import { tuneSoccer } from '../lib/soccer-tune.mjs';
-import { finished, matchProb, eloStep, eloSnapshot, resurface } from '../lib/tennis.mjs';
+import { finished, matchProb, eloStep, eloSnapshot, nuevoElo, resurface } from '../lib/tennis.mjs';
 import { challengerSnapshot, calibrate, mergedHistory, circuitElo } from '../lib/challenger.mjs';
 import { bestSlope, rollingSlope, walkSlope } from '../lib/tennis-slope.mjs';
 
@@ -300,7 +300,7 @@ export function predictAtp(matches, season, elo = new Map()) {
   const out = [];
   for (const m of finished(matches)) {
     if (!m.retired && inTest(m)) {
-      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface), t: Date.parse(m.date) });
+      out.push({ id: m.id, a: m.a.id, b: m.b.id, outcome: m.winner === 'a' ? 'H' : 'A', p: matchProb(elo, m.a.id, m.b.id, m.surface, Date.parse(m.date)), t: Date.parse(m.date) });
     }
     eloStep(elo, m);
   }
@@ -344,7 +344,7 @@ export const slopeOf = bestSlope;
 // ATP_SEASON con la pendiente que había cada semana (raw = sin pendiente). La fija de 2025 (0.82) empeoraba 2026.
 async function atpEntry() {
   const matches = finished(uniqueById(await atpMatches()));
-  const all = predictAtp(matches, (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() >= ATP_SEASON - 1);
+  const all = predictAtp(matches, (m) => m.level !== 'challenger' && new Date(m.date).getUTCFullYear() >= ATP_SEASON - 1, nuevoElo('atp'));
   const preds = walkSlope(all, Date.UTC(ATP_SEASON, 0, 1));
   const slope = rollingSlope(all);
   const m = scoreAtp(preds), raw = scoreAtp(preds.map((x) => ({ ...x, p: x.raw })));
