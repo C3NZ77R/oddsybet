@@ -66,6 +66,10 @@ writeFileSync(new URL('icon-maskable-512.png', dir), png(512, 0.38));
 // Monocromo para los íconos temáticos de Android 13+ y el ícono de la barra de estado de los avisos (badge).
 writeFileSync(new URL('icon-mono-512.png', dir), png(512, 0.3, 'mono'));
 writeFileSync(new URL('badge-96.png', dir), png(96, 0.42, 'mono'));
+// /favicon.ico: el que piden Google y los navegadores en la raíz. Un ICO de 48 px con el PNG adentro.
+const fav = png(48, 0.46), ico = Buffer.alloc(22);
+ico.writeUInt16LE(1, 2); ico.writeUInt16LE(1, 4); ico.set([48, 48, 0, 0, 1, 0, 24, 0], 6); ico.writeUInt32LE(fav.length, 14); ico.writeUInt32LE(22, 18);
+writeFileSync(new URL('../favicon.ico', dir), Buffer.concat([ico, fav]));
 // Accesos directos: un color por atajo para distinguirlos en el menú del ícono.
 writeFileSync(new URL('shortcut-picks.png', dir), png(96, 0.36, STOPS[0]));
 writeFileSync(new URL('shortcut-bets.png', dir), png(96, 0.36, STOPS[2]));

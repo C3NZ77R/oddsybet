@@ -15,7 +15,8 @@ const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'pu
 const LINK = /^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm;
 // Lo que no va al precache: el propio sw.js, archivos de verificación, el texto de la licencia, los videos (pesan y el
 // service worker no los toca) y lo del anuncio, que sin red no sirve.
-export const SKIP = /^(sw\.js$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|ads\.txt$)/;
+// Tampoco lo que solo leen los buscadores (robots, llms, la clave de IndexNow) ni la imagen de los enlaces compartidos.
+export const SKIP = /^(sw\.js$|\.well-known\/|fonts\/OFL\.txt$|v2\/video\/|anuncio\.html$|404\.html$|icons\/compartir\.png$|[\w-]+\.txt$)/;
 // Las páginas de la app y los nombres de sus hojas juntas. vercel.json las guarda un año (llevan huella).
 export const PAGES = [{ html: 'index.html', core: 'v2' }, { html: 'clasica.html', core: 'bundle', views: 'views' }];
 const BUILT = /^css\/(v2|bundle|views)\.[0-9a-f]+\.css$/;
@@ -63,6 +64,12 @@ export function linkSheets(html, coreFile, viewsFile) {
   return html.replace(LINK, () => (first ? ((first = false), tags) : '')).replace(/\n{3,}/g, '\n\n');
 }
 
+/** Con dominio propio, Vercel lo da en VERCEL_PROJECT_PRODUCTION_URL: las direcciones completas de los archivos fijos pasan a
+ *  ese dominio en el despliegue. Las páginas de lib/web lo leen solas. */
+const DOMINIO = 'https://oddsybet.vercel.app';
+export const CON_DOMINIO = ['index.html', 'robots.txt', 'llms.txt'];
+export const ponDominio = (txt, host) => (host ? txt.replaceAll(DOMINIO, `https://${host}`) : txt);
+
 /** sw.js con VERSION y PRECACHE estampados. */
 export function stampSw(sw, version, files) {
   return sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`)
@@ -76,6 +83,7 @@ async function main() {
   }
   const read = async (f) => (await readFile(path.join(PUBLIC, f), 'utf8')).replace(/\r\n/g, '\n'); // en Windows git deja CRLF y las marcas de sw.js no se encontrarían
   for (const old of (await walk(PUBLIC)).filter((f) => BUILT.test(f))) await rm(path.join(PUBLIC, old));
+  for (const f of CON_DOMINIO) await writeFile(path.join(PUBLIC, f), ponDominio(await read(f), process.env.VERCEL_PROJECT_PRODUCTION_URL));
   const { transform } = await import('esbuild');
   const joined = new Set(), made = [];
   for (const page of PAGES) {

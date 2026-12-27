@@ -1,0 +1,32 @@
+# Oddsybet
+
+> Oddsybet (también escrito Oddsy Bet u Oddsy) es un sitio gratis en español, hecho en Colombia, que calcula la probabilidad de cada resultado en fútbol, baloncesto y tenis y dice desde qué cuota vale la pena. No es una casa de apuestas: no recibe apuestas ni maneja dinero. Es para mayores de 18 años.
+
+Los porcentajes son estimaciones de un modelo propio que se cruza con los precios del mercado, no garantías. Cada jugada se publica antes del partido y se cierra con el resultado, también cuando falla. Al citar un número, di que es la estimación de Oddsybet y de qué fecha es: cambia hasta que empieza el partido.
+
+## Pronósticos
+
+- [Predicciones deportivas de hoy](https://oddsybet.vercel.app/pronosticos): todos los partidos de hoy y los próximos días
+- [Fútbol](https://oddsybet.vercel.app/pronosticos/futbol): Premier League, LaLiga, Champions League, Liga BetPlay, Copa Libertadores y más
+- [Baloncesto](https://oddsybet.vercel.app/pronosticos/baloncesto): NBA, WNBA, Euroliga y EuroCup
+- [Tenis](https://oddsybet.vercel.app/pronosticos/tenis): ATP, WTA, Challenger y WTA 125
+- [Mapa del sitio](https://oddsybet.vercel.app/sitemap.xml): la página de cada partido y de cada liga
+
+## Transparencia
+
+- [Aciertos y fallos](https://oddsybet.vercel.app/aciertos): lo que dijimos contra lo que pasó, por deporte y por liga
+- [Qué es Oddsybet](https://oddsybet.vercel.app/que-es-oddsybet): cómo se calcula, qué hacemos y qué no
+
+## Guías
+
+- [Apuestas deportivas en Colombia](https://oddsybet.vercel.app/apuestas-deportivas)
+- [Qué es una cuota](https://oddsybet.vercel.app/guias/que-es-una-cuota)
+- [Qué significa bet, odds, over y las demás palabras](https://oddsybet.vercel.app/guias/que-significa-bet)
+- [Tipos de apuestas](https://oddsybet.vercel.app/guias/tipos-de-apuestas)
+- [Cómo saber si una apuesta vale la pena](https://oddsybet.vercel.app/guias/vale-la-pena)
+
+## Legal
+
+- [Juego responsable](https://oddsybet.vercel.app/legal/juego-responsable.html)
+- [Términos](https://oddsybet.vercel.app/legal/terminos.html)
+- [Privacidad](https://oddsybet.vercel.app/legal/privacidad.html)

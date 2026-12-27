@@ -29,6 +29,7 @@ import { authFromEnv } from './lib/auth.mjs';
 import { createGate, headersFor } from './lib/gate.mjs';
 import { getCalibration } from './lib/calibration.mjs';
 import { pedir as pedirApp } from './lib/app2/index.mjs';
+import { ES_WEB, rutaWeb, seCayo } from './lib/web/index.mjs';
 import { cuentaFromEnv } from './lib/cuenta/index.mjs';
 import { tickJuego, tickCalor } from './lib/cuenta/tick.mjs';
 
@@ -374,6 +375,17 @@ function sharePage(res, url) {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400', 'x-content-type-options': 'nosniff' }).end(html);
 }
 
+// ---------- páginas para buscadores (/pronosticos, /partido, /guias…, /sitemap.xml) ----------
+// HTML completo hecho aquí (lib/web/): lo leen Google y las IA sin ejecutar JavaScript. vercel.json las reescribe a /api/web.
+async function webRoute(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') throw espn.httpError(405, 'Método no permitido');
+  const ruta = url.pathname === '/api/web' ? url.searchParams.get('ruta') ?? '/' : url.pathname;
+  const r = await rutaWeb(ruta, { ip: clientIp(req) }).catch((e) => { console.error('web →', e.status ?? '', e.message); return seCayo(e); });
+  const head = { 'cache-control': r.cdn ? `public, max-age=0, s-maxage=${r.cdn}, stale-while-revalidate=${r.cdn < 60 ? 60 : 3600}` : 'no-store', 'x-content-type-options': 'nosniff' };
+  if (r.location) return res.writeHead(r.status, { ...head, location: r.location }).end();
+  res.writeHead(r.status, { ...head, ...(r.status >= 429 && { 'retry-after': '60' }), 'content-type': r.xml ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8' }).end(r.xml ?? r.html);
+}
+
 // Foto por nombre (lib/photos.mjs) para cuando los datos no traen imagen: 302 a la imagen en Wikimedia, o 404. Las dos
 // respuestas se guardan en el navegador (1 día) y en la CDN; un fallo de Wikidata (corta las ráfagas) sale 404 sin caché
 // para que se vuelva a intentar. kind=team busca el escudo de un club en vez de un jugador.
@@ -441,6 +453,7 @@ export async function handler(req, res) {
     if (url.pathname === '/api/config') { const f = await flags().all(); return json(res, 200, { source: 'oddsy', data: { liveSse: !!f.live_sse, rumSample: Number(f.rum_sample) || 0 } }, 60, req); }
     if (url.pathname === '/api/live/stream') return await liveStream(req, res, url);
     if (url.pathname.startsWith('/p/') || url.pathname === '/api/og') return sharePage(res, url);
+    if (url.pathname === '/api/web' || ES_WEB.test(url.pathname)) return await webRoute(req, res, url);
     if (url.pathname.startsWith('/api/track/')) return await trackRoute(req, res, url);
     if (url.pathname.startsWith('/api/picklog/')) return await picklogRoute(req, res, url);
     if (url.pathname.startsWith('/api/betano/')) return await betanoRoute(req, res, url);

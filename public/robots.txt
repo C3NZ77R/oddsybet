@@ -1,0 +1,8 @@
+# Oddsybet: todo lo público se puede leer, también por las inteligencias artificiales.
+User-agent: *
+Allow: /
+Disallow: /api/
+# La app pinta sus partidos con estos datos: sin ellos, Google la vería vacía.
+Allow: /api/app/
+
+Sitemap: https://oddsybet.vercel.app/sitemap.xml

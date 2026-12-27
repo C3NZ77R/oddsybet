@@ -21,6 +21,8 @@ function marca(n) {
   for (const a of document.querySelectorAll('.nav a')) if (a.hash === meta) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
 }
 ancho.addEventListener('change', () => marca(ruta().n));
+// La portada conserva el título del HTML: es el que Google muestra, y él entra siempre por la bienvenida.
+const portada = document.title, PORTADA = new Set(['hoy', 'bienvenida']);
 async function pinta() {
   let { n, param } = ruta();
   if (!LIBRES.has(n) && enPausa()) n = 'pausa';
@@ -31,7 +33,7 @@ async function pinta() {
     const m = (await import(`./pantallas/${n}.js`)).default; if (t !== turno) return;
     const caja = document.createElement('div'); caja.className = `p-${n}`; el.replaceChildren(caja); // vacía, el css muestra «Cargando…»
     const s = await m.render(caja, { param, estado, sesion, ir: (x) => { location.hash = x; } }); if (t !== turno) { if (typeof s === 'function') s(); return; }
-    salir = typeof s === 'function' ? s : null; document.title = `${typeof m.titulo === 'function' ? m.titulo(param) : m.titulo} · Oddsy Bet`; scrollTo(0, 0); el.focus({ preventScroll: true });
+    salir = typeof s === 'function' ? s : null; document.title = PORTADA.has(n) ? portada : `${typeof m.titulo === 'function' ? m.titulo(param) : m.titulo} · Oddsy Bet`; scrollTo(0, 0); el.focus({ preventScroll: true });
   } catch (e) {
     if (t !== turno) return; console.error(e);
     el.innerHTML = h`<div class="cargando"><div><h2>No se pudo abrir esta pantalla</h2><p class="mudo">${e?.status || e?.red || e?.code === 'red' ? e.message : 'Vuelve a intentarlo.'}</p><p class="botones"><button type="button" class="boton" data-otra>Reintentar</button><a class="boton suave" href="#hoy">Ir a Hoy</a></p></div></div>`;

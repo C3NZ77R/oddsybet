@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ES_WEB } from '../lib/web/index.mjs';
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url)), O = 'https://oddsybet.vercel.app';
 const lee = (f) => readFileSync(path.join(RAIZ, f), 'utf8').replace(/\r\n/g, '\n');
@@ -132,8 +133,8 @@ test('las dos páginas: cada una lleva a la otra y todo lo que enlazan existe', 
   const nueva = lee('public/index.html'), clasica = lee('public/clasica.html');
   assert.match(clasica, /<meta name="robots" content="noindex" \/>/); assert.match(clasica, /<title>[^<]*versión clásica<\/title>/); assert.match(clasica, /<a href="\/#hoy">Ir a Oddsy 2\.0<\/a>/); assert.doesNotMatch(nueva, /noindex/);
   for (const [n, html] of [['index', nueva], ['clasica', clasica], ['anuncio', lee('public/anuncio.html')]]) {
-    for (const [, u] of html.matchAll(/(?:href|src)="(?!https?:|#|data:|\/#)([^"]+)"/g)) assert.ok(existsSync(path.join(RAIZ, 'public', u)), `${n}: ${u}`);
-    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/, 'la CSP no deja scripts en línea');
+    for (const [, u] of html.matchAll(/(?:href|src)="(?!https?:|#|data:|\/#)([^"]+)"/g)) assert.ok(ES_WEB.test(u) || existsSync(path.join(RAIZ, 'public', u)), `${n}: ${u}`); // las de lib/web las abre test/web.test.mjs
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)(?! type="application\/ld\+json">)/, 'la CSP no deja scripts en línea (los datos estructurados no son código)');
   }
 });
 test('anuncio: lo de otra empresa solo se carga en su página y solo al tocar el botón', () => {
