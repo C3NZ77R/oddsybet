@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normSettings, american, formatOdds, kellyStake, pausedFor, stakedToday, overLimit, dataSaverOn, exportBackup, parseBackup, cop } from '../public/prefs.js';
+import { fraccion, repartir } from '../public/betmath.js';
 import { inQuiet, normNotify, shouldNotify } from '../public/quiet.js';
 import { calibrationOf } from '../lib/calibration.mjs';
 import { rowOf, selectionClv } from '../lib/bet-clv.mjs';
@@ -49,12 +50,23 @@ test('cuota americana y formato', () => {
 
 test('kellyStake: fracción de Kelly con tope del 2 % y solo con ventaja', () => {
   assert.equal(kellyStake({ p: 0.5, odds: 1.9, bankroll: 1e6 }), null); // sin ventaja
-  const k = kellyStake({ p: 0.55, odds: 2.0, bankroll: 1e6, frac: 0.25 }); // edge 0.10, Kelly 0.10, ¼ → 0.025 → tope 0.02
-  assert.equal(k.fraction, 0.02);
-  assert.equal(k.stake, 20000);
-  const small = kellyStake({ p: 0.53, odds: 2.0, bankroll: 1e6, frac: 0.25 }); // Kelly 0.06 → 0.015
-  assert.equal(small.stake, 15000);
+  // Antes 20.000 y 15.000: Kelly tomaba nuestra p como exacta. Ahora se encoge por lo que la p se equivoca (3 puntos).
+  const k = kellyStake({ p: 0.55, odds: 2.0, bankroll: 1e6, frac: 0.25 }); // ventaja 0.10, ¼ → tope 0.02 × 0.01/(0.01 + 0.0036)
+  assert.ok(Math.abs(k.fraction - 0.02 * 0.01 / 0.0136) < 1e-9);
+  assert.equal(k.stake, 14700);
+  const small = kellyStake({ p: 0.53, odds: 2.0, bankroll: 1e6, frac: 0.25 }); // ventaja 0.06 = el error (0.03 × 2): la mitad de 0.015
+  assert.equal(small.stake, 7500);
   assert.equal(kellyStake({ p: 0.6, odds: 2, bankroll: 0 }), null);
+});
+
+test('repartir: las del mismo partido no pasan del tope de una sola y las del día, del 5 % del banco', () => {
+  const j = (partido, p = 0.7) => ({ p, odds: 2, partido }), suma = (xs) => xs.reduce((s, x) => s + x, 0), una = fraccion(0.7, 2);
+  assert.ok(una > 0.019 && una <= 0.02); // ventaja muy grande: casi no se encoge
+  assert.deepEqual(repartir([j('a')]), [una]); // una sola: igual que sin repartir
+  assert.ok(Math.abs(suma(repartir([j('a'), j('a'), j('a')])) - una) < 1e-12);
+  assert.ok(Math.abs(suma(repartir(['a', 'b', 'c', 'd'].map((g) => j(g)))) - 0.05) < 1e-12);
+  assert.deepEqual(repartir([j('a'), j('b', 0.4)]), [una, 0]); // sin ventaja: nada
+  assert.deepEqual(repartir([]), []);
 });
 
 test('juego responsable: pausa, lo apostado hoy y el tope', () => {
@@ -299,8 +311,8 @@ test('servidor: health, config, calibración, v2 y la vista previa de los enlace
   assert.match(og.body, /og:title" content="Props · NBA \| Oddsy Bet"/);
   assert.match(og.body, /url=\/(clasica\.html)?#\/nba\/props"/); // las rutas #/liga/vista viven en la versión clásica (/ también las manda allá)
   const evil = await call('/p/%3Cscript%3E/x');
-  assert.doesNotMatch(evil.body, /<script>/);
-  assert.match(evil.body, /#\/nba\/picks/);
+  assert.equal(evil.status, 302); assert.equal(evil.head.location, '/'); // una liga que no existe: a la portada, sin copiar nada de la dirección
+  assert.match((await call('/p/nba')).body, /#\/nba\/picks/);
 });
 
 test('servidor: ETag y 304 cuando nada cambió', async () => {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAGINA, cuentas, filaDe, plata, rutas, textoSello, tramos } from '../lib/app2/registro.mjs';
+import { PAGINA, cuentas, filaDe, partes, plata, rutas, sinSuerte, textoSello, tramos } from '../lib/app2/registro.mjs';
+import { azar } from '../lib/pruebas.mjs';
 import { textoSello as textoPantalla } from '../public/v2/js/pantallas/registro.js';
 
 const HORA = 3_600_000, NOW = Date.parse('2026-12-26T18:00:00Z'), pg = (t) => new Date(t).toISOString().replace('.000Z', '+00:00'); // como responde PostgREST
@@ -120,6 +121,36 @@ test('plata: ni con muchos partidos se canta victoria si cabe la suerte', () => 
   assert.equal(de(105), 'suerte'); assert.equal(de(130), 'gana'); assert.equal(de(70), 'pierde');
 });
 
+// Un modelo perfecto: cada jugada se da justo con la probabilidad dicha.
+const perfecto = (r, n, p = () => 0.5 + 0.35 * r()) => Array.from({ length: n }, (_, i) => { const q = p(); return { league: 'epl', gameId: String(i), p: q, status: r() < q ? 'ganada' : 'perdida' }; });
+test('sinSuerte: con ocho ligas perfectas casi nunca se señala una; la que falla de verdad sí', () => {
+  const r = azar(7);
+  let antes = 0, ahora = 0, pillada = 0;
+  for (let k = 0; k < 400; k++) {
+    const gs = Array.from({ length: 8 }, () => cuentas(perfecto(r, 60))), mala = cuentas(perfecto(r, 300).map((x) => ({ ...x, p: Math.min(0.97, x.p + 0.12) })));
+    antes += gs.some((g) => g.juicio !== 'cumple'); ahora += sinSuerte(gs).some((g) => g.juicio !== 'cumple'); pillada += sinSuerte([...gs, mala]).at(-1).juicio === 'debajo';
+  }
+  assert.ok(antes / 400 > 0.2, `sin descuento ${antes / 400}`); assert.ok(ahora / 400 < 0.08, `con descuento ${ahora / 400}`); assert.ok(pillada / 400 > 0.9, `la mala ${pillada / 400}`);
+  assert.deepEqual(sinSuerte([cuentas([])]), [cuentas([])]);
+});
+test('faltan: las que hacen falta para notar 3 puntos, y con esas se notan 8 de cada 10 veces', () => {
+  assert.ok(Math.abs(cuentas([]).faltan - 2154) < 3); // 60 %: 2.84² · 0.24 / 0.03²
+  const r = azar(3), g = cuentas(perfecto(r, 200, () => 0.65)), n = 200 + g.faltan;
+  assert.ok(n > 1900 && n < 2150, String(n));
+  let ve = 0; for (let k = 0; k < 300; k++) ve += cuentas(perfecto(r, n, () => 0.62).map((x) => ({ ...x, p: 0.65 }))).juicio === 'debajo';
+  assert.ok(ve / 300 > 0.72 && ve / 300 < 0.88, String(ve / 300));
+  assert.equal(cuentas(perfecto(r, 6000, () => 0.65)).faltan, 0);
+});
+test('partes: en un modelo perfecto el desajuste es cero; exagerar lo sube y no toca la puntería', () => {
+  const xs = perfecto(azar(11), 8000), a = partes(xs), b = partes(xs.map((x) => ({ ...x, p: 0.5 + (x.p - 0.5) * 1.4 })));
+  assert.ok(Math.abs(a.desajuste) < 3 * a.error, JSON.stringify(a)); assert.ok(b.desajuste > 10 * b.error, JSON.stringify(b)); assert.ok(Math.abs(a.punteria - b.punteria) < 1e-3);
+  assert.equal(partes(xs.slice(0, 199)), null);
+});
+test('plata: de cuatro cuentas a la vez, la mejor necesita más para cantar victoria', () => {
+  const de = (g, m) => plata(Array.from({ length: 200 }, (_, i) => ({ league: 'nba', gameId: String(i), betanoOdds: 2, status: i < g ? 'ganada' : 'perdida' })), m).juicio;
+  assert.deepEqual([de(116, 1), de(116, 4), de(120, 4)], ['gana', 'suerte', 'gana']);
+});
+
 test('resumen: los tres deportes siempre, y las partes suman el total', async () => {
   const s = await pide('resumen', baseDe(MUCHAS)), cierra = MUCHAS.filter((r) => r.featured && ['ganada', 'perdida'].includes(r.status)), sumar = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
   assert.deepEqual(s.deportes.map((d) => d.clave), ['futbol', 'basket', 'tenis']);
@@ -138,6 +169,6 @@ test('sin base o sin nada guardado: vacío, no error', async () => {
   for (const db of [null, baseDe([])]) {
     assert.deepEqual(await pide('registro', db), { filas: [], sigue: null });
     const s = await pide('resumen', db); assert.equal(s.total.n, 0); assert.equal(s.desde, null); assert.equal(s.deportes.length, 3); assert.deepEqual(s.ligas, []);
-    assert.deepEqual(await pide('calibracion', db), { todo: [], futbol: [], basket: [], tenis: [] });
+    assert.deepEqual(await pide('calibracion', db), { todo: [], futbol: [], basket: [], tenis: [], partes: { todo: null, futbol: null, basket: null, tenis: null } });
   }
 });

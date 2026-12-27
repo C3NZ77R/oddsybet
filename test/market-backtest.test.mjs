@@ -46,3 +46,11 @@ test('marketEntry: ROI de cada regla a la cuota de la casa y peso de la mezcla',
   // Sin valor por ningún lado (modelo = casa con margen cero): ev no apuesta.
   assert.deepEqual(marketEntry([r(0.5, 0.5, true)]).ml.roi.ev0, { n: 0 });
 });
+
+test('mejorRegla: con partidos al azar, la mejor de todas las reglas casi nunca pasa por buena; una ventaja de verdad sí', async () => {
+  const { mejorRegla } = await import('../scripts/market-backtest.mjs'), { azar } = await import('../lib/pruebas.mjs');
+  const liga = (semilla, extra) => { const r = azar(semilla); return Array.from({ length: 600 }, (_, i) => { const q = 0.3 + 0.4 * r(), p = q + 0.16 * (r() - 0.5); return { game: `g${i >> 1}`, market: i % 2 ? 'ou' : 'ml', p, book: q, odds: [1 / q, 1 / (1 - q)], won: r() < q + extra * (p - q) }; }); };
+  const pasan = (extra) => Array.from({ length: 60 }, (_, i) => mejorRegla(liga(100 + i, extra))).filter((m) => m && m.suerte < 0.05).length;
+  assert.ok(pasan(0) <= 6, String(pasan(0))); // sin margen y sin mérito: a lo sumo 1 de cada 20, con holgura
+  assert.ok(pasan(4) >= 50, String(pasan(4)));
+});
