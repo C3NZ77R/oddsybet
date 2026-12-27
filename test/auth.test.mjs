@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync, createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cleanEmail, passwordProblem, checkBirthdate, createAuth, cookie, TERMS_VERSION } from '../lib/auth.mjs';
-import { createVerifier, decode, parseCookies, isPublicApi, ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/jwt.mjs';
+import { authEnv, createVerifier, decode, parseCookies, isPublicApi, ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/jwt.mjs';
 import { createGate, sameOrigin, SECURITY_HEADERS, loginRequired } from '../lib/gate.mjs';
 import { pwHint } from '../public/views/cuenta.js';
 
@@ -573,4 +573,11 @@ test('páginas legales: existen, sin scripts y enlazadas desde la app y el regis
   const priv = readFileSync(new URL('../public/legal/privacidad.html', import.meta.url), 'utf8');
   assert.match(priv, /Ley 1581 de 2012/);
   assert.match(priv, new RegExp(`Versión ${TERMS_VERSION}`));
+});
+
+test('authEnv: sin la clave pública usa la del servidor, y con un proyecto aparte no mezcla las de los dos', () => {
+  const base = { SUPABASE_URL: 'https://a.co/', SUPABASE_SERVICE_ROLE_KEY: 'srv' };
+  assert.deepEqual([authEnv(base).anonKey, authEnv(base).url], ['srv', 'https://a.co']);
+  assert.equal(authEnv({ ...base, SUPABASE_ANON_KEY: 'pub' }).anonKey, 'pub');
+  assert.equal(authEnv({ ...base, SUPABASE_ANON_KEY: 'pub', AUTH_SUPABASE_URL: 'https://b.co' }).anonKey, undefined);
 });
