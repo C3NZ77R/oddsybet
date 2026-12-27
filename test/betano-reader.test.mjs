@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUTES, PROFILE, Blocked, blockedBy, ingestRequest, readAll } from '../scripts/betano-reader.mjs';
+import { ROUTES, PROFILE, browserBin, Blocked, blockedBy, ingestRequest, readAll } from '../scripts/betano-reader.mjs';
 import { LEAGUES } from '../public/leagues.js';
 
 const EVENT = ['Manchester City - Fulham', 1795264200000, [], [['MRES', [['Manchester City', 1.42, 0], ['Empate', 4.9, 0], ['Fulham', 7.3, 0]]]]];
@@ -87,4 +87,11 @@ test('readAll se detiene en el primer 403 y no sigue con las demás ligas', asyn
   await assert.rejects(readAll(cf, { ...quiet, leagues: ['nba'] }), /reto de Cloudflare/);
   const idx = fakePage({ index: { status: 403 } });
   await assert.rejects(readAll(idx, { ...quiet, leagues: ['atp'] }), Blocked);
+});
+
+test('browserBin: BRAVE_BIN manda; en Windows, el primero instalado; en Linux, brave-browser', () => {
+  assert.equal(browserBin({ BRAVE_BIN: 'x' }, true, () => true), 'x');
+  assert.equal(browserBin({}, false), 'brave-browser');
+  const chrome = 'C:\\PF\\Google\\Chrome\\Application\\chrome.exe';
+  assert.equal(browserBin({ ProgramFiles: 'C:\\PF' }, true, (p) => p === chrome), chrome);
 });

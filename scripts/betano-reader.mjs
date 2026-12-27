@@ -4,7 +4,8 @@
 //   node scripts/betano-reader.mjs [--dry] [--out lectura.json] [--only nba,epl] [--limit 8]
 // Entorno: TRACK_TICK_SECRET (obligatorio sin --dry), ODDSY_URL, BRAVE_BIN.
 // Solo lee, sin sesión. Ante un reto de Cloudflare, un 403 o un 429 se detiene y sale con código 2: no se insiste.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { read, gamesOf } from '../public/betano.js';
@@ -12,6 +13,12 @@ import { read, gamesOf } from '../public/betano.js';
 const CDP = 'http://127.0.0.1:9333';
 const ORIGIN = 'https://www.betano.co';
 export const PROFILE = `${homedir()}/.config/oddsy-betano`; // perfil aparte: nunca el Brave del usuario
+const WIN = process.platform === 'win32';
+// En Windows, el primero que esté instalado: Brave, Chrome o Edge (los tres hablan CDP). BRAVE_BIN manda.
+export const browserBin = (env = process.env, win = WIN, exists = existsSync) => env.BRAVE_BIN ?? (win
+  ? ['BraveSoftware\\Brave-Browser\\Application\\brave.exe', 'Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe']
+    .flatMap((p) => [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean).map((d) => `${d}\\${p}`)).find((p) => exists(p)) ?? 'chrome.exe'
+  : 'brave-browser');
 const PAUSE = [2000, 4000]; // ms entre peticiones a Betano
 
 // Liga de Oddsy (public/leagues.js) → rutas de la liga en betano.co (vistas el 2026-11-16). Para sumar una liga,
@@ -122,10 +129,12 @@ const up = () => fetch(`${CDP}/json/version`).then((r) => r.ok, () => false);
 // Si nadie escucha en el puerto, lanza Brave con el perfil del lector. Devuelve el proceso lanzado (o null).
 async function ensureBrave() {
   if (await up()) return null;
-  const child = spawn(process.env.BRAVE_BIN ?? 'brave-browser', [`--user-data-dir=${PROFILE}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' });
+  const child = spawn(browserBin(), [`--user-data-dir=${PROFILE}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check',
+    // Fuera de la pantalla para no estorbar. Sin el segundo flag Windows la da por oculta y Betano no pinta los partidos (2026-12-26).
+    ...(WIN ? ['--window-position=-32000,-32000', '--disable-features=CalculateNativeWinOcclusion'] : []), 'about:blank'], { detached: true, stdio: 'ignore' });
   child.unref();
   // brave-browser es un script que lanza el binario: se mata el grupo entero (detached), no solo el script.
-  child.kill = () => { try { process.kill(-child.pid); } catch { /* ya no está */ } };
+  child.kill = () => { try { if (WIN) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {}); else process.kill(-child.pid); } catch { /* ya no está */ } };
   for (let i = 0; i < 120; i++) { await wait(500); if (await up()) return child; } // en frío tardó más de 20 s (2026-11-16)
   child.kill();
   throw new Error('Brave no abrió el puerto 9333');
