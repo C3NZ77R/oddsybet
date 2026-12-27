@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { propLine, playerProps, getProps, oppEvents, oppTotals, oppFactor, withOpp, OPP } from '../lib/props.mjs';
-import { normGamelog, buildGameLog, normRoster } from '../lib/espn.mjs';
+import { normGamelog, buildGameLog, normRoster, sources } from '../lib/espn.mjs';
 import { normalOver } from '../lib/pricing.mjs';
 import { propOver, bookLine, propMean, PROP_MIX, PROP_BIAS } from '../public/betmath.js';
 
@@ -143,6 +143,7 @@ const board = (games) => {
 // ESPN simulado para getProps sin partido: scoreboard(url) da el tablero; down(url), si ESPN corta con 403. Plantillas de 3.
 const mockEspn = (t, scoreboard, down = () => false) => {
   const urls = [];
+  sources.clear(); // los 403 de otra prueba no dejan a ESPN en pausa para esta
   t.mock.method(globalThis, 'fetch', async (url) => {
     urls.push(String(url));
     const u = new URL(url), team = /teams\/(\d+)\/roster$/.exec(u.pathname)?.[1];
@@ -163,6 +164,7 @@ test('getProps: con más del 10 % de plantillas o de game logs caídos, 502 (no 
   let down = (u) => u.pathname.endsWith('/roster');
   mockEspn(t, () => board([['70', '71', 'pre', '2026-10-21T23:00Z'], ['72', '73', 'pre', '2026-10-21T23:00Z'], ['74', '75', 'pre', '2026-10-21T23:00Z']]), (u) => down(u));
   await assert.rejects(getProps('ucl'), { status: 502, message: /plantillas/ }); // antes: 200 con data: [] y 30 min en la CDN
+  sources.clear();
   const failed = (ids) => (u) => ids.some((id) => u.pathname.endsWith(`/athletes/${id}/gamelog`));
   down = failed(['7004433188', '7105142621']); // 2 de 18 jugadores
   await assert.rejects(getProps('ucl'), { status: 502, message: /game logs/ });

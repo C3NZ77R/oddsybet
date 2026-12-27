@@ -7,7 +7,7 @@ import { marketsFor, getMarkets, dropWta125 } from '../lib/markets.mjs';
 import { scoreGrid, normalOver, halfLine, MAX_P, publishable, marginOf } from '../lib/pricing.mjs';
 import { matchDist, matchDistFrom, setGames, getHistory, getEloHistory, eloFrom, matchProb, finished, uniqueById } from '../lib/tennis.mjs';
 import { calibrate, mergedHistory, challengerForAtp } from '../lib/challenger.mjs';
-import { getSeasonResults } from '../lib/espn.mjs';
+import { getSeasonResults, sources } from '../lib/espn.mjs';
 import { ratingsFromResults, expected } from '../lib/ratings.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -290,6 +290,7 @@ test('mercados publicados: nada por encima de MAX_P (con dos lados cae el mercad
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 async function withEspn(route, fn) {
   const real = globalThis.fetch;
+  sources.clear(); // los 403 de otra prueba no dejan a ESPN en pausa para esta
   globalThis.fetch = async (url) => {
     const body = await route(new URL(url));
     return typeof body === 'number' ? new Response('{}', { status: body }) : new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });

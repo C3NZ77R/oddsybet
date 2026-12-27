@@ -161,9 +161,9 @@ test('game_markets: con market devuelve todas las líneas de ese mercado; con ga
 // ---------- lesiones ----------
 test('get_injuries: filtra por nombre o abreviatura del equipo, o por jugador, y da cada baja en una línea', async () => {
   const r = await tools.get_injuries({ league: 'nba', team: 'Lakers' });
-  assert.deepEqual(r.injuries, ['LAL · LeBron James · Out · Ankle · Left · vuelve 2026-12-10', 'LAL · Austin Reaves · Day-To-Day · Illness']);
+  assert.deepEqual(r.injuries, ['LAL · LeBron James · Out · Ankle · Left · vuelve 2026-12-10 · reportado el 4 dic', 'LAL · Austin Reaves · Day-To-Day · Illness · reportado el 5 dic']);
   assert.equal((await tools.get_injuries({ league: 'nba', team: 'bos' })).injuries.length, 1);
-  assert.deepEqual((await tools.get_injuries({ league: 'nba', player: 'tatum' })).injuries, ['BOS · Jayson Tatum · Out · Achilles']);
+  assert.deepEqual((await tools.get_injuries({ league: 'nba', player: 'tatum' })).injuries, ['BOS · Jayson Tatum · Out · Achilles · reportado el 1 nov (viejo: puede haber cambiado)']);
   const none = await tools.get_injuries({ league: 'nba', team: 'Knicks' });
   assert.deepEqual(none.injuries, []);
   assert.match(none.note, /sin bajas/i);

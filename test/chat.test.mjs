@@ -197,14 +197,14 @@ test('la respuesta de una herramienta va recortada, y a lo sumo tres llamadas po
   assert.equal(bodies[1].contents.at(-2).parts.length, 5); // y las partes del modelo vuelven intactas (firmas de razonamiento)
 });
 
-test('cada modelo recibe su configuración: el nuevo sin temperature y con poco razonamiento; el 2.5 con temperature', async () => {
+test('cada modelo recibe su configuración: sin temperature y con poco razonamiento, también el de respaldo', async () => {
   const bodies = {};
   const fetch = async (url, init) => { bodies[modelOf(url)] = JSON.parse(init.body); return modelOf(url) === CHAT_MODEL ? { ok: false, status: 503, text: async () => '' } : reply([{ text: 'ok' }]); };
   await chat({ messages: hi }, base({ fetch }));
   assert.equal(bodies[CHAT_MODEL].generationConfig.temperature, undefined); // desde Gemini 3.6 está en desuso y más adelante dará 400
   assert.equal(bodies[CHAT_MODEL].generationConfig.thinkingConfig.thinkingLevel, 'low');
-  assert.equal(bodies['gemini-2.5-flash'].generationConfig.temperature, 0.4);
-  assert.equal(bodies['gemini-2.5-flash'].generationConfig.thinkingConfig, undefined);
+  assert.equal(bodies['gemini-3.6-flash'].generationConfig.temperature, undefined);
+  assert.equal(bodies['gemini-3.6-flash'].generationConfig.thinkingConfig.thinkingLevel, 'low');
   assert.ok(bodies[CHAT_MODEL].generationConfig.maxOutputTokens >= 4000); // el razonamiento gasta de aquí: con 2500 llegaban respuestas vacías
 });
 

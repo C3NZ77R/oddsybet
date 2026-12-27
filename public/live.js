@@ -193,8 +193,8 @@ export const winProbs = (wp, sport) => (Number.isFinite(wp) ? { home: wp, away: 
 
 // Cuota decimal escrita a mano (1.91 o 1,91). Oddsy solo maneja decimal: una combinada de 150.00 es 150, no +150.
 export function parseOdds(v) {
-  const x = Number(String(v ?? '').trim().replace(',', '.'));
-  return x > 1 ? x : null;
+  const t = String(v ?? '').trim(), x = Number(t.replace(',', '.'));
+  return x > 1 && !t.startsWith('+') ? x : null; // «+150» es americana: leerla como 150.00 inventaría una fortuna
 }
 
 // Parte del total que se anota, en promedio, al terminar el 1.º, 2.º y 3.er cuarto, de la temporada anterior a la del
