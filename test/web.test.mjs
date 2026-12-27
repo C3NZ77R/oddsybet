@@ -13,7 +13,7 @@ import { probable, rutaJugador } from '../lib/web/jugadores.mjs';
 import { MERCADOS as PAGINAS_MERCADO, rutaMercado } from '../lib/web/mercados.mjs';
 import { rutaVideo } from '../lib/web/videos.mjs';
 import { VIDEOS } from '../lib/videos.mjs';
-import { alMenos, combinadas, cuenta, lee as leeCuenta, leeCuota, leeMonto, opciones } from '../public/calculadora.js';
+import { alMenos, combinadas, cuenta, lee as leeCuenta, leeCuota, leeMonto, opciones, queda } from '../public/calculadora.js';
 import { LEAGUES } from '../public/leagues.js';
 import { CON_DOMINIO, ponDominio, SKIP } from '../scripts/build.mjs';
 
@@ -137,6 +137,7 @@ test('calculadora: combinada, sistema y lo que se escribe a mano', async () => {
   assert.ok(Math.abs(alMenos([2, 2, 2], 2) - 0.5) < 1e-12); assert.ok(Math.abs(alMenos([2, 4], 0) - 1) < 1e-12);
   const s = cuenta({ cuotas: [2, 3, 4], monto: 9000, k: 2 }); assert.deepEqual([s.apuestas, s.cada, s.recibes, s.menos, s.mas].map(Math.round), [3, 3000, 78_000, 18_000, 36_000]);
   assert.deepEqual(leeCuenta(s).filas, [['Son', '3 combinadas de $3.000'], ['Si se cumplen las 3', '$78.000'], ['Si solo se cumplen 2', 'Entre $18.000 y $36.000']]); assert.deepEqual(opciones(4).map(([k]) => k), [4, 3, 2]); assert.equal(opciones(1).length, 1);
+  assert.deepEqual([queda(0, 4), queda(0, 2), queda(2, 4), queda(2, 2), queda(3, 2), queda(0, 0)], [4, 2, 2, 2, 2, 1]); // agregar una cuota a la combinada la deja combinada; el sistema marcado se respeta
   const { html } = await web('/calculadora-de-apuestas'); assert.match(html, /\$56\.700/); assert.match(html, /5\.67/); assert.match(html, /<script type="module" src="\/calculadora\.js"><\/script>/); assert.ok(existsSync(path.join(RAIZ, 'public/calculadora.js')));
 });
 test('aciertos: los números del registro, sin maquillar', async () => {

@@ -34,25 +34,27 @@ export function lee(r) {
   frase: `Para la casa, ${r.n < 2 ? 'se cumple' : todas ? `las ${r.n} se cumplen juntas` : `se cumplen al menos ${r.k}`} ${veces(r.p)}, como mucho: la cuota ya trae por dentro su ganancia.` };
 }
 export const opciones = (n) => [[n, n < 2 ? 'Una sola apuesta' : `Combinada: las ${n}`], ...Array.from({ length: Math.max(0, n - 2) }, (_, i) => n - 1 - i).map((k) => [k, `Sistema: ${k} de ${n}`])];
+/** Qué tipo queda al cambiar cuántas cuotas hay. elegido: el sistema que marcó la persona, o 0 si juega la combinada (que sigue siendo de todas). */
+export const queda = (elegido, n) => (elegido && elegido < n ? elegido : Math.max(n, 1));
 
 // ── la página ──
 function arranca(d) {
-  const lista = d.querySelector('[data-cuotas]'), monto = d.querySelector('#monto'), tipo = d.querySelector('#tipo'), sale = d.querySelector('[data-sale]'), mas = d.querySelector('[data-agrega]');
+  const lista = d.querySelector('[data-cuotas]'), monto = d.querySelector('#monto'), tipo = d.querySelector('#tipo'), sale = d.querySelector('[data-sale]'), mas = d.querySelector('[data-agrega]'); let elegido = 0;
   const campos = () => [...lista.querySelectorAll('input')], pon = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   const numera = () => { campos().forEach((c, i) => { const li = c.closest('li'), l = li.querySelector('label'); c.id = `cuota-${i + 1}`; l.htmlFor = c.id; pon(l, `Cuota ${i + 1}`); li.querySelector('button').setAttribute('aria-label', `Quitar la cuota ${i + 1}`); li.querySelector('button').hidden = campos().length < 2; }); mas.hidden = campos().length >= MAX; };
   const pinta = () => {
     const escritas = campos().filter((c) => c.value.trim()), cuotas = escritas.map((c) => leeCuota(c.value)), m = leeMonto(monto.value);
     for (const c of campos()) c.setAttribute('aria-invalid', String(!!c.value.trim() && leeCuota(c.value) == null));
     monto.setAttribute('aria-invalid', String(m == null));
-    const antes = Number(tipo.value), n = cuotas.length, eraTodas = antes === tipo.options.length || !antes, ops = opciones(Math.max(n, 1));
-    if (tipo.options.length !== ops.length || Number(tipo.options[0].value) !== ops[0][0]) { tipo.replaceChildren(...ops.map(([k, t]) => new Option(t, k))); tipo.value = String(eraTodas || antes >= n ? ops[0][0] : antes); }
+    const n = cuotas.length, ops = opciones(Math.max(n, 1));
+    if (tipo.options.length !== ops.length || Number(tipo.options[0].value) !== ops[0][0]) { tipo.replaceChildren(...ops.map(([k, t]) => new Option(t, k))); tipo.value = String(queda(elegido, n)); }
     const falta = !n ? 'Escribe al menos una cuota.' : cuotas.includes(null) ? 'Revisa las cuotas: cada una tiene que ser un número mayor que 1, como 1.80.' : m == null ? 'Escribe cuánto apuestas.' : '';
     const r = falta ? null : lee(cuenta({ cuotas, monto: m, k: Math.min(Number(tipo.value), n) }));
     sale.querySelector('dl').hidden = !r; pon(sale.querySelector('p'), falta || r.frase);
     if (r) [...sale.querySelectorAll('dl div')].forEach((el, i) => { pon(el.querySelector('dt'), r.filas[i][0]); pon(el.querySelector('dd'), r.filas[i][1]); });
   };
   d.addEventListener('submit', (e) => e.preventDefault());
-  d.addEventListener('input', pinta); tipo.addEventListener('change', pinta);
+  d.addEventListener('input', pinta); tipo.addEventListener('change', () => { elegido = tipo.selectedIndex > 0 ? Number(tipo.value) : 0; pinta(); });
   monto.addEventListener('blur', () => { const m = leeMonto(monto.value); if (m) monto.value = pesos(m).slice(1); });
   mas.addEventListener('click', () => { const li = lista.lastElementChild.cloneNode(true); li.querySelector('input').value = ''; lista.append(li); numera(); pinta(); li.querySelector('input').focus(); });
   lista.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const i = campos().indexOf(b.closest('li').querySelector('input')); b.closest('li').remove(); numera(); pinta(); campos()[Math.max(0, i - 1)].focus(); });
