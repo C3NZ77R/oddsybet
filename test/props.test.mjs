@@ -301,16 +301,16 @@ test('propMean: pesos y sesgo medidos en el baloncesto; los de siempre en los de
   assert.equal(propMean([3, 3, 3, 3, 3, 3, 3, 3], 'count', 'soccer'), 3);
 });
 
-test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido solo en la NBA y con el sesgo de la forma', async () => {
+test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido donde se midió (NBA y WNBA) y con el sesgo de la forma', async () => {
   const { twoStepMean, MINUTES_MIX, minutesMixOf } = await import('../lib/props.mjs');
   const { PROP_BIAS } = await import('../public/betmath.js');
-  assert.deepEqual(MINUTES_MIX, { nba: 0.25 });
+  assert.deepEqual(MINUTES_MIX, { nba: 0.25, wnba: 0.25 }); // WNBA 2026: −0.0037 ± 0.0005
   assert.equal(twoStepMean(Array(7).fill([10, 30])), null);
   const games = Array.from({ length: 20 }, (_, i) => ({ minutes: i < 3 ? 36 : 24, stats: { pts: 12 + (i % 5) } }));
   const pts = games.map((g) => [g.stats.pts, g.minutes]);
   assert.ok(Math.abs(twoStepMean(pts) - 36 * (280 / (3 * 36 + 17 * 24))) < 1e-12);
   const log = { athlete: { id: '1', name: 'Uno' }, games }, of = (ctx) => playerProps(log, 'basketball', { gameId: 'g', team: 'A', opp: 'B', ...ctx }).find((p) => p.stat === 'pts' && p.side === 'Over');
-  const off = of({ league: 'wnba' }), on = of({ league: 'nba' });
+  const off = of({ league: 'otra' }), on = of({ league: 'nba' });
   assert.equal(of({ league: 'nba', minutesMix: 0 }).mean, off.mean);
   // De 24 a 36 minutos es más de un 25 %: el rol cambió y los minutos de ahora pesan la mitad (MINUTES_JUMP). Con 27, un cuarto.
   const mezcla = (m, w) => (1 - w) * off.mean + w * PROP_BIAS.basketball.normal * m;
@@ -319,7 +319,8 @@ test('props en dos pasos: minutos de los últimos 3 × tasa de todos; encendido 
   assert.equal(minutesMixOf(games, 'nba'), 0.5);
   assert.equal(minutesMixOf(games.map((g, i) => ({ minutes: i < 3 ? 27 : 24 })), 'nba'), 0.25);
   assert.equal(minutesMixOf(games.map((g, i) => ({ minutes: i < 3 ? 15 : 24 })), 'nba'), 0.5);
-  assert.equal(minutesMixOf(games, 'wnba'), 0);
+  assert.equal(minutesMixOf(games, 'wnba'), 0.25); // allá el salto de minutos no se notó: siempre un cuarto
+  assert.equal(minutesMixOf(games, 'otra'), 0);
 });
 
 test('regreso: quien vuelve de una pausa produce menos; sin fecha, en otra liga o jugando seguido no cambia nada', async () => {

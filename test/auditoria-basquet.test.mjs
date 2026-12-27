@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { acerca, lados, mediaPara, lineasDe } from '../lib/app2/jugadores.mjs';
 import { twoWay } from '../lib/book.mjs';
-import { getMarkets, getPicks, marketsFor } from '../lib/markets.mjs';
+import { getMarkets, getPicks, marketsFor, picksOf } from '../lib/markets.mjs';
 import { conLoDicho } from '../lib/picklog.mjs';
 import { propRows, runPropsTick } from '../lib/proplog.mjs';
-import { SIGMA, SIGMA_T } from '../lib/ratings.mjs';
+import { expected, ratingsFromResults, HALF_LIFE_T, SIGMA, SIGMA_T, TRAMOS } from '../lib/ratings.mjs';
+import { textoJugada } from '../lib/app2/comun.mjs';
 import { propOver } from '../public/betmath.js';
 import { propCase } from '../public/propcase.js';
 import { predict } from '../scripts/backtest.mjs';
@@ -101,4 +102,59 @@ test('registro de jugadores: guarda la versión y la cuota de la casa, y funcion
   const guardadas = [], db = { pendingProps: async () => [], upsertProps: async (rows) => { if ('v' in rows[0]) throw new Error('no existe la columna v'); guardadas.push(...rows); } };
   const r = await runPropsTick({ db, games: async () => [{ id: '9', start: p.start, status: { state: 'pre' } }], props: async () => ({ data: datos }), box: async () => null });
   assert.deepEqual([r.frozen, guardadas.length, 'casa' in guardadas[0]], [1, 1, false]);
+});
+
+test('el acierto histórico de un pick de la WNBA es el de la WNBA, no el de la NBA', () => {
+  const bins = JSON.parse(readFileSync(new URL('../docs/accuracy.json', import.meta.url), 'utf8'))._bins;
+  const ms = [{ key: 'ml', label: 'Ganador', selections: [{ name: 'Local', p: 0.65, oddsy: 1.5, line: null }, { name: 'Visitante', p: 0.35, oddsy: 2.8, line: null }] }];
+  const de = (league) => picksOf('basketball', ms, { league })[0].record, tramo = (l) => bins[l].ml.find((x) => x.from === 60);
+  assert.deepEqual([de('wnba'), de('nba')], [tramo('wnba'), tramo('nba')]);
+  assert.notDeepEqual(tramo('wnba'), tramo('nba'));
+});
+
+test('puntos de cada equipo, primera mitad y primer cuarto: cuadran con el partido y solo donde se midieron', () => {
+  const r = { teams: new Map([['A', { gf: 118, ga: 110, gpNow: 30 }], ['B', { gf: 108, ga: 116, gpNow: 30 }]]), avgHome: 114, avgAway: 111 };
+  const m = expected('basketball', r, 'A', 'B', { league: 'nba' }), ms = marketsFor('basketball', m), de = (k) => ms.find((x) => x.key === k), linea = (k) => de(k).selections[0].line;
+  assert.deepEqual(ms.map((x) => x.key), ['ml', 'spread', 'ou', 'pts_home', 'pts_away', 'h1_ml', 'h1_spread', 'h1_ou', 'q1_ml', 'q1_spread', 'q1_ou']);
+  assert.ok(Math.abs(linea('pts_home') + linea('pts_away') - m.total) <= 1 && linea('pts_home') > linea('pts_away'));
+  assert.ok(Math.abs(linea('h1_ou') - TRAMOS.nba.h1.total * m.total) <= 0.5 && Math.abs(linea('q1_ou') - TRAMOS.nba.q1.total * m.total) <= 0.5);
+  // El favorito lo es menos mientras más corto el tramo.
+  const p = (k) => de(k).selections[0].p; assert.ok(p('ml') > p('h1_ml') && p('h1_ml') > p('q1_ml') && p('q1_ml') > 0.5);
+  for (const x of ms) assert.ok(Math.abs(x.selections[0].p + x.selections[1].p - 1) < 1e-9, x.key);
+  // La Euroliga no tiene cuartos guardados con qué medirlo; y ninguno entra a las jugadas del día.
+  assert.deepEqual(marketsFor('basketball', expected('basketball', r, 'A', 'B', { league: 'euroliga' })).map((x) => x.key), ['ml', 'spread', 'ou']);
+  assert.ok(picksOf('basketball', ms, { league: 'nba' }).every((k) => ['ml', 'spread', 'ou'].includes(k.market)));
+  const t = (key, nombre, linea) => textoJugada({ liga: 'nba', key, nombre, linea, local: 'Los Angeles Lakers', visitante: 'Boston Celtics' });
+  assert.deepEqual([t('pts_home', 'Más', 112.5), t('h1_ml', 'Visitante'), t('h1_spread', 'Local', -3.5), t('q1_ou', 'Menos', 57.5)],
+    ['Lakers: más de 112,5 puntos', 'Celtics gana la primera mitad (si empatan, te devuelven)', 'Lakers −3,5 puntos en la primera mitad', 'Menos de 57,5 puntos en el primer cuarto']);
+});
+
+test('el total de la NBA mira lo último (60 días) y el margen sigue con todo el año; en otra liga no cambia', () => {
+  const dia = (n) => new Date(Date.UTC(2026, 9, 20 + n)).toISOString();
+  // Desde el partido 60 los dos anotan 10 más: el total sube antes que el margen.
+  const js = Array.from({ length: 90 }, (_, i) => ({ date: dia(i), homeId: i % 2 ? 'a' : 'b', awayId: i % 2 ? 'b' : 'a', homeScore: 110 + (i % 4) + (i >= 60 ? 10 : 0), awayScore: 106 + (i >= 60 ? 10 : 0) }));
+  const de = (league, o) => expected('basketball', ratingsFromResults(js, { sport: 'basketball', league, asOf: dia(91), ...o }), 'a', 'b', { league }), nba = de('nba'), antes = de('nba', { halfLifeT: null });
+  assert.equal(nba.mu, antes.mu);
+  assert.ok(nba.total > antes.total + 1, `${nba.total} ${antes.total}`);
+  assert.equal(nba.total, de('nba', { halfLife: HALF_LIFE_T.nba }).total);
+  assert.equal(de('wnba').total, antes.total);
+});
+
+test('NBA: al que ya no puede llegar al décimo puesto se le restan 4 puntos; la temporada pasada y las otras ligas no cuentan', async () => {
+  const { SIN_NADA } = await import('../lib/ratings.mjs');
+  const este = [...SIN_NADA.nba.este], dia = (i) => new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString();
+  // Doce del Este: el último pierde sus 60 y los demás se reparten; con 22 por jugar ya no alcanza.
+  const rs = []; let n = 0;
+  for (let v = 0; v < 60; v++) for (let k = 0; k < 6; k++) {
+    const a = este[k], b = este[11 - k], gana = b === este[11] ? true : a === este[11] ? false : (v + k) % 2 === 0;
+    rs.push({ id: String(n++), date: dia(v), homeId: v % 2 ? a : b, awayId: v % 2 ? b : a, homeScore: (v % 2 ? gana : !gana) ? 112 : 108, awayScore: (v % 2 ? gana : !gana) ? 108 : 112, neutral: false });
+  }
+  const o = { sport: 'basketball', league: 'nba', asOf: Date.parse(dia(61)) }, r = ratingsFromResults(rs, o);
+  assert.deepEqual([...r.fuera], [este[11]]);
+  const mu = (q, h, v) => expected('basketball', q, h, v, { league: 'nba' }).mu, sin = { ...r, fuera: undefined };
+  assert.ok(Math.abs(mu(r, este[2], este[11]) - mu(sin, este[2], este[11]) - 4) < 1e-9);
+  assert.ok(Math.abs(mu(r, este[11], este[2]) - mu(sin, este[11], este[2]) + 4) < 1e-9);
+  assert.equal(mu(r, este[2], este[3]), mu(sin, este[2], este[3]));
+  assert.equal(ratingsFromResults(rs, { ...o, asOf: Date.parse(dia(200)) }).fuera, undefined, 'en el estreno siguiente nadie está eliminado');
+  assert.equal(ratingsFromResults(rs, { ...o, league: 'wnba' }).fuera, undefined);
 });

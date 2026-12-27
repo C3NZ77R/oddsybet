@@ -152,8 +152,8 @@ export function propSignals(props, live, sport) {
 
 // Total del partido contra la línea previa de Oddsy (mercado 'ou'). Desvíos como SIGMA_T de lib/ratings.mjs (el test
 // lo compara); en conteos, varianza = dispersión × media (fútbol ~ Poisson). Por liga antes que
-// por deporte: la WNBA (16.4, reajustado con la WNBA 2025 en caché) anota menos que la NBA.
-export const TOTAL = { basketball: { kind: 'normal', sd: 19.1 }, wnba: { kind: 'normal', sd: 16.4 }, soccer: { kind: 'count', disp: 1 } };
+// por deporte: la WNBA (17.3, sus tres últimas temporadas juntas) anota menos que la NBA.
+export const TOTAL = { basketball: { kind: 'normal', sd: 19.1 }, wnba: { kind: 'normal', sd: 17.3 }, soccer: { kind: 'count', disp: 1 } };
 // total = la línea (número) o { line, pOver } de totalPrior. En conteos (fútbol) la línea no es la media: con 2.5 y
 // Más al 50 % la media de Poisson es 2.67, y usar 2.5 dejaba el Más en 46 %. La media sale de la P(Más) de Oddsy
 // (poissonMean); sin ella vale 50 %, que es como se elige la línea principal. En básquet (normal) la media es la línea.

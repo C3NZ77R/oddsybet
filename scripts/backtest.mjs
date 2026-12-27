@@ -133,8 +133,8 @@ export function settle(key, s, { homeScore: h, awayScore: a }) {
     case 'dc': return { 'Local o empate': m >= 0, 'Local o visitante': m !== 0, 'Empate o visitante': m <= 0 }[s.name];
     case 'spread': case 'rl': return side * m + s.line === 0 ? null : side * m + s.line > 0;
     case 'ou': return over(h + a);
-    case 'ou_home': return over(h);
-    case 'ou_away': return over(a);
+    case 'ou_home': case 'pts_home': return over(h);
+    case 'ou_away': case 'pts_away': return over(a);
     case 'btts': return (h > 0 && a > 0) === (s.name === 'Sí');
     default: return undefined;
   }

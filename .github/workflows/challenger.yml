@@ -1,5 +1,5 @@
 # Dos trabajos, cada uno con sus tests y su propio commit a main (Vercel lo despliega):
-# - opp, cada día (también el lunes): regenera data/opp-nba.json (lo que permite cada rival en los props de la NBA, con
+# - opp, cada día (también el lunes): regenera data/opp-nba.json, y en temporada data/opp-wnba.json (lo que permite cada rival en los props, con
 #   vida media de 45 días: scripts/opp-snapshot.mjs); la foto del día rinde mejor que la del lunes
 #   (scripts/props-outlier-backtest.mjs). Si ESPN falla, el archivo queda como estaba y el trabajo sale en rojo.
 # - snapshot, los lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana y a data/wta125-elo.json
@@ -29,14 +29,26 @@ jobs:
       - name: Factor del rival de los props de la NBA
         timeout-minutes: 15
         run: node scripts/opp-snapshot.mjs nba
+      # La WNBA juega de mayo a octubre: fuera de esos meses la foto no cambia y no se piden ~350 páginas a ESPN.
+      - name: Factor del rival de los props de la WNBA
+        timeout-minutes: 10
+        run: |
+          case "$(date +%m)" in 05|06|07|08|09|10) node scripts/opp-snapshot.mjs wnba ;; *) echo "Sin temporada" ;; esac
+      # Dos páginas por partido de anoche (unas 30): el resto ya está en el archivo. Si falla, el factor del rival se sube igual.
+      - name: Titulares de los últimos partidos de la NBA
+        timeout-minutes: 10
+        continue-on-error: true
+        run: node scripts/titulares-snapshot.mjs nba
       - run: node --test
       - name: Subir a main
         run: |
-          git diff --quiet -- data/opp-nba.json && exit 0
+          git diff --quiet -- data/opp-nba.json data/opp-wnba.json data/titulares-nba.json && exit 0
           # Autor del dueño del repo: Vercel (Hobby, repo privado) no despliega commits de autores fuera del equipo.
           git config user.name "Camilo"
           git config user.email "c4milopsd@gmail.com"
           git add data/opp-nba.json
+          git add data/opp-wnba.json
+          git add data/titulares-nba.json
           git commit -m "Props de la NBA: factor del rival del día"
           git pull --rebase origin main
           git push origin HEAD:main

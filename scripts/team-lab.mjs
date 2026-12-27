@@ -66,10 +66,10 @@ export function predictWith(sport, prev, games, o = {}) {
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      const opts = { sport, asOf: c, ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }) };
+      const opts = { sport, asOf: c, ...(sport === 'basketball' && { league: g.league }), ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }) };
       [cut, ratings] = [c, ratingsFromResults(sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, opts)];
     }
-    const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, ...(o.b2b != null && { rest, b2b: o.b2b }) });
+    const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, league: g.league, ...(o.b2b != null && { rest, b2b: o.b2b }) });
     out.push({ id: g.id, t, league: g.league, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore,
       points: g.homeScore + g.awayScore, rest,
       model: tuneSoccer(o.rho != null ? { ...model, rho: o.rho } : model, g.league, { ratioK: o.ratioK, bttsK: o.bttsK, bttsBase: o.bttsBase, rho: o.leagueRho }) });

@@ -121,6 +121,14 @@ test('ficha del futbolista: sus últimos juegos con minutos, y la misma línea d
   assert.ok(l.p > 0 && l.p < 1 && l.casas.betano === null && s.media > 0 && s.varianza > 0);
 });
 
+test('ficha de la NBA: si falta un titular, sus compañeros suben como en la lista del partido', async () => {
+  const ev = { id: NBA.id, date: NBA.start, competitions: [{ competitors: [{ homeAway: 'home', team: { id: HOU.id, displayName: HOU.name, abbreviation: 'HOU' } }, { homeAway: 'away', team: { id: OKC.id, displayName: OKC.name, abbreviation: 'OKC' } }] }] };
+  const log = async (l, id) => bitacora({ ...WILLIAMS, id }, (i) => ({ min: 34, pts: 18 + (i % 7), reb: 5, ast: 5 })), t = { displayName: OKC.name, abbreviation: 'OKC', color: '007ac1', nextEvent: [ev] };
+  const f = { ...BASKET, log, equipo: async () => t }, media = async (lesiones) => (await pide(jugador, { liga: 'nba', id: WILLIAMS.id }, { ...f, lesiones: async () => lesiones })).stats.find((s) => s.stat === 'pts').media;
+  const sin = await media([]), con = await media([{ teamId: OKC.id, status: 'Out', athlete: { id: '11', name: 'Titular' } }]);
+  assert.ok(con > sin * 1.07 && con < sin * 1.1, `${sin} → ${con}`); // 0.5 × 21 puntos / 115
+});
+
 test('minutos: titular, el que entró, el que salió antes, el que no jugó y el expulsado', () => {
   const sub = (min) => ({ didSub: true, clock: { displayValue: `${min}'` } }), no = { didSub: false, clock: { displayValue: "10'" } };
   assert.deepEqual([minutosDe({ starter: true, subbedOut: no }), minutosDe({ starter: false, subbedIn: sub(72) }), minutosDe({ starter: false, subbedIn: sub(46), subbedOut: sub(80) }), minutosDe({ starter: false, subbedIn: no }), minutosDe({ starter: true }, true), minutosDe(null)], [90, 18, 34, 0, null, null]);

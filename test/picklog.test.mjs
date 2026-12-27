@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { closeOf, gradePick, reasonOf, scoreOf, runTick, runLearn, recordOf, dayOf, sameSecret, staleReads, BACKFILL_DAYS, BACKFILL_STEPS, resultsOf } from '../lib/picklog.mjs';
 import { MODEL_V, versionOf } from '../lib/learn.mjs';
 import { regOf, normEvent } from '../lib/espn.mjs';
-import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
+import { SIGMA, MU_SHRINK, SIGMA_T, HALF_LIFE, HALF_LIFE_T, NEWCOMER, GP_SHRINK, LEVEL } from '../lib/ratings.mjs';
 import { DAY_FORM, SET_LEN, MATCH_SHAPE } from '../lib/tennis.mjs';
 import { RHO } from '../lib/pricing.mjs';
 import { BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK } from '../lib/soccer-tune.mjs';
@@ -130,17 +130,17 @@ test('MODEL_V: las constantes base de cada deporte no cambian sin subir su versi
   // la versión y los valores nuevos.
   assert.deepEqual({
     soccer: [versionOf('soccer'), HALF_LIFE.soccer, NEWCOMER, RHO, OUTSIDER, STRENGTH, HOME_EDGE, BTTS_K, BTTS_BASE, LEAGUE_RHO, RATIO_SHRINK],
-    basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL],
+    basketball: [versionOf('basketball'), HALF_LIFE.basketball, SIGMA, MU_SHRINK, SIGMA_T, GP_SHRINK, LEVEL, HALF_LIFE_T],
     tennis: [versionOf('tennis'), DAY_FORM, SET_LEN, LINE_BY, LINE_BY_LEAGUE, HCP_SLOPE, MATCH_SHAPE],
   }, {
     soccer: [1, 365, { soccer: { gf: 0.8, ga: 1.1 } }, -0.1, { copadelrey: { gf: 0.45, ga: 1.6, w: 3 }, copacolombia: { gf: 0.6, ga: 1.6, w: 12 } }, { europa: 10 }, { libertadores: 20, sudamericana: 20 },
       0.4, { laliga: 0.566, epl: 0.561, colombia: 0.461, seriea: 0.453, bundesliga: 0.618 }, {}, 1],
-    basketball: [2, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 16.4, euroliga: 17.8, eurocup: 17.7 },
-      { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }],
+    basketball: [3, 365, { basketball: 12.5, wnba: 12, euroliga: 11.6, eurocup: 13.8 }, { basketball: 0.83, euroliga: 1, eurocup: 1 }, { basketball: 19.1, wnba: 17.3, euroliga: 17.8, eurocup: 17.7 },
+      { wnba: { k0: 0.75, k1: 1.3, G: 44 } }, { euroliga: { eurocup: -10 }, eurocup: { euroliga: 10 } }, { nba: 60 }],
     tennis: [3, 0.045, { base: { hard: 0.6409, clay: 0.6059, grass: 0.6404 }, kd: 0.73, sigma: 0.02, sigmaD: 0.03, lP: 1500, lT: 4000, lA: 2000, half: 160 },
       { games: 'median', hcp: 'mean' }, {}, {}, { challenger: { c: 0.61 }, wta: { c: 0.56, sigma: 0.05 }, wta125: { c: 0.56, sigma: 0.05 } }],
   });
-  assert.deepEqual(MODEL_V, { basketball: 2, tennis: 3 });
+  assert.deepEqual(MODEL_V, { basketball: 3, tennis: 3 });
 });
 
 test('reasonOf: por poco o lejos, con las señales raras', () => {
@@ -259,7 +259,7 @@ test('relleno sombra: la primera vez, pasada completa de 120 días, primero los 
   const fresh = memDb();
   await runTick(deps(fresh), { now: NOW });
   const first = fresh.state().shadow.pass;
-  assert.deepEqual({ ...first, ids: first.ids.slice(0, 2), vs: null }, { full: true, ids: ['atp', 'challenger'], vs: null, i: 0, day: '20261025', from: '20261102', until: '20260706', fails: 0 });
+  assert.deepEqual({ ...first, ids: first.ids.slice(0, 2), vs: null }, { full: true, ids: ['nba', 'wnba'], vs: null, i: 0, day: '20261025', from: '20261102', until: '20260706', fails: 0 });
   assert.deepEqual(first.ids.toSorted(), ALL.toSorted());
   assert.equal(leagueById(first.ids.at(-1)).sport, 'soccer'); // versión 1: al final
   assert.equal(BACKFILL_DAYS, 120);

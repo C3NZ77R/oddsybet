@@ -6,15 +6,21 @@ import { CONTEXT, SHRINK, OPP, contextOn, contextFactor, missingLoad, absentMate
 import { gamesFrom, contextRows, paired, fitShrink, pWith, GRID } from '../scripts/props-context-backtest.mjs';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
-const on = (name, params = {}) => ({ ...CONTEXT.nba, [name]: { ...CONTEXT.nba[name], ...params, on: true } });
+const APAGADO = { ...CONTEXT.nba, usage: { ...CONTEXT.nba.usage, on: false }, titular: { ...CONTEXT.nba.titular, on: false } };
+const on = (name, params = {}) => ({ ...APAGADO, [name]: { ...CONTEXT.nba[name], ...params, on: true } });
 // 20 partidos del jugador: su equipo anotó 110 en cada uno, mitad de local.
 const games = Array.from({ length: 20 }, (_, i) => ({ eventId: `e${i}`, minutes: 30, home: i % 2 === 0, teamScore: 110, stats: { pts: 20, ast: 5 } }));
 
-test('contexto: apagado por defecto (ningún factor medido mejoró fuera de muestra) y entonces el factor es 1', () => {
-  assert.equal(contextOn(CONTEXT.nba), false);
+test('contexto: solo los compañeros ausentes y el quinteto (lo único que mejoró fuera de muestra); con todo apagado el factor es 1', () => {
+  assert.deepEqual(['pace', 'blowout', 'b2b', 'home', 'usage', 'titular'].filter((k) => CONTEXT.nba[k].on), ['usage', 'titular']);
+  const apagado = APAGADO;
+  assert.equal(contextOn(apagado), false);
   assert.equal(contextOn(undefined), false);
   const c = { teamPts: 125, margin: 20, b2b: true, home: true, absent: [{ played: new Map(games.map((g) => [g.eventId, g.home])), avg: { pts: 25 } }] };
-  assert.equal(contextFactor('pts', games, c, CONTEXT.nba), 1);
+  assert.equal(contextFactor('pts', games, c, apagado), 1);
+  near(contextFactor('pts', games, c, CONTEXT.nba), 0.98 * (1 + 0.5 * 25 / 115));
+  near(contextFactor('pts', games, { absent: [] }, CONTEXT.nba), 0.98); // sin nadie fuera se rinde un poco menos que la media de siempre
+  assert.equal(contextFactor('pts', games, { absent: null }, CONTEXT.nba), 1); // el reporte no cargó: no se sabe
   assert.equal(contextFactor('pts', games, undefined, on('pace')), 1);
   assert.equal(contextFactor('stl', games, c, on('pace')), 1); // solo las estadísticas de cfg.stats
 });
@@ -36,9 +42,8 @@ test('uso: el ausente pesa por la parte de los últimos 20 del jugador en que s�
   const rival = { played: new Map(games.map((g) => [g.eventId, !g.home])), avg: { pts: 30 } }; // mismo partido, otro lado: no es compañero
   near(missingLoad('pts', games, [always, half, rival]), 23 + 5);
   const cfg = on('usage', { u: 0.25 });
-  near(contextFactor('pts', games, { absent: [always] }, cfg), 1 + 0.25 * 23 / cfg.usage.per.pts);
-  near(contextFactor('ast', games, { absent: [always] }, cfg), 1 + 0.25 * 6 / cfg.usage.per.ast);
-  assert.equal(contextFactor('pts', games, { absent: [] }, cfg), 1);
+  near(contextFactor('pts', games, { absent: [always] }, cfg), 0.98 * (1 + 0.25 * 23 / cfg.usage.per.pts));
+  near(contextFactor('ast', games, { absent: [always] }, cfg), 0.98 * (1 + 0.25 * 6 / cfg.usage.per.ast));
 });
 
 test('absentMate: solo la rotación (criterio de lib/absences.mjs), con su media de los últimos 20', () => {
@@ -58,13 +63,59 @@ test('playerProps: el contexto encendido escala la media de pts y deja quietas l
   const [off, up] = [playerProps(log, 'basketball', ctx), playerProps(log, 'basketball', { ...ctx, context: { teamPts: 121 }, contextCfg: on('pace', { a: 1 }) })];
   near(mean(up, 'pts') / mean(off, 'pts'), 1.1);
   assert.equal(mean(up, 'stl'), mean(off, 'stl'));
-  assert.deepEqual(playerProps(log, 'basketball', { ...ctx, context: { teamPts: 121 }, contextCfg: CONTEXT.nba }), off); // apagado: igual que sin contexto
+  assert.deepEqual(playerProps(log, 'basketball', { ...ctx, context: { teamPts: 121 }, contextCfg: APAGADO }), off); // apagado: igual que sin contexto
 });
 
-test('sideContexts: con todo apagado no pide nada a ESPN', async (t) => {
+test('sideContexts: con todo apagado, o sin lesionados y lejos del partido, no pide nada a ESPN', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('no debería pedir'); });
-  assert.equal(await sideContexts({ id: 'nba', sport: 'basketball' }, [], []), undefined);
+  const nba = { id: 'nba', sport: 'basketball' }, g = { id: '9', start: '2026-12-28T00:00Z', home: { id: '1' }, away: { id: '2' } };
+  assert.equal(await sideContexts(nba, [], [], APAGADO), undefined);
+  const lejos = Date.parse('2026-12-27T12:00:00Z');
+  assert.deepEqual((await sideContexts(nba, [[g, g.home, g.away]], [], undefined, undefined, lejos))[0].absent, []);
+  assert.equal((await sideContexts(nba, [[g, g.home, g.away]], null, undefined, undefined, lejos))[0].absent, null);
   assert.equal(await sideContexts({ id: 'epl', sport: 'soccer' }, [], []), undefined);
+});
+
+test('sideContexts: solo cuentan los que no van a jugar y hacían 28 minutos o más, con las sumas (puntos + rebotes…)', async () => {
+  const nba = { id: 'nba', sport: 'basketball' }, g = { id: '9', start: '2026-12-28T00:00Z', home: { id: '1' }, away: { id: '2' } };
+  const log = (minutes) => ({ games: games.map((x) => ({ ...x, minutes, stats: { pts: 20, reb: 6, ast: 5 } })) });
+  const inj = (id, status, teamId = '1') => ({ status, teamId, athlete: { id } }), pide = [];
+  const [c, otro] = await sideContexts(nba, [[g, g.home, g.away], [g, g.away, g.home]], [inj('a', 'Out'), inj('b', 'Day-To-Day'), inj('c', 'Out'), inj('d', 'Suspension')], CONTEXT.nba, async (l, id) => (pide.push(id), log(id === 'c' ? 24 : 33)), Date.parse('2026-12-27T12:00:00Z'));
+  assert.deepEqual(pide, ['a', 'c', 'd']);
+  assert.equal(c.absent.length, 2); assert.equal(otro.absent.length, 0);
+  assert.equal(c.absent[0].avg.pra, 31);
+  near(contextFactor('pra', games, c, CONTEXT.nba), 0.98 * (1 + 0.5 * 62 / 185));
+  assert.equal(contextFactor('stl', games, c, CONTEXT.nba), 1);
+});
+
+test('quinteto: el suplente que hoy sale de titular sube y el titular que hoy sale del banco baja; sin publicar pesa poco', async (t) => {
+  // Fue titular en sus últimos 2 de 10.
+  const c = { titulares: new Map(games.map((g, i) => [g.eventId, new Set(i < 2 ? ['7'] : ['8'])])), absent: null };
+  const f = (extra, pid = '7') => contextFactor('stl', games, { ...c, ...extra }, CONTEXT.nba, pid);
+  near(f({ quinteto: new Set(['7', '1', '2', '3', '4']) }), 1 + 0.2 * 0.8);
+  near(f({ quinteto: new Set(['8', '1', '2', '3', '4']) }), 1 - 0.2 * 0.2);
+  near(f({ quinteto: new Set(['7', '1', '2', '3', '4']) }, '8'), 1 - 0.2 * 0.8);
+  near(f({ quinteto: null }), 1 + 0.05 * 0.8); // el último quinteto lo tenía
+  assert.equal(f({ quinteto: new Set(['7']), titulares: new Map([...c.titulares].slice(0, 4)) }), 1); // con menos de 5 partidos conocidos no se toca
+  assert.equal(f({ titulares: null }), 1);
+  // Se pide solo cuando el partido está por empezar, y vale únicamente con los cinco.
+  const pide = [], nba = { id: 'nba', sport: 'basketball' }, g = { id: '9', start: '2026-12-28T00:00Z', home: { id: '1' }, away: { id: '2' } }, lados = [[g, g.home, g.away], [g, g.away, g.home]];
+  t.mock.method(globalThis, 'fetch', async (u) => { pide.push(String(u)); return new Response(JSON.stringify({ entries: Array.from({ length: 12 }, (_, i) => ({ playerId: 100 + i, starter: /competitors\/1\//.test(u) ? i < 5 : i < 3 })) }), { headers: { 'content-type': 'application/json' } }); });
+  const temprano = await sideContexts(nba, lados, [], undefined, undefined, Date.parse('2026-12-27T20:00:00Z'));
+  assert.deepEqual([pide.length, temprano[0].quinteto], [0, null]);
+  const ya = await sideContexts(nba, lados, [], undefined, undefined, Date.parse('2026-12-27T23:30:00Z'));
+  assert.equal(pide.length, 2);
+  assert.deepEqual([[...ya[0].quinteto], ya[1].quinteto], [['100', '101', '102', '103', '104'], null]);
+});
+
+test('titulares: el archivo de la NBA trae los 30 equipos y el guion pide los últimos partidos de cada uno', async () => {
+  const { queHaceFalta } = await import('../scripts/titulares-snapshot.mjs');
+  const rs = Array.from({ length: 6 }, (_, i) => ({ id: String(i), date: `2026-12-0${i + 1}`, homeId: 'a', awayId: i % 2 ? 'b' : 'c' }));
+  assert.deepEqual(queHaceFalta(rs, 1).map((r) => r.id), ['4', '5']); // el último de a y b, y el último de c
+  const { at, juegos } = JSON.parse(readFileSync(new URL('../data/titulares-nba.json', import.meta.url), 'utf8'));
+  assert.ok(Date.parse(at) > Date.parse('2026-12-01'));
+  const xs = Object.values(juegos);
+  assert.ok(xs.length >= 150 && xs.every((q) => q.length === 10 && new Set(q).size === 10));
 });
 
 test('binarios: la tasa se encoge hacia la base; sin configuración o con k 0 no cambia', () => {
@@ -137,7 +188,7 @@ test('backtest: los partidos salen de los game logs y cada fila lleva solo lo an
   assert.ok(rows.filter((r) => r.game === 'e20').every((r) => r.c.absent.length === 0));
   // Con el uso encendido, la P(Más) de A sube en ese partido.
   const rowA = late.find((r) => r.c.absent.length === 1);
-  assert.ok(pWith(rowA, on('usage', { u: 1 })) > pWith(rowA, CONTEXT.nba));
+  assert.ok(pWith(rowA, on('usage', { u: 1 })) > pWith(rowA, APAGADO));
   assert.deepEqual(paired(rows, (r) => pWith(r, CONTEXT.nba), (r) => pWith(r, CONTEXT.nba)).diff, 0);
 });
 
@@ -161,6 +212,13 @@ test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot ti
   assert.match(opp, /\n  opp:\n[\s\S]*opp-snapshot\.mjs nba[\s\S]*node --test[\s\S]*git add data\/opp-nba\.json\n/);
   assert.doesNotMatch(opp, /challenger-snapshot|tennis-backtest/);
   assert.match(tennis, /needs: opp\n\s+if: \$\{\{ always\(\) && github\.event\.schedule != '47 10 \* \* 0,2-6' \}\}/);
+  // La de la WNBA solo se pide de mayo a octubre, pero siempre va en el mismo commit.
+  assert.match(opp, /05\|06\|07\|08\|09\|10\) node scripts\/opp-snapshot\.mjs wnba/);
+  assert.match(opp, /git add data\/opp-wnba\.json/);
+  assert.match(opp, /titulares-snapshot\.mjs nba[\s\S]*git add data\/titulares-nba\.json/);
+  const w = JSON.parse(readFileSync(new URL('../data/opp-wnba.json', import.meta.url), 'utf8'));
+  assert.equal(w.h, OPP.wnba.h);
+  assert.ok(Object.keys(w.teams).length >= 13 && Object.values(w.teams).every((t) => OPP.wnba.stats.every((s) => t[s].e > 0)));
   const snap = JSON.parse(readFileSync(new URL('../data/opp-nba.json', import.meta.url), 'utf8'));
   assert.equal(snap.h, OPP.nba.h, 'la vida media del archivo es la de OPP');
   assert.ok(Date.parse(snap.at) > Date.parse('2026-12-01'));
