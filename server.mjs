@@ -22,7 +22,7 @@ import { flags } from './lib/flags.mjs';
 import { chatFromEnv } from './lib/chat-service.mjs';
 import { dbFromEnv } from './lib/db.mjs';
 import { getPhoto, SPORTS as PHOTO_SPORTS } from './lib/photos.mjs';
-import { ingest as betanoIngest, loadReads } from './lib/betano-read.mjs';
+import { ingest as betanoIngest, loadReads, withLines } from './lib/betano-read.mjs';
 import { telegramFromEnv } from './lib/telegram.mjs';
 import { getMicro } from './lib/micro.mjs';
 import { getCalibration } from './lib/calibration.mjs';
@@ -140,8 +140,9 @@ const ROUTES = {
     const lg = leagueParam(url);
     const game = param(url, 'game', RX.id);
     if (isTennis(lg) || leagueById(lg).src) return { source: 'oddsy', data: [] }; // sin modelo de props de tenis ni datos de jugador de la Euroleague
-    const body = await getProps(lg, game);
-    return packed(url) ? { ...body, data: pack(body.data) } : body;
+    const [body, book] = await Promise.all([getProps(lg, game), betanoBook()]);
+    const data = withLines(body.data, book);
+    return short({ ...body, data: packed(url) ? pack(data) : data }, book?.failed);
   },
   // Ranking y ficha de jugador de ESPN: ?tour=atp (por defecto) o wta.
   '/api/tennis/rankings': async (url) => {

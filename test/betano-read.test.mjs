@@ -1,7 +1,7 @@
 // Lecturas de Betano (lib/betano-read.mjs) y su ruta POST /api/betano/ingest. Base falsa en memoria: sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ingest, loadReads } from '../lib/betano-read.mjs';
+import { ingest, loadReads, withLines } from '../lib/betano-read.mjs';
 import { gameFor } from '../public/betano.js';
 import { handler } from '../server.mjs';
 
@@ -165,4 +165,21 @@ test('si el historial falla, la lectura se guarda igual', async () => {
   db.betanoReadGames = async () => { throw new Error('sin tabla'); };
   assert.deepEqual(await ingest(db, [ev('Manchester City - Fulham', T)], { now: T - HOUR }), { saved: 1 });
   assert.equal(db.rows.size, 1);
+});
+
+test('las líneas de jugador se guardan con el partido, sin inflar el historial, y withLines lleva los props a ellas', async () => {
+  const db = fakeDb(), now = T - HOUR / 2;
+  const nba = (line, over) => { const e = ev('Chicago Bulls - Detroit Pistons', T); e[2] = [['Puntos Más/Menos', [['Cade Cunningham', line, over, 1.9]]]]; return e; };
+  await ingest(db, [nba(26.5, 1.83)], { now });
+  await ingest(db, [nba(27.5, 1.86)], { now: now + 60_000 }); // solo cambió el prop: no es historial del partido
+  assert.equal(db.history.length, 1);
+  assert.equal(db.history[0].game.props, undefined);
+  const book = await loadReads(db, { now: now + 60_000 });
+  const p = (player, side) => ({ id: 'x', gameId: '1', start: new Date(T).toISOString(), player, athleteId: '9', market: 'player_points', stat: 'pts', line: 24.5, side, kind: 'normal', mean: 26, variance: 49, p: 0.58, books: [] });
+  const [a, b, c] = withLines([p('Cade Cunningham', 'Over'), p('Cade Cunningham', 'Under'), p('Otro Jugador', 'Over')], book, now + 60_000);
+  assert.deepEqual([a.line, a.betano, b.betano, a.id], [27.5, 1.86, 1.9, '1|player_points|9|27.5|Over']);
+  assert.ok(a.p < 0.5 && Math.abs(a.p + b.p - 1) < 1e-9);
+  assert.deepEqual([c.line, c.betano], [24.5, null]);
+  assert.equal(withLines([p('Cade Cunningham', 'Over')], book, now + 3 * HOUR)[0].betano, null); // lectura vieja
+  assert.equal(withLines([p('Cade Cunningham', 'Over')], null)[0].betano, null);
 });

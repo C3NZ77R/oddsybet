@@ -194,7 +194,10 @@ const memory = {}; // filtros por liga mientras dure la pestaña
 // Barra de filtros plegable en celular (≤ 700 px, ver props.css): arranca plegada y se recuerda en la sesión.
 const BAR_KEY = 'oddsy:pp-bar';
 const barOpen = () => { try { return sessionStorage.getItem(BAR_KEY) === '1'; } catch { return false; } };
-const defaults = () => ({ stats: [], players: [], games: [], side: 'all', minOdds: '', maxOdds: '', minHit: '', hitWin: 'l10', matchup: [], sort: 'l10', dir: 'desc' });
+// Cuota mínima de entrada (pedido 2026-12-26): ordenada por aciertos, la lista arrancaba con los casi seguros, que pagan
+// 1.10–1.40. 1.70 es una probabilidad de hasta ~56 %. inBt: si se leyó el partido en Betano, solo lo que Betano ofrece.
+const MIN_ODDS = '1.70';
+const defaults = () => ({ stats: [], players: [], games: [], side: 'all', inBt: ['1'], minOdds: MIN_ODDS, maxOdds: '', minHit: '', hitWin: 'l10', matchup: [], sort: 'l10', dir: 'desc' });
 // shortcut: los filtros guardados antes de 2.0 traen el rango de cuotas en americana (−300, 200); se pasan a decimal al cargarlos.
 const toDecimal = (v) => (v !== '' && Math.abs(Number(v)) >= 100 ? String(Math.round(bm.americanToDecimal(Number(v)) * 100) / 100) : v);
 const WIN_HEAD = { l5: ['Últ. 5', 'Últimos 5'], l10: ['Últ. 10', 'Últimos 10'], l20: ['Últ. 20', 'Últimos 20'], h2h: ['Vs rival', 'Contra este rival'], season: ['Temp.', 'Temporada actual'], prev: ['Temp. ant.', 'Temporada anterior'] };
@@ -217,10 +220,11 @@ async function renderList(el, ctx) {
     const a = b && B.atLine(p0, b[0]);
     const p = a ? { ...a, betano: p0.side === 'Over' ? b[1] : b[2] } : p0;
     const key = propKey(p);
-    if (!rowMap.has(key)) rowMap.set(key, { p, key, who: who(p), def: defOf(sport, p.stat, p.market), price: oddsy(p).price });
+    if (!rowMap.has(key)) rowMap.set(key, { p, key, who: who(p), def: defOf(sport, p.stat, p.market), price: oddsy(p).price, pays: p.betano ?? oddsy(p).price });
   }
   const rows = [...rowMap.values()];
   const hasBt = rows.some((r) => r.p.betano != null);
+  const btGames = new Set(rows.filter((r) => r.p.betano != null).map((r) => String(r.p.gameId))); // partidos con líneas de Betano
   const f = (memory[league] ??= defaults());
   const presets = () => store.get('presets').props ?? [];
   const savePresets = (list) => store.set('presets', { ...store.get('presets'), props: list });
@@ -263,7 +267,8 @@ async function renderList(el, ctx) {
       if (f.players.length && !f.players.includes(r.who)) return false;
       if (f.games.length && !f.games.includes(String(p.gameId))) return false;
       if (f.side !== 'all' && p.side !== f.side) return false;
-      if ((minO != null && r.price < minO) || (maxO != null && r.price > maxO)) return false;
+      if (f.inBt.length && p.betano == null && btGames.has(String(p.gameId))) return false;
+      if ((minO != null && r.pays < minO) || (maxO != null && r.pays > maxO)) return false;
       if (f.minHit !== '') {
         const h = hits(r); // sin cargar todavía: se muestra hasta que llegue su historial
         if (h === null || (h && !(h[f.hitWin].pct * 100 >= Number(f.minHit)))) return false;
@@ -310,7 +315,7 @@ async function renderList(el, ctx) {
   }
   const rowHtml = (r) => `<tr data-k="${esc(r.key)}" data-a="${esc(r.p.athleteId ?? '')}" data-g="${esc(r.p.gameId ?? '')}">${rowInner(r)}</tr>`;
   function head() {
-    const cols = [['player', 'Jugador'], ['line', 'Línea', hasBt ? 'La de Betano cuando la trajiste; si no, la línea Oddsy' : 'Línea Oddsy: la mediana de sus últimos 20 partidos'], ['p', 'Prob.', 'Probabilidad según Oddsy'], ['fair', 'Justa', 'Cuota sin margen: 1 dividido por la probabilidad'], ['odds', 'Oddsy', 'Cuota Oddsy, con margen'], ...(hasBt ? [['ev', 'Betano', 'Cuota de Betano y la ventaja con la probabilidad de Oddsy']] : []), ['opp', 'Defensa rival', 'Puesto de la defensa rival (1 = la que menos permite)'], ...WINS.map((w) => [w, ...WIN_HEAD[w]])];
+    const cols = [['player', 'Jugador'], ['line', 'Línea', hasBt ? 'La de Betano si se leyó; si no, la línea Oddsy' : 'Línea Oddsy: la mediana de sus últimos 20 partidos'], ['p', 'Prob.', 'Probabilidad según Oddsy'], ['fair', 'Justa', 'Cuota sin margen: 1 dividido por la probabilidad'], ['odds', 'Oddsy', 'Cuota Oddsy, con margen'], ...(hasBt ? [['ev', 'Betano', 'Cuota de Betano y la ventaja con la probabilidad de Oddsy']] : []), ['opp', 'Defensa rival', 'Puesto de la defensa rival (1 = la que menos permite)'], ...WINS.map((w) => [w, ...WIN_HEAD[w]])];
     return `<tr><th scope="col"><span class="sr-only">Boleto</span></th>${cols.map(([k, label, title]) => {
       const on = f.sort === k;
       return `<th scope="col" aria-sort="${on ? (f.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="pp-sort" data-act="sort" data-sort="${k}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}${on ? (f.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
@@ -400,7 +405,7 @@ async function renderList(el, ctx) {
       ${dd('players', 'Jugadores', searchBox(`<div class="pp-list" data-plist>${players}</div>`), 'pp-wide')}
       ${dd('games', 'Partidos', `<div class="pp-list">${games || '<p class="pp-muted">Sin partidos.</p>'}</div>`)}
       ${dd('side', 'Más/Menos', `${radio('all', 'Ambos')}${radio('Over', 'Más de (Over)')}${radio('Under', 'Menos de (Under)')}`)}
-      ${dd('odds', 'Cuotas', `<div class="pp-row"><label class="pp-field">Mínima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="1.50"></label><label class="pp-field">Máxima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="2.50"></label></div>`)}
+      ${dd('odds', 'Cuotas', `<div class="pp-row"><label class="pp-field">Mínima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="minOdds" value="${esc(f.minOdds)}" placeholder="1.50"></label><label class="pp-field">Máxima <input type="number" min="1.01" step="0.05" inputmode="decimal" data-f="maxOdds" value="${esc(f.maxOdds)}" placeholder="2.50"></label></div><p class="pp-muted">Se mira la cuota de Betano si la hay; si no, la de Oddsy. Borra la mínima para ver también los más seguros.</p>${hasBt ? check('inBt', '1', 'Solo los que están en Betano', f.inBt.length) : ''}`)}
       ${dd('hit', 'Acierto', `<div class="pp-row"><label class="pp-field">Mínimo % <input type="number" min="0" max="100" step="5" data-f="minHit" value="${esc(f.minHit)}" placeholder="60"></label><label class="pp-field">Periodo <select data-f="hitWin">${winOpts}</select></label></div>`)}
       ${dd('matchup', 'Defensa rival', `${Object.entries(MATCHUP).map(([k, label]) => check('matchup', k, `<i class="pp-dot pp-${k}"></i>${label}`, f.matchup.includes(k))).join('')}<p class="pp-muted">${rows.some((r) => r.p.oppRank) ? 'Según el ranking de Oddsy: lo que la defensa rival permite frente a lo que sus rivales suelen hacer, con más peso a los últimos partidos. Sin ese dato, el puesto que publique ESPN.' : 'Según el puesto de la defensa rival. Solo si ESPN publica ese ranking.'}</p>`)}
       ${league === 'nba' ? dd('betano', 'Betano', betanoHtml(store), 'pp-wide') : ''}
@@ -526,7 +531,11 @@ async function renderDetail(el, ctx) {
   // Opp Rank de Oddsy para la estadística (el mismo de la lista): sale de cualquier prop del servidor de esa estadística.
   const rankOf = (stat, side) => oppRankFor(mine.find((p) => p.stat === stat && p.oppRank)?.oppRank, side);
   const bt = league === 'nba' ? B.saved(store) : null;
-  const btOf = (stat) => B.lineFor(bt, pk.player, stat); // [línea, cuota Más, cuota Menos] de Betano
+  // [línea, cuota Más, cuota Menos] de Betano: la del marcador o, sin ella, la que trae el servidor.
+  const btOf = (stat) => {
+    const own = B.lineFor(bt, pk.player, stat), sv = mine.filter((p) => p.stat === stat && p.betano != null);
+    return own ?? (sv.length ? [sv[0].line, ...['Over', 'Under'].map((x) => sv.find((p) => p.side === x)?.betano ?? null)] : null);
+  };
   const defaultLine = (stat) => btOf(stat)?.[0] ?? lineOf(stat) ?? (S.STATS[sport]?.find((d) => d.key === stat)?.binary ? 0.5 : medianLine(valsOf(games, sport, stat), stat, sport)); // 0/1 por partido
   const minutesMax = Math.ceil(Math.max(0, ...games.map((g) => g.minutes).filter(Number.isFinite)));
   // Corte de "partidos altos / bajos": la mediana de los totales (puntos o goles) de sus partidos.
