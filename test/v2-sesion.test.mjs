@@ -26,3 +26,13 @@ test('volver a donde iba: sirve desde otra pestaña, una sola vez y por una hora
   recuerdaVolver('#partido-epl-1'); t.mock.timers.tick(36e5 + 1); assert.equal(tomaVolver(), '#hoy');
   localStorage.setItem('oddsy2.volver', JSON.stringify({ a: '//otro.sitio', t: Date.now() })); assert.equal(tomaVolver(), '#hoy');
 });
+test('trae: lo que adelantó entrada.js se usa una vez y solo si no se sabe de una sesión; si falló, se pide', async () => {
+  const S = await import('../public/v2/js/sesion.js?adelanto'), U = '/api/cuenta/estrellas', ok = (x) => ({ ok: true, status: 200, json: async () => x }); let pedidos = [];
+  globalThis.fetch = async (u) => { pedidos.push(u); return ok(u === '/api/auth/me' ? { username: 'ana', completo: true } : { de: 'red' }); };
+  globalThis.oddsyAdelanto = { [U]: Promise.resolve(ok({ de: 'adelanto' })) };
+  assert.deepEqual(await S.trae('estrellas'), { de: 'adelanto' }); assert.equal(pedidos.length, 0); assert.deepEqual(await S.trae('estrellas'), { de: 'red' });
+  for (const malo of [Promise.reject(new TypeError('sin red')), Promise.resolve({ ok: false, status: 503, json: async () => ({}) })]) { malo.catch(() => {}); globalThis.oddsyAdelanto = { [U]: malo }; assert.deepEqual(await S.trae('estrellas'), { de: 'red' }); }
+  await S.sesion.carga(); assert.equal(S.sesion.entro, true); pedidos = [];
+  globalThis.oddsyAdelanto = { [U]: Promise.resolve(ok({ de: 'adelanto' })) }; assert.deepEqual(await S.trae('estrellas'), { de: 'red' }, 'con sesión se pregunta de nuevo: el adelanto pudo salir como visitante'); assert.deepEqual(pedidos, [U]);
+  delete globalThis.oddsyAdelanto;
+});

@@ -598,7 +598,7 @@ test('servidor: app pone las cabeceras de seguridad y cierra el API sin sesión;
   assert.deepEqual(Object.fromEntries(all.headers.map((x) => [x.key.toLowerCase(), x.value])), SECURITY_HEADERS);
   assert.match(SECURITY_HEADERS['content-security-policy'], /script-src 'self'(;|$)/);
   assert.match(SECURITY_HEADERS['content-security-policy'], /frame-ancestors 'none'/);
-  const ad = vercel.headers.find((x) => x.source === AD_PAGE); // la página del anuncio: la única con otra CSP, igual en los dos lados
+  const ad = vercel.headers.find((x) => x.source === AD_PAGE); // la página del anuncio: su CSP va igual en los dos lados
   assert.deepEqual({ ...SECURITY_HEADERS, ...Object.fromEntries(ad.headers.map((x) => [x.key.toLowerCase(), x.value])) }, headersFor(AD_PAGE));
   assert.ok(vercel.headers.indexOf(ad) > vercel.headers.indexOf(all), 'va después de la general, para ganarle');
   for (const p of ['/', '/anuncio.html/', '/clasica.html', '/api/cuenta/anuncio']) assert.equal(headersFor(p), SECURITY_HEADERS, p);

@@ -3,8 +3,14 @@
 // y /api/errors (máx. 5 por visita). Sin datos personales: ruta sin query, tipo de conexión y si la app está instalada.
 const RUM_SAMPLE = 0.2, MAX_ERRORS = 5;
 
-/** Ruta sin datos: el hash hasta la vista (#/nba/props/123?x → #/nba/props). */
-export const routeOf = (hash) => String(hash ?? '').split('?')[0].split('/').slice(0, 3).join('/') || '#/';
+/** Ruta sin datos: en la clásica, el hash hasta la vista (#/nba/props/123?x → #/nba/props); en Oddsy 2.0, solo el nombre de la
+ *  pantalla (#partido-epl-740123 → #partido): lo que sigue puede ser lo que la persona escribió. */
+export const routeOf = (hash) => {
+  const h = String(hash ?? '');
+  return !h || h.startsWith('#/') ? h.split('?')[0].split('/').slice(0, 3).join('/') || '#/' : /^#[a-z]+(?=-|$)/.exec(h)?.[0] ?? '#otra';
+};
+/** Un mensaje de error sin correos ni lo que vaya después de ? o # en una dirección. */
+export const sinDatos = (s) => String(s ?? '').replace(/[^\s@/]+@[^\s@/]+\.\w+/g, '(correo)').replace(/([?#])[^\s:)'"]+/g, '$1…');
 
 /** INP aproximado: la interacción más lenta (percentil 98 si hay muchas), como hace web-vitals. */
 export function inpOf(durations) {
@@ -23,7 +29,7 @@ function observe(type, fn, opts = {}) {
 export function initVitals({ sample = RUM_SAMPLE } = {}) {
   if (typeof PerformanceObserver === 'undefined' || !navigator.sendBeacon) return;
   const base = () => ({
-    route: routeOf(location.hash),
+    route: routeOf(location.hash || (location.pathname === '/' ? '#hoy' : '')), // / sin hash es la portada de la 2.0
     standalone: matchMedia('(display-mode: standalone)').matches,
     net: /** @type {any} */ (navigator).connection?.effectiveType ?? null,
     w: innerWidth,
@@ -33,7 +39,7 @@ export function initVitals({ sample = RUM_SAMPLE } = {}) {
   let sent = 0;
   const report = (message, stack) => {
     if (sent++ >= MAX_ERRORS) return;
-    const body = { ...base(), message: String(message ?? '').slice(0, 300), stack: String(stack ?? '').slice(0, 1500), at: new Date().toISOString() };
+    const body = { ...base(), message: sinDatos(message).slice(0, 300), stack: sinDatos(stack).slice(0, 1500), at: new Date().toISOString() };
     navigator.sendBeacon('/api/errors', new Blob([JSON.stringify(body)], { type: 'application/json' }));
   };
   addEventListener('error', (e) => report(e.message, e.error?.stack ?? `${e.filename}:${e.lineno}:${e.colno}`));

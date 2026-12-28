@@ -28,5 +28,13 @@ El pago se configura en la cuenta de ayeT-Studios, nunca en Oddsy. Leído el 26 
 
 - El navegador nunca decide las gemas. ayeT llama a `GET /api/cuenta/anuncio-visto` con la cabecera `X-Ayetstudios-Security-Hash` (HMAC-SHA256 de los parámetros con la API key). Con firma buena suma 30 gemas, una vez por `transaction_id`.
 - En `oddsy_gems` van con motivo `video` y ref `anuncio:<transaction_id>`: no hizo falta migración.
-- `/anuncio.html` es la única página con una CSP abierta a otros sitios (`AD_CSP` en `lib/gate.mjs`, repetida en `vercel.json`). El programa de ayeT corre ahí con el mismo origen que Oddsy: las cookies de sesión son HttpOnly y no las puede leer, pero mientras esa página está abierta podría hacer pedidos como la persona. Con dominio propio conviene mudarla a un subdominio aparte.
-- Falta probar con un anuncio de verdad: hasta tener la cuenta solo se probó con uno de mentira.
+- El programa de ayeT corre **aislado**. `/anuncio.html` tiene la sesión, la interfaz y una CSP tan cerrada como la del resto. Al tocar «Ver el anuncio» abre `/anuncio-marco.html` en un iframe con `sandbox` sin `allow-same-origin` (también en su cabecera, por si alguien la abre sola). Para el navegador ese marco es un sitio ajeno: no lee la página, ni las cookies, ni lo guardado, y no puede hacer pedidos como la persona. Su CSP (`AD_FRAME_CSP` en `lib/gate.mjs`, repetida en `vercel.json`) es la única abierta a otros sitios.
+- Los dos se hablan con `postMessage` (`v2/js/anuncio.js` y `v2/js/anuncio-marco.js`): cada lado revisa quién le escribe, y lo que diga el marco solo cambia el texto que se ve.
+
+## Lo que falta probar
+
+Nada de esto se ha probado con el programa real de ayeT: no hay cuenta. Con uno de mentira funciona de principio a fin. Al tener la cuenta, y antes de prenderlo para todos:
+
+1. Ver un anuncio completo en Android, iPhone y computador, y revisar la consola: dentro del marco, tocar `localStorage`, `sessionStorage` o las cookies da error. Leído en su programa el 27 de diciembre de 2026: `sessionStorage` lo usa siempre con respaldo, pero la ventana de permisos (la que pregunta por las cookies) lee `document.cookie` sin respaldo y puede no salir. Preguntarles cómo se maneja el permiso dentro de un marco aislado.
+2. Confirmar que llegue el aviso firmado y que las gemas sumen.
+3. Si su programa no funciona aislado, la salida es servir `/anuncio-marco.html` desde **otro dominio** (no un subdominio con las mismas cookies) y agregarlo a `frame-src`. Nunca agregar `allow-same-origin` ni volver a cargar su programa en `/anuncio.html`: ahí podría hacer pedidos como la persona.

@@ -1,10 +1,26 @@
 // Gemas y estrellas: dibujos y piezas que comparten Hoy, Gemas, Video y Estrella (css en gemas.css y estrella.css).
 //   tarjetaEstrella(estrella, { costo }) → html para Hoy · gema({ caras, t }) → dibujo · sumaGemas(el, n, saldo) → vuelan a la barra
-import { h, crudo, esc, cancha, cuando, pct, num, DEPORTE, ahora } from './base.js';
+import { h, crudo, esc, cancha, cuando, pct, num, enfoca, DEPORTE, RESULTADO as DICHO, ahora } from './base.js';
 import { sesion } from './sesion.js';
 
 export const quieto = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const gemasTexto = (n) => `${num(n)}\u00a0${Math.abs(n) === 1 ? 'gema' : 'gemas'}`;
+
+// ── la cuenta, para las pantallas de gemas ──
+/** Saber quién es antes de ofrecerle «crear cuenta». Sin red no se sabe: lanza, y la pantalla dice que no cargó. */
+export async function sepaQuien() { await sesion.carga({ fresco: !sesion.sabida }); if (!sesion.sabida) throw new Error('No pudimos revisar tu cuenta. Mira tu internet e intenta de nuevo.'); }
+/** Vuelve a pintar cuando cambia la persona (entró, salió, o por fin se supo quién es), no cuando solo cambió el saldo.
+ *  sepa(): como sepaQuien, pero lo que cambie mientras tanto no pide pintar otra vez: ya se está pintando. */
+export function siCambiaQuien(pinta) {
+  const quien = () => (sesion.sabida ? `${sesion.yo?.username ?? ''} ${sesion.lista}` : '?'); let era = quien(), dentro = 0;
+  const deja = sesion.al(() => { if (quien() === era) return; era = quien(); if (!dentro) pinta(); });
+  return { deja, sepa: async () => { dentro++; try { await sepaQuien(); } finally { dentro--; } } };
+}
+/** «Reintentar»: el botón dice que está cargando sin soltar el foco. Si la pantalla cambió, el foco sigue en su título. */
+export async function reintenta(b, el, fn) {
+  if (b.hasAttribute('aria-busy')) return; const antes = b.textContent; b.setAttribute('aria-busy', 'true'); b.textContent = 'Cargando…';
+  try { await fn(); } finally { b.removeAttribute('aria-busy'); b.textContent = antes; if (!b.isConnected && !document.activeElement?.matches('a,button,input,select,textarea,summary')) enfoca(el.querySelector('h1')); }
+}
 
 // ── la gema: la misma del ícono, en ocho caras. Cada cara es un fragmento del costo de la estrella ──
 export const CARAS = 8;
@@ -62,7 +78,7 @@ const KD = 'oddsy2.destapadas', leeD = () => { try { return JSON.parse(localStor
 export const destapa = (id) => { try { localStorage.setItem(KD, JSON.stringify([...new Set([...leeD(), id])].slice(-60))); } catch { /* sin almacenamiento */ } };
 export const tapada = (e) => e.estado === 'pendiente' && (!e.jugada || Boolean(sesion.yo?.creador && !leeD().includes(e.id)));
 export const nombreEstrella = (e) => `La estrella de ${(DEPORTE[e.deporte] ?? 'hoy').toLowerCase()}`;
-export const RESULTADO = { ganada: 'Se cumplió', perdida: 'Falló', nula: 'Se anuló' };
+export const RESULTADO = { ganada: DICHO.ganada, perdida: DICHO.perdida, nula: DICHO.nula }; // sin «pendiente»: que esté aquí quiere decir que ya cerró
 // Tarjeta para Hoy (y para la lista de #estrella): cerrada, abierta o con su resultado.
 export function tarjetaEstrella(e, { costo = null } = {}) {
   const j = tapada(e) ? null : e.jugada, fin = RESULTADO[e.estado], gratis = sesion.yo?.gemas?.infinitas;

@@ -5,7 +5,7 @@
 //     también sirve tal cual una Jugada, una Linea o lo de datosAviso. Con una lista de 2 a 12 es una combinada.
 //     → promesa con la apuesta guardada, o null si la cerró. En un botón: h`<button data-anota="${JSON.stringify(jugada)}">` basta con anota(JSON.parse(…)).
 //   repasa() → mira los marcadores y cierra las que ya se pueden calificar.
-import { h, datos, hoja, brindis, cuota, cuando, num, veredicto, ver, textoProp, diaISO, DEPORTE } from './base.js';
+import { h, datos, hoja, brindis, anuncia, cuota, cuando, num, veredicto, ver, textoProp, diaISO, DEPORTE } from './base.js';
 import { estado } from './estado.js';
 import { califica, ladoDe, mismoNombre, textoMarcador } from './calificar.js';
 
@@ -125,12 +125,13 @@ export function anota(x, { casa = null, cuota: total = null } = {}) {
         : h`<ul class="p-mias-sel">${sel.map((s) => h`<li class="dep-${s.deporte ?? ''}"><i class="punto"></i><div><b>${s.texto}</b>${s.local ? h`<span class="menor">${s.local} vs ${s.visitante}${s.inicio ? `, ${cuando(s.inicio)}` : ''}</span>` : ''}</div></li>`)}</ul>`}
       <div class="p-mias-par"><label class="campo">${una ? 'Cuota' : 'Cuota total'}<input name="cuota" inputmode="decimal" autocomplete="off" placeholder="1.85" value="${ini ? cuota(ini) : ''}"></label><label class="campo">¿Cuánto apostaste?<input name="monto" inputmode="numeric" autocomplete="off" placeholder="10.000"></label></div>
       <label class="campo">Casa (si quieres)<input name="casa" maxlength="40" autocomplete="off" list="mis-casas" value="${casa ?? ''}"></label><datalist id="mis-casas">${[...new Set(['Betano', ...lista().map((a) => a.casa).filter(Boolean)])].slice(0, 12).map((c) => h`<option value="${c}"></option>`)}</datalist>
-      <p class="p-mias-dice" data-dice aria-live="polite"></p><p class="p-mias-error" data-error role="alert"></p><button class="boton ancho" data-ok>Anotar</button><p class="nota">Queda solo en este navegador. Oddsy no apuesta por ti ni habla con tu casa.</p></form>`);
-    const f = d.querySelector('form'), $ = (n) => f.elements[n], dice = d.querySelector('[data-dice]'), error = d.querySelector('[data-error]'), ok = d.querySelector('[data-ok]'); campoPesos($('monto'));
+      <p class="p-mias-dice" data-dice></p><p class="p-mias-error" data-error role="alert"></p><button class="boton ancho" data-ok>Anotar</button><p class="nota">Queda solo en este navegador. Oddsy no apuesta por ti ni habla con tu casa.</p></form>`);
+    const f = d.querySelector('form'), $ = (n) => f.elements[n], dice = d.querySelector('[data-dice]'), error = d.querySelector('[data-error]'), ok = d.querySelector('[data-ok]'); let dicho = ''; campoPesos($('monto'));
     const mira = () => { const c = leeCuota($('cuota').value), m = leeMonto($('monto').value), s = sel[0], tope = frente(lista(), m, estado.get('limiteDia')), banco = estado.get('banco');
-      dice.innerHTML = h`${una && c && s.vale ? h`<span>${ver(veredicto(c, { vale: s.vale, desde: s.desde ?? s.vale * 1.05 }))}<br>Para nosotros vale ${cuota(s.vale)}.</span>` : ''}${c && m ? h`<span>Si ganas te devuelven <b class="num">${pesos(m * c)}</b>; si pierdes, se van ${pesos(m)}.</span>` : ''}
+      dice.innerHTML = h`${una && c && s.vale ? h`<span>${ver(veredicto(c, { vale: s.vale, desde: s.desde ?? s.vale * 1.05 }))}<span class="solo-lector">. </span><br>Para nosotros vale ${cuota(s.vale)}.</span>` : ''}${c && m ? h`<span>Si ganas te devuelven <b class="num">${pesos(m * c)}</b>; si pierdes, se van ${pesos(m)}.</span>` : ''}
         ${tope?.pasa && m ? h`<span class="ojo"><b>Te pasas de tu límite de hoy por ${pesos(tope.pasa)}.</b> Lo pusiste en ${pesos(estado.get('limiteDia'))} por día.</span>` : tope && m ? h`<span>Hoy te quedarían ${pesos(tope.queda)} de tu límite.</span>` : ''}${banco > 0 && m > banco * 0.05 ? h`<span class="ojo">Es el ${num((m / banco) * 100)} % de tu banco en una sola apuesta. Con más de 5 % una mala racha lo vacía rápido.</span>` : ''}`;
-      ok.textContent = tope?.pasa && m ? 'Anotarla de todos modos' : 'Anotar'; };
+      ok.textContent = tope?.pasa && m ? 'Anotarla de todos modos' : 'Anotar';
+      const t = [...dice.children].map((x) => x.textContent).join(' ').trim(); if (t !== dicho) { dicho = t; if (t) anuncia(t, 900); } }; // de una vez y cuando deja de escribir, no con cada tecla
     f.addEventListener('input', () => { error.textContent = ''; for (const i of f.querySelectorAll('[aria-invalid]')) i.removeAttribute('aria-invalid'); mira(); }); mira();
     f.addEventListener('submit', (ev) => { ev.preventDefault(); const c = leeCuota($('cuota').value), m = leeMonto($('monto').value), t = libre ? $('texto').value.trim() : 'x';
       const mal = !t ? ['texto', 'Escribe a qué le apostaste.'] : !c ? ['cuota', 'Escribe la cuota, por ejemplo 1.85.'] : !m ? ['monto', 'Escribe cuánto apostaste, en pesos.'] : null;

@@ -13,6 +13,7 @@ una sola dependencia en producción. Lo público para IA y buscadores está en `
 ## Dónde va cada cosa
 
 - `public/index.html` y `public/v2/`: la app. Una sola dirección; las pantallas van detrás del `#`, que Google no ve.
+  La hoja de cada pantalla (`css/x.css`) se llama como su módulo (`js/pantallas/x.js`) y el build la baja aparte; las piezas comunes, los colores y las palabras viven en `base`.
 - `lib/web/`: las páginas para buscadores (`/pronosticos`, `/partido`, `/jugador`, `/guias`, `/videos`…). HTML completo hecho en el servidor; su único script es el contador, menos en `/calculadora-de-apuestas`, que se entiende también sin el suyo.
 - `lib/app2/`: los datos que usan las dos. `docs/oddsy-2.md` dice cómo se calculan.
 - `server.mjs`: todas las rutas. En Vercel entra por `api/**/[...path].mjs`; no agregues funciones (el plan admite 12).

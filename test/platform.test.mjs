@@ -310,6 +310,7 @@ test('servidor: health, config, calibración, v2 y la vista previa de los enlace
   assert.equal(og.status, 200);
   assert.match(og.body, /og:title" content="Props · NBA \| Oddsy Bet"/);
   assert.match(og.body, /url=\/(clasica\.html)?#\/nba\/props"/); // las rutas #/liga/vista viven en la versión clásica (/ también las manda allá)
+  assert.match(og.body, /og:image" content="[^"]*\/icons\/compartir\.png"/); assert.match(og.body, /twitter:card" content="summary_large_image"/); // la tarjeta grande, no el ícono
   const evil = await call('/p/%3Cscript%3E/x');
   assert.equal(evil.status, 302); assert.equal(evil.head.location, '/'); // una liga que no existe: a la portada, sin copiar nada de la dirección
   assert.match((await call('/p/nba')).body, /#\/nba\/picks/);

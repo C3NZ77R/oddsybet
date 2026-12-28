@@ -1,26 +1,28 @@
 /* Bienvenida: tres canchas a pantalla completa. Tapa el armazón mientras dura. */
-.p-bienvenida .escena{position:fixed;inset:0;z-index:40;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);display:grid;grid-template-rows:auto auto minmax(330px,1fr) auto;gap:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.p-bienvenida .escena{position:fixed;inset:0;z-index:40;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);display:grid;grid-template-rows:auto auto 1fr auto;gap:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 .p-bienvenida .cima{padding:6px 20px 0}.p-bienvenida .cima .marca{margin:0}
-.p-bienvenida .dice{display:grid;gap:8px;padding:10px 20px 18px}.p-bienvenida .dice h1{font-size:clamp(34px,10vw,64px);line-height:.98;letter-spacing:-.045em;outline:none}.p-bienvenida .dice p{color:var(--muted);max-width:46ch;text-wrap:pretty}
-.p-bienvenida .canchas{display:grid;grid-template-rows:repeat(3,1fr);gap:4px}
-.p-bienvenida .canchas button{position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:end;gap:2px;padding:14px 76px 14px 20px;border:0;text-align:left;background:var(--panel2);color:var(--muted);transition:background .28s,color .28s}
+.p-bienvenida .dice{display:grid;gap:8px;padding:10px 20px 18px}.p-bienvenida .dice h1{font-size:clamp(34px,10vw,64px);line-height:.98;letter-spacing:-.045em;outline:none}.p-bienvenida .dice p{color:var(--muted);max-width:46ch;text-wrap:pretty}.p-bienvenida .dice h2{margin-top:8px;font-size:1.375rem;line-height:1.1;letter-spacing:-.025em}
+.p-bienvenida .canchas{display:grid;grid-template-rows:repeat(3,1fr);gap:4px;min-height:330px}
+.p-bienvenida .canchas button{position:relative;isolation:isolate;overflow:hidden;overflow:clip; /* clip: la franja crece si el texto no cabe, en vez de cortarlo */display:grid;align-content:end;gap:2px;padding:14px 76px 14px 20px;border:0;text-align:left;background:var(--panel2);color:var(--muted);transition:background .28s,color .28s,scale .14s}.p-bienvenida .canchas button:active{scale:.985}
 .p-bienvenida .canchas button[aria-pressed=true]{background:var(--campo);color:var(--campo-ink)}
-.p-bienvenida .canchas button:focus-visible{outline-offset:-6px;outline-color:currentColor;border-radius:0}
+.p-bienvenida .canchas button{--foco:currentColor}.p-bienvenida .canchas button:focus-visible{outline-offset:-6px;border-radius:0}
 .p-bienvenida .canchas .cancha{z-index:-1;opacity:.2;stroke-width:2.5}.p-bienvenida .canchas button[aria-pressed=true] .cancha{opacity:.26}
 .p-bienvenida .canchas button[aria-pressed=true] .cancha *{stroke-dasharray:1600;animation:traza 1.5s cubic-bezier(.4,0,.2,1)}@keyframes traza{from{stroke-dashoffset:1600}}
 .p-bienvenida .canchas b{font-size:clamp(40px,12.5vw,58px);line-height:.95;font-weight:800;letter-spacing:-.05em;margin-left:-.03em}
-.p-bienvenida .canchas button>span{font-size:15px;line-height:1.3;font-weight:600;max-width:30ch;text-wrap:balance;justify-self:start;padding-right:6px;background:inherit}
+.p-bienvenida .canchas button>span{font-size:.9375rem;line-height:1.3;font-weight:600;max-width:30ch;text-wrap:balance;justify-self:start;padding-right:6px;background:inherit}
 .p-bienvenida .chulo{position:absolute;right:20px;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 2.5px currentColor}
 .p-bienvenida .chulo svg{width:24px;height:24px;fill:none;stroke:var(--campo);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;opacity:0}.p-bienvenida [aria-pressed=true] .chulo{background:var(--campo-ink)}.p-bienvenida [aria-pressed=true] .chulo svg{opacity:1}
-.p-bienvenida .firma{display:grid;justify-items:center;gap:0;padding:14px 20px 8px;text-align:center}.p-bienvenida .firma p{font-size:14px;line-height:1.4;color:var(--muted);text-wrap:balance}.p-bienvenida .firma .boton{margin-top:12px;max-width:460px;min-height:56px;font-size:18px}
-.p-bienvenida .firma .nota a{color:var(--ink);padding-block:12px}
-.p-bienvenida .menor-de{min-height:44px;padding:0 16px;border:0;background:none;font-weight:650;font-size:15px;color:var(--ink)}
+/* pegada abajo: si el celular es bajo y hay que bajar, el botón sigue a la vista */
+.p-bienvenida .firma{position:sticky;bottom:0;z-index:1;background:var(--bg);display:grid;justify-items:center;gap:0;padding:14px 20px 8px;text-align:center}.p-bienvenida .firma p{font-size:.875rem;line-height:1.4;color:var(--muted);text-wrap:balance}.p-bienvenida .firma .boton{margin-top:12px;max-width:460px;min-height:56px;font-size:1.125rem}
+.p-bienvenida .firma .nota a{color:var(--ink);padding-block:14px 4px}
+.p-bienvenida .menor-de{min-height:44px;padding:0 16px;border:0;background:none;font-weight:650;font-size:.9375rem;color:var(--ink)}
 /* menor de edad */
 .p-bienvenida .espera{grid-template-rows:auto 1fr auto}.p-bienvenida .espera .dice{align-content:center;gap:14px}.p-bienvenida .edad{font-size:min(58vw,40dvh);line-height:.78;font-weight:800;letter-spacing:-.08em;margin-left:-.05em;color:var(--ink)!important}
 @media(min-width:700px){
- .p-bienvenida .escena{grid-template-rows:auto auto minmax(300px,1fr) auto}.p-bienvenida .cima,.p-bienvenida .dice{padding-inline:max(32px,5vw)}.p-bienvenida .dice{padding-block:14px 26px}.p-bienvenida .dice p{font-size:18px}
- .p-bienvenida .canchas{grid-template-rows:none;grid-template-columns:repeat(3,1fr)}.p-bienvenida .canchas button{padding:24px 24px 58px}.p-bienvenida .canchas b{font-size:clamp(46px,6.4vw,92px)}.p-bienvenida .canchas button>span{font-size:16px}
+ .p-bienvenida .cima,.p-bienvenida .dice{padding-inline:max(32px,5vw)}.p-bienvenida .dice{padding-block:14px 26px}.p-bienvenida .dice p{font-size:1.125rem}
+ .p-bienvenida .canchas{min-height:300px;grid-template-rows:none;grid-template-columns:repeat(3,1fr)}.p-bienvenida .canchas button{padding:24px 24px 58px}.p-bienvenida .canchas b{font-size:clamp(46px,6.4vw,92px)}.p-bienvenida .canchas button>span{font-size:1rem}
  .p-bienvenida .chulo{top:24px;right:24px;margin:0;width:48px;height:48px}.p-bienvenida .firma{padding-block:20px 14px}}
 /* celulares bajos: que el botón se vea sin bajar */
-@media(max-width:699px) and (max-height:760px){.p-bienvenida .escena{grid-template-rows:auto auto minmax(240px,1fr) auto}.p-bienvenida .cima{padding-top:0}.p-bienvenida .dice{padding-block:2px 12px;gap:6px}.p-bienvenida .dice h1{font-size:30px}.p-bienvenida .dice p{font-size:15px;line-height:1.35}
- .p-bienvenida .canchas button{padding-block:8px}.p-bienvenida .canchas b{font-size:32px}.p-bienvenida .canchas button>span{font-size:14px;line-height:1.2}.p-bienvenida .firma{padding-block:8px 4px}.p-bienvenida .firma p{font-size:13px;line-height:1.3}.p-bienvenida .firma .boton{margin-top:8px;min-height:50px}.p-bienvenida .firma .nota{margin-top:-4px}}
+@media(max-width:699px) and (max-height:760px){.p-bienvenida .canchas{min-height:240px}.p-bienvenida .cima{padding-top:0}.p-bienvenida .dice{padding-block:2px 12px;gap:6px}.p-bienvenida .dice h1{font-size:1.875rem}.p-bienvenida .dice p{font-size:.9375rem;line-height:1.35}
+ .p-bienvenida .canchas button{padding-block:8px}.p-bienvenida .canchas b{font-size:2rem}.p-bienvenida .canchas button>span{font-size:.875rem;line-height:1.2}.p-bienvenida .firma{padding-block:8px 4px}.p-bienvenida .firma p{font-size:.8125rem;line-height:1.3}.p-bienvenida .firma .boton{margin-top:8px;min-height:50px}.p-bienvenida .firma .nota{margin-top:-4px}}
+@media(max-width:339px){.p-bienvenida .canchas button>span{font-size:.8125rem}}

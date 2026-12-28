@@ -267,6 +267,23 @@ test('marcadores: solo lo que se juega o acabó hoy, con números y sets', async
   assert.deepEqual(vivos, { 'nba-101': { estado: 'final', detalle: null, local: 110, visitante: 104 }, 'atp-301': { estado: 'vivo', detalle: 'Set 2', local: 1, visitante: 0, sets: [[6, 4], [2, 3]] } });
 });
 
+test('jugadas: cuántos partidos hay hoy no es lo mismo que cuántas jugadas; el que va andando cuenta', async () => {
+  const vivo = { ...EPL, start: en(-1), status: { state: 'in', detail: '60\'', name: 'STATUS_IN_PROGRESS' } }, manana = { ...NBA, id: '102', start: en(26) };
+  const { deportes } = await mundo({ juegos: [vivo, manana] }).rutas.jugadas.armar({ q: q(), db: null, now: NOW });
+  assert.deepEqual([deportes.futbol.n, deportes.futbol.hoy, deportes.futbol.vivos], [0, 1, 1]);
+  assert.deepEqual([deportes.basket.hoy, deportes.basket.vivos, deportes.tenis.hoy], [0, 0, 0]);
+});
+test('marcadores: de madrugada también sale lo que empezó anoche y ya acabó', async () => {
+  const noche = Date.parse('2026-12-28T05:40:00Z'), g = { ...NBA, start: '2026-12-28T01:00:00Z', status: { state: 'post', detail: 'Final', name: 'STATUS_FINAL' }, home: { ...NBA.home, score: 99 }, away: { ...NBA.away, score: 98 } };
+  assert.equal((await mundo({ juegos: [g] }).rutas.marcadores.armar({ q: q(), db: null, now: noche })).vivos['nba-101']?.estado, 'final');
+  assert.equal((await mundo({ juegos: [g] }).rutas.marcadores.armar({ q: q(), db: null, now: noche + 10 * H })).vivos['nba-101'], undefined);
+});
+test('partido: la copia guardada dura según cómo vaya', () => {
+  const { vida } = mundo().rutas.partido, v = (estado, h) => vida({ estado, inicio: en(h) }, NOW);
+  assert.deepEqual([v('vivo', -1).sirve, v('previa', -0.1).sirve, v('aplazado', 3).sirve], [0, 0, 0]);
+  assert.equal(v('previa', 5).sirve, 600); assert.equal(v('previa', 0.05).sirve, 180); assert.ok(v('final', -3).fresca >= 3600);
+});
+
 test('partido: ficha de tenis con forma y superficie; el que no existe, 404', async () => {
   const { rutas } = mundo({ sobre: { tourElo: async () => ({ ratings: new Map([['3', { all: 2100, hard: 2150, clay: 2000, grass: 2050, n: 300, ns: { hard: 1, clay: 1, grass: 1 } }]]), rid: (p) => (p.id === '3' ? '3' : null) }) } });
   const d = await rutas.partido.armar({ q: q({ liga: 'atp', id: '301' }), db: null, now: NOW });

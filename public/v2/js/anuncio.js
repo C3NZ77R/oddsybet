@@ -1,11 +1,11 @@
-// Ver un anuncio de otra empresa y ganar gemas (/anuncio.html). Nada de esa empresa se carga hasta tocar «Ver el anuncio».
+// Ver un anuncio de otra empresa y ganar gemas (/anuncio.html). Nada de esa empresa se carga hasta tocar «Ver el anuncio», y
+// entonces solo dentro de un marco aislado (/anuncio-marco.html): esta página, que sí tiene la sesión, nunca corre lo suyo.
 // Las gemas las suma el servidor cuando ella le avisa que se vio completo (lib/cuenta/anuncios.mjs): aquí solo se espera.
 import { h } from './base.js';
 import { trae } from './sesion.js';
 import { gema, mas, gemasTexto, CARAS } from './gemas.js';
 
-const SDK = 'https://cdn.ayet.io/offerwall/js/ayetvideosdk.min.js';
-const el = document.getElementById('anuncio'), $ = (s) => el.querySelector(s), pausa = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const el = document.getElementById('anuncio'), caja = document.getElementById('marco'), $ = (s) => el.querySelector(s), pausa = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const vuelve = (t = 'Volver a mis gemas', clase = '') => h`<a class="boton ${clase}" href="/#gemas">${t}</a>`;
 let d = null, turno = 0; // turno: cada pantalla nueva deja sin efecto lo que quedó pendiente de la anterior
 
@@ -26,29 +26,35 @@ const FALLA = {
   corte: ['El anuncio se cortó', 'No alcanzó a contar. Puedes intentar con otro.'],
 };
 const nombreDe = (m) => (/no fill|no video ad|adTagUrl/i.test(m) ? 'nada' : /cap reached/i.test(m) ? 'tope' : 'corte');
-const falla = (k) => { const [t, p] = FALLA[k]; return mensaje(t, p, k === 'tope' ? vuelve() : otra); };
+const falla = (k) => { quita(); const [t, p] = FALLA[k]; return mensaje(t, p, k === 'tope' ? vuelve() : otra); };
 
-let listo = null; // el programa de la empresa se carga e inicia una sola vez
-const prepara = () => (listo ??= (async () => {
-  if (!self.AyetVideoSdk) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = SDK; s.async = true; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('bloqueado')); }; document.head.append(s); });
-  if (!self.AyetVideoSdk) throw new Error('bloqueado');
-  await Promise.race([self.AyetVideoSdk.init(d.lugar, d.persona, null), pausa(20_000).then(() => { throw new Error('nada'); })]);
-  return self.AyetVideoSdk;
-})().catch((e) => { listo = null; throw e; }));
+// El marco: uno nuevo por anuncio, y se va con todo lo suyo apenas deja de hacer falta. No tiene allow-same-origin, así que su
+// origen es «null»: se reconoce por la ventana, y lo que diga solo sirve para elegir qué se muestra (las gemas las decide el servidor).
+let marco = null;
+function quita() { marco?.remove(); marco = null; caja.classList.remove('se-ve'); caja.inert = true; }
+function pon() {
+  quita(); marco = document.createElement('iframe');
+  marco.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox'); marco.allow = 'autoplay; fullscreen';
+  marco.title = 'Anuncio de otra empresa'; marco.src = '/anuncio-marco.html'; caja.append(marco); return marco;
+}
+const dile = (anuncio, mas) => marco?.contentWindow.postMessage({ anuncio, ...mas }, '*'); // «*»: a un origen «null» no se le puede escribir por su nombre
 
-async function ver() {
-  const mio = muestra(h`<h1>Buscando un anuncio</h1><p class="espera" role="status"><i aria-hidden="true"></i>Unos segundos…</p><p class="botones">${vuelve('Mejor no', 'suave')}</p>`), sigo = () => turno === mio;
-  let sdk; try { sdk = await prepara(); } catch (e) { if (sigo()) falla(FALLA[e?.message] ? e.message : 'nada'); return; }
-  if (!sigo()) return;
-  let viendo = false; const fin = () => { if (viendo) { viendo = false; cuenta(); } };
-  // Completo o premiado: cualquiera de los dos manda a contar, porque quien decide es el servidor.
-  Object.assign(sdk, { callbackRewarded: fin, callbackComplete: fin, callbackPlaying() {}, callbackProgress() {}, callbackError(m) { if (viendo || sigo()) { viendo = false; falla(nombreDe(String(m))); } } });
-  sdk.requestAd(d.espacio, () => {
-    if (!sigo()) return;
-    viendo = true;
-    muestra(h`<h1>Mira el anuncio completo</h1><p class="frase">Cuando termine, contamos tus gemas aquí mismo.</p><p class="botones"><button type="button" class="boton suave" data-ver>No se ve nada: buscar otro</button>${vuelve('Salir', 'linea')}</p>`);
-    sdk.playFullsizeAd();
-  }, (m) => { if (sigo()) falla(nombreDe(String(m))); });
+let oye = null; // qué hacer con lo que diga el marco de este intento
+addEventListener('message', (e) => { if (marco && e.source === marco.contentWindow && e.origin === 'null' && typeof e.data?.anuncio === 'string') oye?.(e.data); });
+
+function ver() {
+  let mio = muestra(h`<h1>Buscando un anuncio</h1><p class="espera" role="status"><i aria-hidden="true"></i>Unos segundos…</p><p class="botones">${vuelve('Mejor no', 'suave')}</p>`), paso = 'abre';
+  pon(); for (const [ms, en] of [[15_000, 'abre'], [60_000, 'pide']]) pausa(ms).then(() => { if (turno === mio && paso === en) falla('nada'); }); // si se queda callado, no se espera para siempre
+  oye = ({ anuncio, m }) => {
+    if (turno !== mio) return;
+    if (anuncio === 'aqui' && paso === 'abre') { paso = 'pide'; dile('pide', { lugar: d.lugar, persona: d.persona, espacio: d.espacio }); }
+    else if (anuncio === 'hay' && paso === 'pide') {
+      paso = 'viendo'; caja.classList.add('se-ve'); caja.inert = false;
+      mio = muestra(h`<h1>Mira el anuncio completo</h1><p class="frase">Cuando termine, contamos tus gemas aquí mismo.</p><p class="botones"><button type="button" class="boton suave" data-ver>No se ve nada: buscar otro</button>${vuelve('Salir', 'linea')}</p>`);
+      dile('muestra');
+    } else if (anuncio === 'visto' && paso === 'viendo') { paso = 'fin'; quita(); cuenta(); }
+    else if (anuncio === 'falla') falla(Object.hasOwn(FALLA, m ?? '') ? m : nombreDe(String(m ?? '')));
+  };
 }
 
 // Se pregunta al servidor hasta que cuente uno más que antes.

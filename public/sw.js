@@ -2,16 +2,21 @@
 // desde otra app (share_target del manifiesto), versión nueva, reintentos sin red y precarga de las jugadas del día.
 //
 // Dos páginas en el mismo sitio: / (Oddsy 2.0) y /clasica.html (la versión anterior, rutas #/liga/vista).
-// Cachés por versión: scripts/build.mjs estampa VERSION (hash de public/) y PRECACHE en cada despliegue. Con VERSION
-// 'dev' (local, sin build) todo va primero a la red para no servir código viejo mientras se programa.
+// Cachés por versión: scripts/build.mjs estampa VERSION (hash de public/) y PRECACHE en cada despliegue. PRECACHE es solo lo
+// que la 2.0 necesita para abrir sin red, y a ella le sale siempre de la caché de esta versión. Lo demás (la clásica entera,
+// los legales, los íconos grandes) va primero a la red y queda guardado al usarlo. Con VERSION 'dev' (local, sin build) todo
+// va primero a la red para no servir código viejo mientras se programa.
 // Los mismos nombres usa takeSharedTicket en track.js.
 const VERSION = 'dev';
-const PRECACHE = ['/', '/clasica.html', '/offline.html'];
-// Las páginas de la app: salen de la misma versión que sus módulos.
+const PRECACHE = ['/', '/offline.html'];
+// Las páginas de la app.
 const PAGES = { '/': '/', '/index.html': '/', '/clasica.html': '/clasica.html' };
 const SHARE_PATH = '/compartir-ticket', SHARE_CACHE = 'oddsy-share', SHARED_TICKET = '/ticket-compartido', SHARED_TEXT = '/ticket-compartido-texto';
 // API_CACHE lleva número: en la primera («oddsy-api») el service worker anterior pudo guardar lo de la cuenta, y al activar se borra.
-const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api-2', API_MAX = 80;
+// COPIAS: lo que no va en el precache. Se borra cuando empieza a instalarse una versión nueva: así, sin red, la clásica nunca
+// junta el HTML de una publicación con módulos de otra.
+const STATIC_CACHE = `oddsy-static-${VERSION}`, API_CACHE = 'oddsy-api-2', API_MAX = 80, COPIAS = 'oddsy-copias', COPIAS_MAX = 120;
+const MIOS = new Set(PRECACHE);
 // Lo que nunca se guarda: en vivo cambia cada segundo; la cuenta, el chat y el seguimiento son personales.
 const NO_CACHE = /^\/api\/(live|plays|chat|track|picklog|betano|health|rum|errors|auth|cuenta|app\/marcadores)/;
 // Los avisos de apuestas seguidas no traen otra dirección: viven en la versión clásica.
@@ -20,6 +25,9 @@ const KV_DB = 'oddsy-sw', OUTBOX = 'oddsy-outbox';
 // Lo que en la CDN dura media hora o más (server.mjs, EDGE_S): si la copia guardada es reciente se muestra al instante y
 // se renueva por detrás, sin esperar a la red (con mala señal, antes se esperaba hasta 15 s). [ruta, edad máxima en ms]
 const SWR = [[/^\/api\/(picks|props|markets|micro|tennis\/player)$/, 10 * 60_000], [/^\/api\/(accuracy|calibration|tennis\/rankings)$/, 60 * 60_000], [/^\/api\/record$/, 2 * 60_000]];
+// Oddsy 2.0 con mala señal: la red corre contra este reloj. Si no llegó y hay una copia que todavía sirve, se muestra la copia
+// (la página dice de qué hora es) y la red sigue por detrás para renovarla. Los marcadores no se guardan nunca.
+const ESPERA_MS = 2500, SIRVE = [[/^\/api\/app\/(jugadas|partidos|tenis|lineas)$/, 3 * 36e5], [/^\/api\/app\/partido$/, 30 * 60_000], [/^\/api\/app\/(resumen|rachas|registro)$/, 24 * 36e5]];
 
 self.addEventListener('install', (event) => {
   // Sin skipWaiting en una versión nueva: la página muestra «Hay una versión nueva» y lo pide (message SKIP_WAITING),
@@ -27,14 +35,14 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE), files = PRECACHE.map((u) => new Request(u, { cache: 'no-cache' }));
     // Actualización: entra completa o no entra (si falla un archivo, sigue la versión anterior y se intenta otra vez).
-    if (self.registration?.active) return cache.addAll(files);
+    if (self.registration?.active) { await caches.delete(COPIAS); return cache.addAll(files); }
     await Promise.all(files.map((f) => cache.add(f).catch(() => {}))); // primera vez y con mala señal: lo que falte se llena con el uso
     await self.skipWaiting();
   })());
 });
 // Sin claim(), la página que activó los avisos no queda controlada hasta recargar y navigate() del clic falla.
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
-  const keep = new Set([STATIC_CACHE, API_CACHE, SHARE_CACHE]);
+  const keep = new Set([STATIC_CACHE, API_CACHE, SHARE_CACHE, COPIAS]);
   for (const k of await caches.keys()) if (!keep.has(k)) await caches.delete(k);
   await self.clients.claim();
 })()));
@@ -55,14 +63,23 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) {
     if (NO_CACHE.test(url.pathname)) return;
     // «Actualizar» y los refrescos piden cache: 'no-cache' (api.js): esos van siempre a la red.
-    const fresh = SWR.find(([rx]) => rx.test(url.pathname))?.[1];
-    if (fresh && req.cache !== 'no-cache' && req.cache !== 'reload') return event.respondWith(staleWhileRevalidate(event, req, fresh));
-    return event.respondWith(networkFirst(req, API_CACHE, API_MAX, event));
+    const edad = (tabla) => (req.cache === 'no-cache' || req.cache === 'reload' ? null : tabla.find(([rx]) => rx.test(url.pathname))?.[1]);
+    const fresh = edad(SWR), sirve = edad(SIRVE);
+    if (fresh) return event.respondWith(staleWhileRevalidate(event, req, fresh));
+    return event.respondWith(sirve ? carrera(event, req, sirve) : networkFirst(req, API_CACHE, API_MAX, event));
   }
-  if (req.mode === 'navigate') return event.respondWith(page(req, url));
+  if (req.mode === 'navigate') return event.respondWith(page(event, req, url));
   if (VERSION === 'dev') return event.respondWith(networkFirst(req, STATIC_CACHE));
-  event.respondWith(cacheFirst(req));
+  event.respondWith(estatico(event, req, url));
 });
+
+// Las hojas con huella (css/v2-hoy.0123456789.css) nunca cambian. Lo del precache es de esta versión y solo se lo sirve a la
+// 2.0: la clásica y la página del anuncio salen de la red, y con ellas todos sus módulos, también los que comparten.
+async function estatico(event, req, url) {
+  if (/^\/css\/[\w-]+\.[0-9a-f]{10}\.css$/.test(url.pathname)) return cacheFirst(req);
+  const pide = event.clientId ? (await self.clients.get(event.clientId).catch(() => null))?.url : null;
+  return MIOS.has(url.pathname) && (!pide || PAGES[new URL(pide).pathname] === '/') ? cacheFirst(req) : networkFirst(req, COPIAS, COPIAS_MAX);
+}
 
 // Compartir un pantallazo (o el texto de la apuesta) a Oddsy: se guarda en Cache Storage y Mis apuestas lo lee al abrir.
 async function shared(req) {
@@ -92,17 +109,33 @@ async function networkFirst(req, name, max, event) {
   }
   const hit = await cache.match(req);
   if (!hit) { if (res) return res; throw fail; }
-  // La página sabe que es una copia guardada: la clásica por la cabecera (api.js) y la 2.0 por el mensaje (version.js).
+  return copia(hit, event);
+}
+// La página sabe que es una copia guardada: la clásica por la cabecera (api.js) y la 2.0 por el mensaje (version.js).
+function copia(hit, event) {
   const at = hit.headers.get('date');
   if (event?.clientId) self.clients?.get(event.clientId).then((c) => c?.postMessage({ type: 'copia', at })).catch(() => {});
   const headers = new Headers(hit.headers);
   headers.set('x-oddsy-offline', at || '1');
   return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
 }
+const edadDe = (hit) => (hit ? Date.now() - Date.parse(hit.headers.get('date') ?? '') : NaN);
+async function carrera(event, req, maxAge) {
+  const hit = await (await caches.open(API_CACHE)).match(req), age = edadDe(hit);
+  let mostrada = false;
+  const red = networkFirst(req, API_CACHE, API_MAX, { get clientId() { return mostrada ? null : event.clientId; } }); // lo de la copia se dice una sola vez
+  if (!(age >= 0 && age < maxAge)) return red; // sin copia, o muy vieja: se espera a la red
+  event.waitUntil(red.catch(() => {})); // aunque pierda la carrera, deja la copia al día
+  let t;
+  const reloj = new Promise((ok) => { t = setTimeout(ok, ESPERA_MS, null); }), res = await Promise.race([red, reloj]);
+  clearTimeout(t);
+  if (res) return res;
+  mostrada = true;
+  return copia(hit, event);
+}
 async function staleWhileRevalidate(event, req, maxAge) {
   const cache = await caches.open(API_CACHE);
-  const hit = await cache.match(req);
-  const age = hit ? Date.now() - Date.parse(hit.headers.get('date') ?? '') : NaN;
+  const hit = await cache.match(req), age = edadDe(hit);
   if (!(age >= 0 && age < maxAge)) return networkFirst(req, API_CACHE, API_MAX); // sin copia o vieja: como siempre
   event.waitUntil(fetch(req).then((res) => (res.ok ? cache.put(req, res) : null)).catch(() => {}));
   return hit;
@@ -119,18 +152,18 @@ async function cacheFirst(req) {
   if (res.ok) cache.put(req, res.clone());
   return res;
 }
-// Navegación. Las dos páginas de la app salen de la caché de esta versión, como sus módulos: con la red primero, tras un
-// despliegue llegaría el HTML nuevo con módulos viejos. La versión nueva entra al aceptarla o al cerrar Oddsy del todo.
-// Lo demás (legales, /p/…) va a la red y, sin red, a su copia o a la página sin conexión.
-async function page(req, url) {
+// Navegación. La 2.0 sale de la caché de esta versión, como sus módulos: con la red primero, tras un despliegue llegaría el
+// HTML nuevo con módulos viejos. La versión nueva entra al aceptarla o al cerrar Oddsy del todo. La clásica y los legales van a
+// la red y dejan su copia. Lo demás (/p/…, /pronosticos) va a la red; sin red, la página sin conexión.
+async function page(event, req, url) {
   const cache = await caches.open(STATIC_CACHE), app = PAGES[url.pathname];
-  const own = () => (app ? cache.match(app) : cache.match(req, { ignoreSearch: true }));
-  const hit = app && VERSION !== 'dev' ? await own() : null;
-  if (hit) return hit;
+  if (app === '/' && VERSION !== 'dev') { const hit = await cache.match('/'); if (hit) return hit; }
   try {
-    return await fetch(req);
+    const res = await fetch(req);
+    if (res.ok && (app === '/clasica.html' || url.pathname.startsWith('/legal/'))) { const copy = res.clone(); event.waitUntil(caches.open(COPIAS).then((c) => c.put(url.pathname, copy)).catch(() => {})); }
+    return res;
   } catch {
-    return (await own()) ?? (await cache.match('/offline.html')) ?? new Response('Sin conexión', { status: 503 });
+    return (await (app === '/' ? cache.match('/') : (await caches.open(COPIAS)).match(url.pathname))) ?? (await cache.match('/offline.html')) ?? new Response('Sin conexión', { status: 503 });
   }
 }
 

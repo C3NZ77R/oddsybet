@@ -134,7 +134,7 @@ test('charla: la forma de la clásica, los fallos no viajan y cada error dice al
   assert.equal(viaja(Array.from({ length: 20 }, (_, i) => ({ role: i % 2 ? 'model' : 'user', text: 'h' })), 'q').length, 12);
   assert.deepEqual(pares(m).map((p) => [p.q.text, p.r.text]), [['c', 'falló'], ['a', 'b']]); assert.equal(pares([{ role: 'user', text: 'sola' }])[0].r, null);
   assert.equal(queFallo(429, 'Demasiados mensajes seguidos. Espera un minuto.'), 'Demasiados mensajes seguidos. Espera un minuto.'); for (const s of [0, 413, 429, 500, 503, 504]) assert.ok(queFallo(s).length > 10);
-  assert.equal(consulto(['get_games', 'get_games', 'constructor', 'get_record']), 'Consultó los partidos y nuestro registro.'); assert.equal(consulto(null), '');
+  assert.equal(consulto(['get_games', 'get_games', 'constructor', 'get_record']), 'Consultó los partidos y nuestros aciertos y fallos.'); assert.equal(consulto(null), '');
 });
 
 test('«¿cómo les fue con…?» sale de las cuentas del registro, por liga, deporte o día', () => {
@@ -144,6 +144,6 @@ test('«¿cómo les fue con…?» sale de las cuentas del registro, por liga, de
 });
 
 test('ideas: de los tres deportes, de lo que se juega; en receso, de quien manda en el ranking', () => {
-  const l = ideas({ partidos, lineas: [], ranking: { atp: [{ nombre: 'Ana Uno', ranking: 1 }], wta: [] } });
+  const luego = new Date(Date.now() + 864e5).toISOString(), l = ideas({ partidos: partidos.map((x) => ({ ...x, inicio: luego })), lineas: [], ranking: { atp: [{ nombre: 'Ana Uno', ranking: 1 }], wta: [] } });
   assert.deepEqual(l.map((x) => x.deporte), ['futbol', 'basket', 'tenis']); assert.equal(l[1].l[0].q, '¿Quién gana, Knicks o Spurs?'); assert.equal(l[2].l[0].q, '¿Cómo viene Ana Uno?'); assert.deepEqual(ideas(), []);
 });

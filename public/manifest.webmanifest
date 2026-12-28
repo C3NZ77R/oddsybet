@@ -41,6 +41,36 @@
       "purpose": "monochrome"
     }
   ],
+  "screenshots": [
+    {
+      "src": "/icons/captura-hoy.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Hoy: la mejor jugada de cada deporte"
+    },
+    {
+      "src": "/icons/captura-partido.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Un partido: qué tan probable es que gane cada uno"
+    },
+    {
+      "src": "/icons/captura-predice.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Predice quién gana y arma tu racha"
+    },
+    {
+      "src": "/icons/captura-ancha.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Hoy, en el computador"
+    }
+  ],
   "shortcuts": [
     {
       "name": "Jugadas de hoy",
