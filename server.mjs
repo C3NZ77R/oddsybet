@@ -489,6 +489,7 @@ export async function handler(req, res) {
       if (url.pathname === '/api/picks') { // el registro pide todas (todo=1 con el secreto); a los demás no les llega la jugada estrella
         if (url.searchParams.has('todo') && sameSecret(req.headers?.['x-tick-secret'], process.env.TRACK_TICK_SECRET)) return json(res, 200, body);
         body = sinEstrella(body, leagueParam(url), await estrellasPorJugar(dbFromEnv()));
+        body = { ...body, data: body.data?.map(({ entradas, ...g }) => g) ?? null }; // lo que entró en la cuenta es solo para el registro
       }
       json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300, req);
       return;

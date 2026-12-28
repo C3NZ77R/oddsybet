@@ -1,7 +1,7 @@
 // Señales en sombra (lib/shadow.mjs): fotos previas al partido, calificación, lectura de la IA e informe. Sin red.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, descansan, AI_MODEL, AI_FALLBACKS, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
+import { bajasDeNoticias, gradeNoticia, injuryRows, saidOf, gradeInjury, newsOf, contextOf, aiRows, runShadowTick, shadowReport, askGemini, descansan, AI_MODEL, AI_FALLBACKS, AI_LIMITS, REPORT } from '../lib/shadow.mjs';
 
 const now = Date.parse('2026-12-26T23:00:00Z'), start = '2026-12-27T00:00:00.000Z';
 const g = { id: 'g1', start, status: { state: 'pre' }, home: { id: '1', name: 'Hawks' }, away: { id: '2', name: 'Hornets' }, lastFive: { home: [{ result: 'W', score: '129-102' }], away: [] }, starters: null };
@@ -124,6 +124,29 @@ test('tick: si el partido empezó mientras la IA respondía, la lectura no se gu
   assert.equal((await runShadowTick(deps, { now })).ai.read, 0);
   assert.equal(saved.ai.length, 0);
   assert.ok(saved.injuries.every((r) => r.pPlay === undefined));
+});
+
+// Titulares de mentira con las formas que se ven en ESPN; la frase tiene que estar tal cual.
+const loteFutbol = () => [{ row: { id: 'epl:9:1x2', league: 'epl', gameId: '9', sport: 'soccer', gameStart: '2026-12-26T21:00:00.000Z' }, equipos: { home: '382', away: '368' }, data: {
+  local: { titularesDePrensa: [{ at: '2026-12-25T10:00:00Z', text: 'City boss confirms blow. Rodri will miss the trip to Everton with a hamstring injury, while John Stones returned to training.' }] },
+  visitante: { titularesDePrensa: [{ at: '2026-12-25T11:00:00Z', text: 'Everton’s Jarrad Branthwaite ruled out until February.' }] } } }];
+test('bajasDeNoticias: solo entra la que trae la frase exacta, con el jugador adentro y del equipo correcto', () => {
+  const b = (jugador, frase, equipo = 'local', id = 'epl:9:1x2') => ({ id, equipo, jugador, frase }), lee = (...bajas) => bajasDeNoticias({ bajas }, loteFutbol(), now).map((x) => x.player);
+  assert.deepEqual(lee(b('Rodri', 'Rodri will miss the trip to Everton'), b('Jarrad Branthwaite', "Everton's Jarrad Branthwaite ruled out", 'visitante')), ['Rodri', 'Jarrad Branthwaite']);
+  assert.deepEqual(lee(b('Rodri', 'Rodri will miss the trip to  Everton'), b('Rodri', 'Rodri will miss the trip')), ['Rodri']); // espacios de más y repetida
+  for (const [que, x] of Object.entries({ inventada: b('Haaland', 'Haaland is out with a knock'), traducida: b('Rodri', 'Rodri se pierde el viaje a Everton'), 'otro equipo': b('Rodri', 'Rodri will miss the trip', 'visitante'), 'otro jugador': b('Phil Foden', 'Rodri will miss the trip'),
+    'el que vuelve': b('John Stones', 'John Stones returned to training'), 'sin partido': b('Rodri', 'Rodri will miss the trip', 'local', 'otro'), corta: b('Rodri', 'Rodri') })) assert.deepEqual(lee(x), [], que);
+  assert.deepEqual(bajasDeNoticias({}, loteFutbol(), now), []);
+  const [r] = bajasDeNoticias({ bajas: [b('Rodri', 'Rodri will miss the trip')] }, loteFutbol(), now); assert.deepEqual([r.id, r.status, r.said, r.teamId, r.detail], ['epl:9:n:rodri', 'Noticia', 'out', '382', 'Rodri will miss the trip']);
+});
+
+test('gradeNoticia: contra la alineación oficial; sin los once de los dos, espera', async () => {
+  const once = (...xs) => [...xs, ...Array.from({ length: 11 - xs.length }, (_, i) => 'Otro ' + 'abcdefghijk'[i])].map((name) => ({ name })), fila = (n) => ({ id: 'epl:9:n:' + n, league: 'epl', gameId: '9', gameStart: '2026-12-25T21:00:00.000Z', status: 'Noticia', athleteId: 'n:' + n });
+  const s = { home: once('Rodri', 'Heung-Min Son'), away: once('Jordan Pickford') };
+  assert.deepEqual(['rodri', 'heung-min-son', 'jarrad-branthwaite', 'emma-pickford'].map((n) => gradeNoticia(fila(n), s).result), ['jugo', 'jugo', 'no_jugo', 'no_jugo']);
+  assert.equal(gradeNoticia(fila('rodri'), { home: [], away: once() }), null); assert.equal(gradeNoticia(fila('rodri'), null), null);
+  const guardadas = [], { deps } = world({ db: { pendingInjuries: async () => [fila('rodri'), fila('jarrad-branthwaite')], upsertInjuries: async (r) => guardadas.push(...r) }, deps: { games: async () => [], detail: async () => ({ starters: s }), box: async () => { throw new Error('no se pide'); } } });
+  await runShadowTick(deps, { now }); assert.deepEqual(guardadas.filter((x) => x.status === 'Noticia').map((x) => x.result), ['jugo', 'no_jugo']);
 });
 
 test('informe: ausencias por estado, IA contra modelo, veredictos y deriva', () => {

@@ -215,6 +215,12 @@ test('tick: congela solo los partidos en pre que empiezan en menos de 3 h, con t
   assert.equal(db.rows.get('colombia:a:dc').featured, true);
 });
 
+test('tick: lo que entró en la cuenta se guarda una vez por partido, no en cada pick', async () => {
+  const db = memDb(done), entradas = { m: { kind: 'poisson', lh: 1.4, la: 1 } };
+  await runTick(deps(db, { board: { [TODAY]: [game('a', NOW + 3_600_000)] }, picks: { [TODAY]: [{ gameId: 'a', x: { few: 0.2 }, entradas, picks: [pk('dc', 0.8), pk('1x2', 0.52)] }] } }), { now: NOW });
+  assert.deepEqual([db.rows.get('colombia:a:dc').x, db.rows.get('colombia:a:1x2').x], [{ few: 0.2, in: entradas }, { few: 0.2 }]);
+});
+
 test('tick: la última foto antes del inicio gana y borra el mercado que desapareció; un pick sin side no se guarda', async () => {
   const db = memDb(done);
   const board = { [TODAY]: [game('a', NOW + 2 * 3_600_000)] };
