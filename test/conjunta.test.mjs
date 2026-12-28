@@ -63,6 +63,15 @@ test('celdasDe: desde lo publicado se recupera el partido (fútbol y tenis)', ()
   assert.deepEqual(celdasDe('soccer', 'epl', []), []);
 });
 
+test('conjunta con un jugador de la NBA: suma lo mismo que él solo, y va del lado que se midió', () => {
+  const celdas = celdasBasket({ mu: 4, sigma: 12.5, total: 226, sigmaT: 19.1 }), pts = (x) => ({ key: 'jugador', liga: 'nba', quien: '1', stat: 'pts', local: true, lado: 0, p: 0.55, ...x }), ml = (lado) => ({ key: 'ml', lado, linea: null, p: lado ? 0.4 : 0.6 }), ou = (lado) => ({ key: 'ou', lado, linea: 226.5, p: 0.5 });
+  const p = (...js) => conjunta('basketball', celdas, js).p, cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, a + ' vs ' + b);
+  cerca(p(pts({}), ml(0)) + p(pts({}), ml(1)), 0.55); cerca(p(pts({}), ou(0)) + p(pts({ lado: 1, p: 0.45 }), ou(0)), 0.5); // las partes suman lo publicado
+  assert.ok(p(pts({}), ml(0)) > 0.55 * 0.6 + 0.01 && p(pts({ local: false }), ml(0)) < 0.55 * 0.6 - 0.01); assert.ok(p(pts({ stat: 'reb' }), ou(0)) < 0.55 * 0.5); assert.ok(p(pts({}), ml(0), ou(0)) > 0.55 * 0.3 + 0.02);
+  for (const js of [[pts({ stat: '3pm' }), ml(0)], [pts({ liga: 'wnba' }), ml(0)], [pts({}), pts({ stat: 'reb' }), ml(0)]]) assert.equal(conjunta('basketball', celdas, js), null);
+  assert.equal(conjunta('soccer', celdasFutbol(1.5, 1), [pts({}), { key: 'btts', lado: 0, p: 0.5 }]), null);
+});
+
 test('rangoDe: centrado en lo publicado, con el ancho medido; sin medida o sin mercados no se dice', () => {
   const nba = app(marketsFor('basketball', { kind: 'normal', mu: 5.2, sigma: 12.5, total: 226.2, sigmaT: 19.1 }, { spread: -4.5, total: 222.5 })), r = rangoDe('basketball', 'nba', nba);
   assert.deepEqual(r, { margen: { desde: Math.round(5.2 - RANGO.nba.margen), hasta: Math.round(5.2 + RANGO.nba.margen), p: 0.8 }, total: { desde: Math.round(226.2 - RANGO.nba.total), hasta: Math.round(226.2 + RANGO.nba.total), p: 0.8 } });

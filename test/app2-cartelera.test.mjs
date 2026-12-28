@@ -6,6 +6,7 @@ import { calculoDe, cartelera, contextoDe, detalleDe, estadoDe, gana100, partido
 import { dudaBetano } from '../lib/ancla.mjs';
 import { equipoDe, textoJugada } from '../lib/app2/comun.mjs';
 import { gameFor, priceFor } from '../public/betano.js';
+import { marketsFor } from '../lib/markets.mjs';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-27T15:00:00Z'); // 10:00 en Bogotá
 const en = (h) => new Date(NOW + h * H).toISOString();
@@ -239,6 +240,24 @@ test('ya empezó: se queda lo que dijimos antes, sin precio; si no lo dijimos, n
   assert.deepEqual([n.gana, n.jugada], [null, null]);
 });
 
+test('la ficha de un partido en juego dice cómo va cada lado ahora, partiendo de lo que dijimos antes; sin eso, null', async () => {
+  const mas = { key: 'ou', label: 'Total de goles 2.5', selections: [sel('Más', 0.55, { line: 2.5 }), sel('Menos', 0.45, { line: 2.5 })] };
+  const con = { getMarkets: async (liga) => ({ data: [{ gameId: '201', ...MERCADOS[201], markets: [...MERCADOS[201].markets, mas] }, { gameId: '301', ...MERCADOS[301] }].filter((x) => (liga === 'atp') === (x.gameId === '301')) }) };
+  const db = base(), antes = mundo({ sobre: con });
+  await antes.rutas.partidos.armar({ q: q(), db, now: NOW });
+  const status = { state: 'in', detail: "67'", name: 'STATUS_SECOND_HALF' }, epl = { ...EPL, status, home: { ...EPL.home, score: 1 }, away: { ...EPL.away, score: 0 } };
+  const atp = { ...ATP, status: { state: 'in', detail: '6-4 2-3' }, home: { ...ATP.home, score: 1 }, away: { ...ATP.away, score: 0 } };
+  const L = { ...epl, period: 2, clock: 4020, progress: 67 / 90, winProb: null, players: [], reds: { home: 0, away: 1 } };
+  const pide = (liga, id, db) => mundo({ juegos: [epl, atp], sobre: { ...con, getLiveGame: async () => L } }).rutas.partido.armar({ q: q({ liga, id }), db, now: NOW + 4.2 * H });
+  const f = (await pide('epl', '201', db)).vivo.enVivo, t = (await pide('atp', '301', db)).vivo;
+  assert.equal(f.de, 'Oddsy');
+  assert.ok(f.gana.local > 0.75, 'gana 1-0 al 67 con uno más: ' + f.gana.local); // antes del partido, 20 %
+  assert.equal(Math.round((f.gana.local + f.gana.empate + f.gana.visitante) * 1000), 1000);
+  assert.equal(t.detalle, 'Set 2');
+  assert.ok(t.enVivo.gana.local > 0.8 && t.enVivo.set.local < 0.7);
+  assert.equal((await pide('epl', '201', null)).vivo.enVivo, null, 'no lo dijimos antes: no se inventa');
+});
+
 test('marcadores: solo lo que se juega o acabó hoy, con números y sets', async () => {
   const a = { ...NBA, start: en(-3), status: { state: 'post', detail: 'Final', name: 'STATUS_FINAL' }, home: { ...NBA.home, score: 110 }, away: { ...NBA.away, score: 104 } };
   const m = { id: '301', date: en(-1), tournament: 'X', surface: 'hard', state: 'in', winner: null, sets: [[6, 4], [2, 3]], a: { id: '3', name: 'Jannik Sinner' }, b: { id: '4', name: 'Zhizhen Zhang' } };
@@ -257,13 +276,21 @@ test('partido: ficha de tenis con forma y superficie; el que no existe, 404', as
   assert.equal(d.tenis.elo.visitante, null);
   assert.deepEqual(d.contexto.forma.local, [{ fecha: en(-48), rival: 'Alex Michelsen', casa: null, marcador: '6-4 6-4', resultado: 'G', torneo: 'Brisbane International', superficie: 'cemento' }]);
   assert.deepEqual(d.mercados.map((m) => m.opciones[0].texto), ['Gana Sinner', 'Sinner −3,5 juegos', 'Zhang gana al menos un set']);
+  assert.equal(d.tiempos, undefined); // los dos tiempos son de fútbol
   await assert.rejects(rutas.partido.armar({ q: q({ liga: 'epl', id: '999' }), db: null, now: NOW }), { status: 404 });
 });
 
+test('partido: en fútbol trae los dos tiempos, y descanso/final suma el mismo 1X2 publicado; sin total no los inventa', async () => {
+  const ficha = async (markets) => (await mundo({ sobre: { getMarkets: async (liga) => ({ data: liga === 'epl' ? [{ ...MERCADOS[201], gameId: '201', markets }] : [] }) } }).rutas.partido.armar({ q: q({ liga: 'epl', id: '201' }), db: null, now: NOW }));
+  const ms = marketsFor('soccer', { kind: 'poisson', lh: 1.6, la: 1.1 }), f = await ficha(ms), gana = f.mercados.find((m) => m.key === '1x2').opciones.map((o) => o.p);
+  sinRotos(f); for (const [i, k] of ['local', 'empate', 'visitante'].entries()) assert.ok(Math.abs(Object.entries(f.tiempos.descansoFinal).reduce((s, [x, p]) => (x.endsWith('/' + k) ? s + p : s), 0) - gana[i]) < 0.01, 'descanso/final contradice al ' + k);
+  assert.equal((await ficha(ms.filter((m) => m.key !== 'ou'))).tiempos, undefined);
+});
+
 test('contexto: bajas, forma y números en español', () => {
-  const c = contextoDe({ home: { id: '1', name: 'A' }, away: { id: '2', name: 'B' }, injuries: [{ athlete: { name: 'Fulano' }, teamId: '2', teamAbbr: null, status: 'Out' }, { athlete: null, status: 'Out' }],
+  const c = contextoDe({ home: { id: '1', name: 'A' }, away: { id: '2', name: 'B' }, injuries: [{ athlete: { name: 'Fulano' }, teamId: '2', teamAbbr: null, status: 'Out', date: '2026-12-04T10:00:00Z' }, { athlete: null, status: 'Out' }],
     lastFive: { home: [{ date: 'x', opp: { abbr: 'CHE' }, home: true, score: '2-1', result: 'W' }], away: [{ date: 'y', opp: { abbr: 'ARS' }, home: false, score: '0-0', result: 'T' }] }, teamStats: { home: [{ label: '% de tiros', display: '0.47' }, { label: 'Puntos', display: '113.2' }], away: [] } });
-  assert.deepEqual(c.bajas, [{ jugador: 'Fulano', equipo: 'B', estado: 'Baja' }]);
+  assert.deepEqual(c.bajas, [{ jugador: 'Fulano', equipo: 'B', estado: 'Baja', reporte: '2026-12-04T10:00:00Z' }]);
   assert.deepEqual([c.forma.local[0].resultado, c.forma.visitante[0].resultado], ['G', 'E']);
   assert.deepEqual(c.stats.local, [{ label: '% de tiros', valor: '47' }, { label: 'Puntos', valor: '113.2' }]);
 });

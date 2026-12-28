@@ -268,20 +268,28 @@ test('foulTrouble: una sola regla de faltas, con el límite de cada liga', () =>
   assert.match(L.scriptFor('basketball', 'pts', 'Over', { margin: 2, progress: 0.6, fouls: 6, period: 3, league: 'nba' }).text, /fuera/);
 });
 
-test('minutesLeft: fuera por faltas o expulsado no suma más; el resto del contexto está apagado', () => {
+test('minutesLeft: fuera por faltas o expulsado no suma más; las faltas no descuentan y la paliza sí', () => {
   assert.deepEqual(L.minutesLeft({ fouls: 6, league: 'nba' }), { minutes: 0, inflate: 1 });
   assert.deepEqual(L.minutesLeft({ fouls: 5, league: 'euroliga' }), { minutes: 0, inflate: 1 });
   assert.deepEqual(L.minutesLeft({ ejected: true }), { minutes: 0, inflate: 1 });
-  assert.equal(L.CONTEXT.on, false); // sin medir: no cambia probabilidades
-  assert.deepEqual(L.minutesLeft({ fouls: 4, period: 3, league: 'nba', margin: 25, progress: 0.7 }), { minutes: 1, inflate: 1 });
+  assert.equal(L.CONTEXT.on, false); // medido y no pasó: las faltas no cambian probabilidades
+  assert.deepEqual(L.minutesLeft({ fouls: 4, period: 3, league: 'nba', margin: 25, progress: 0.7 }), { minutes: 1, inflate: 1 }); // sin sus minutos no se supone nada
+  // Paliza: solo le quita al que ha estado en cancha el 60 % o más, y más cuanto más decidido esté.
+  const paliza = (x) => L.minutesLeft({ league: 'nba', period: 3, progress: 0.75, played: 28, ...x }).minutes;
+  near(paliza({ margin: 25 }), 1 - 0.2 * (25 / (12.5 * 0.5) - 2)); assert.equal(paliza({ margin: -25 }), paliza({ margin: 25 })); // al que va perdiendo también lo sientan
+  assert.equal(paliza({ margin: 12 }), 1); assert.equal(paliza({ margin: 25, played: 15 }), 1); assert.equal(paliza({ margin: 45 }), 0.25);
+  assert.equal(paliza({ margin: 30, league: 'wnba' }), 1); assert.equal(paliza({ margin: 30, period: 5 }), 1); // sin medir, y en prórroga no hay paliza
   const on = L.minutesLeft({ fouls: 4, period: 3, league: 'nba', margin: 25, progress: 0.7 }, { ...L.CONTEXT, on: true });
-  near(on.minutes, 0.85 * 0.9);
+  near(on.minutes, 0.85);
   assert.equal(on.inflate, 1.15);
   const base = L.remaining({ current: 10, progress: 0.5, mean: 20, variance: 30 });
   const cut = L.remaining({ current: 10, progress: 0.5, mean: 20, variance: 30, ...on });
   near(cut.mean, base.mean * on.minutes);
   near(cut.variance, base.variance * on.minutes * 1.15);
   // Con 6 faltas la señal proyecta lo que lleva.
+  // La vista usa los minutos de la planilla: con 30 de diferencia, al titular se le espera menos.
+  const vista = (min) => L.propSignals([prop('a', 'pts', 24.5, 25, 40)], { progress: 0.75, period: 3, league: 'nba', home: { id: 'h', abbr: 'H', score: 100 }, away: { id: 'v', abbr: 'V', score: 70 }, players: [{ id: 'a', teamId: 'h', stats: { pts: 8, pf: 1, min } }] }, 'basketball')[0].projected;
+  assert.ok(vista(29) < vista(12) - 1, String([vista(29), vista(12)]));
   const live = { progress: 0.5, period: 3, league: 'nba', home: { id: 'h', abbr: 'H', score: 50 }, away: { id: 'v', abbr: 'V', score: 50 }, players: [{ id: 'a', teamId: 'h', stats: { pts: 4, pf: 6 } }] };
   const [s] = L.propSignals([{ id: 'x', athleteId: 'a', player: 'A', stat: 'pts', line: 19.5, side: 'Over', kind: 'normal', mean: 20, variance: 30 }], live, 'basketball');
   assert.equal(s.projected, 4);

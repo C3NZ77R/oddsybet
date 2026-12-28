@@ -147,6 +147,13 @@ test('game_markets: encuentra el partido por equipo y resume los mercados princi
   assert.match(r.note, /market/);
 });
 
+test('game_markets: halves da los dos tiempos con los números del partido y sin inventar cuota', async () => {
+  const r = await tools.game_markets({ league: 'colombia', team: 'nacional', market: 'halves' });
+  assert.equal(r.halfTimeFullTime.length, 9); assert.match(r.halfTimeFullTime[0], /^Atlético Nacional \/ Atlético Nacional: \d+ %$/); assert.match(r.halfTime, /^Atlético Nacional \d+ % · Empate \d+ % · Millonarios \d+ %$/);
+  assert.match(r.firstToScore, /Nadie marca \d+ %/); assert.doesNotMatch(JSON.stringify(r), /justa|Betano \d/);
+  assert.equal(CLEAN.game_markets({ team: 'x', market: 'halves' }).market, 'halves');
+});
+
 test('game_markets: con market devuelve todas las líneas de ese mercado; con gameId lo encuentra por id; sin partido lo dice', async () => {
   const ou = await tools.game_markets({ league: 'colombia', team: 'nacional', market: 'ou' });
   assert.deepEqual(ou.markets.map((m) => m.market), ['Total de goles 1.5', 'Total de goles 2.5', 'Total de goles 3.5']);

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SURFACE, normScoreboard, normRankings, getHistory, eloFrom, ratingOf, matchProb, serveFromMatchProb, matchDist, winProb, setGames, gapOf, setLengthFrom, firstSetGames, matchDistFrom, DAY_FORM } from '../lib/tennis.mjs';
+import { SURFACE, normScoreboard, normRankings, getHistory, eloFrom, ratingOf, matchProb, serveFromMatchProb, matchDist, winProb, setGames, gapOf, setLengthFrom, centroDe, firstSetGames, matchDistFrom, DAY_FORM } from '../lib/tennis.mjs';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -166,6 +166,11 @@ test('tenis: el largo del set separa sacadores de restadores y el 1er set suma 1
   close(sum(big), 1, 1e-6); // pesos de Gauss-Hermite con 9 decimales
   assert.ok(big[13] > small[13]);
   assert.equal(firstSetGames(fit, m('s1', 's2', 'Next Gen ATP Finals'), 0.5), null);
+  // El estilo también mueve el total del partido: dos sacadores juegan más que dos restadores. Sin medir (otra liga, cinco sets): el de la liga.
+  const largos = centroDe('atp', fit, m('s1', 's2')), cortos = centroDe('atp', fit, m('r1', 'r2')), juegos = (c) => matchDistFrom(0.6, 3, { ...T.shapeOf('atp', 3), c }).games.reduce((s, p, k) => s + p * k, 0);
+  assert.ok(largos > cortos && juegos(largos) > juegos(cortos) + 0.3, String([largos, cortos])); assert.equal(Math.round(largos * 1000) % 5, 0);
+  assert.equal(centroDe('atp', { D: new Map() }, m('x', 'y')), 0.66); assert.ok(Math.abs(matchDistFrom(0.6, 3, { ...T.shapeOf('atp', 3), c: largos }).pA - 0.6) < 1e-3); // el ganador no se mueve
+  assert.deepEqual([centroDe('challenger', fit, m('s1', 's2')), centroDe('atp', fit, { ...m('s1', 's2'), bestOf: 5 }), centroDe('atp', fit, m('s1', 's2', 'Next Gen ATP Finals'))], [undefined, undefined, undefined]);
 });
 
 const M = (id, date, aId, bId, winner, extra = {}) => ({ id, date, surface: 'hard', a: { id: aId }, b: { id: bId }, winner, retired: false, ...extra });

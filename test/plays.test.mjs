@@ -63,6 +63,12 @@ test('normPlays fútbol: un autogol cuenta para el rival', () => {
   assert.deepEqual([p.x, p.y], [5, 50]); // la posición sigue en el marco de quien lo metió: su propio arco, a la izquierda
 });
 
+test('normPlays fútbol: las posiciones de 0 a 1 de antes de junio de 2026 no se dibujan en la esquina', () => {
+  const json = fixture('plays-epl.json'), viejo = { ...json, commentary: json.commentary.map((c) => (c.play ? { ...c, play: { ...c.play, fieldPositionX: 0.27, fieldPositionY: 0.4, fieldPosition2X: 1, fieldPosition2Y: 0.5 } } : c)) };
+  const antes = normPlays(json, 'soccer'), ps = normPlays(viejo, 'soccer');
+  assert.ok(ps.every((p) => p.x == null && p.y == null && p.tx == null)); assert.deepEqual(ps.map((p) => [p.kind, p.side]), antes.map((p) => [p.kind, p.side])); assert.ok(antes.some((p) => p.x > 1));
+});
+
 test('normPlays NBA: tiros con zona, marcador y probabilidad de ganar', () => {
   const plays = normPlays(fixture('plays-nba.json'), 'basketball');
   const shots = plays.filter((p) => p.kind === 'shot');

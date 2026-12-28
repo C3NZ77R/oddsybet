@@ -124,9 +124,11 @@ test('createDigest: guarda el resumen 10 minutos, lo rehace solo al vencer sin f
 });
 
 test('createDigest: la primera vez espera con tope, y prefiere el resumen ya armado por otra instancia si es reciente', async () => {
-  const slow = createDigest({ build: () => new Promise((r) => setTimeout(r, 40, { at: new Date().toISOString(), text: 'lento' })), waitMs: 5 });
+  let listo; // se arma cuando la prueba lo dice: con 40 ms contra 5 ms, una máquina ocupada la hacía fallar
+  const slow = createDigest({ build: () => new Promise((r) => { listo = r; }), waitMs: 5 });
   assert.equal(await slow(), null); // no frena el chat
-  await new Promise((r) => setTimeout(r, 60));
+  listo({ at: new Date().toISOString(), text: 'lento' });
+  await new Promise((r) => setTimeout(r, 5));
   assert.equal((await slow()).text, 'lento');
   let built = 0;
   const build = async () => (built++, { at: new Date(NOW).toISOString(), text: 'propio' });

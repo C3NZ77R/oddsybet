@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { lectura, lee, RACHA } from '../public/v2/js/pantallas/rachas.js';
 import { calculoDe } from '../lib/app2/cartelera.mjs';
-import { armarRachas, baseDe, cuantos, EVENTOS, fallo, porEquipo, rachaDeJugador, rachasDelPartido, resultado, siguen, ultimos, vistaTenis } from '../lib/app2/rachas.mjs';
-import { antesDeCada, filasDe, mercado, resumen } from '../scripts/rachas-estudio.mjs';
+import { armarRachas, baseDe, cuantos, EVENTOS, fallo, porEquipo, porSuerte, rachaDeJugador, rachasDelPartido, resultado, siguen, ultimos, vistaTenis } from '../lib/app2/rachas.mjs';
+import { antesDeCada, conPeso, filasDe, mercado, porAzar, resumen } from '../scripts/rachas-estudio.mjs';
+import { azar } from '../lib/pruebas.mjs';
 
 const DIA = 86_400_000, T0 = Date.parse('2026-12-26T18:00:00Z'), iso = (t) => new Date(t).toISOString();
 // n partidos del equipo 1 (uno por semana hacia atrás desde T0), con marcador según f(i); i = 0 es el más reciente
@@ -61,6 +62,18 @@ test('estudio guardado: los tres deportes, con fuente, fechas, casos y sin núme
 });
 
 const ESTUDIO = { deportes: { futbol: { mercados: { gana: { filas: [{ de10: 9, casos: 300, salio: 0.62, margen: 0.05 }] }, mas25: { filas: [{ de10: 1, casos: 250, salio: 0.4, margen: 0.06 }, { de10: 10, casos: 40, salio: null, margen: null }] } } } } };
+test('siguen: dice si la racha pesa solo cuando ya se midió revolviendo', () => {
+  const con = (pesa) => { const e = structuredClone(ESTUDIO); e.deportes.futbol.mercados.gana.pesa = pesa; return siguen(e, 'futbol', 'gana', 9); };
+  assert.equal(con(false).pesa, false); assert.equal(con(true).pesa, true); assert.equal('pesa' in siguen(ESTUDIO, 'futbol', 'gana', 9), false);
+});
+
+test('porAzar: con partidos sin memoria no ve nada, y si de verdad sigue la racha la ve', () => {
+  const dado = azar(7), filas = (empuje) => Array.from({ length: 40 }, (_, q) => { const ult = []; return Array.from({ length: 70 }, (_, i) => { const p = 0.55, racha = ult.length === 10 && ult.reduce((a, b) => a + b, 0) >= 8, w = dado() < p + (racha ? empuje : 0) ? 1 : 0; ult.push(w); if (ult.length > 10) ult.shift(); return { quien: q, partido: q + '-' + i, t: i, w, p }; }); }).flat();
+  const [nada, sigue] = [porAzar(filas(0), { veces: 200 }), porAzar(filas(0.25), { veces: 200 })]; assert.ok(nada > 0.05, 'sin memoria: ' + nada); assert.ok(sigue < 0.02, 'con memoria: ' + sigue);
+  const d = conPeso({ futbol: { mercados: { a: { azar: 0.001 }, b: { azar: 0.03 }, c: {} } }, tenis: { mercados: { d: { azar: 0.6 } } } }).futbol.mercados;
+  assert.deepEqual([d.a.pesa, d.b.pesa, d.c.pesa], [true, false, undefined]); // 0,03 sola pasaría; mirando tres, no
+});
+
 test('siguen: la fila de k, el «no» al revés y null cuando no hay muestra', () => {
   assert.deepEqual(siguen(ESTUDIO, 'futbol', 'gana', 9), { casos: 300, salio: 0.62, margen: 0.05 });
   assert.equal(siguen(ESTUDIO, 'futbol', 'mas25', 9, 'menos').salio, 0.6); assert.equal(siguen(ESTUDIO, 'futbol', 'mas25', 10), null); assert.equal(siguen(ESTUDIO, 'tenis', 'gana', 9), null);
@@ -84,6 +97,25 @@ test('rachasDelPartido: la jugada, sus 10 con rival y marcador, la base de su li
   assert.equal(r.ultimos.length, 10); assert.deepEqual(r.ultimos[2], { fecha: iso(T0 - 21 * DIA), rival: 'Equipo 92', casa: true, marcador: '0-1', si: false });
   assert.equal(r.base, Math.round(baseDe(equipos, gana, { antes: T0 + DIA }) * 1000) / 1000); assert.ok(r.base < 0.6); assert.equal(r.siguen.salio, 0.62); assert.deepEqual(r.casas, { betano: 1.3 }); assert.equal(r.fallo.precio, 'no');
 });
+test('porSuerte: cuántas rachas daría el azar con las reglas de la app', () => {
+  const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
+  cerca(porSuerte(0.5), 176 / 1024); // 7, 8, 9 o 10 de 10 con una moneda (7 de 10 le saca 20 puntos justos: cuenta)
+  cerca(porSuerte(0.75), 0.75 ** 10); // pasa siempre: solo 10 de 10 le saca 20 puntos
+  assert.equal(porSuerte(0.85), 0); // aquí ninguna racha dice nada
+  let salen = 0; const N = 20_000; let x = 7; const azar = () => (x = (x * 48271) % 2147483647) / 2147483647; // la misma cuenta, tirando la moneda
+  for (let i = 0; i < N; i++) { let k = 0; for (let j = 0; j < 10; j++) k += azar() < 0.4 ? 1 : 0; if (k >= 7 && k / 10 - 0.4 >= 0.2) salen++; }
+  assert.ok(Math.abs(salen / N - porSuerte(0.4)) < 0.006);
+});
+test('de un partido salen primero las rachas que hoy es más probable que sigan, no las más largas', () => {
+  const equipos = porEquipo(liga()), ou = { key: 'ou', label: 'Total de goles 2.5', selections: [{ name: 'Más', p: 0.2, line: 2.5 }, { name: 'Menos', p: 0.8, line: 2.5 }] };
+  const mercados = calculoDe('epl', partido, { markets: [m1x2(), ou], x: { mkt: 1 }, betano: null }, { now: T0 }).mercados, cuenta2 = { esperadas: 0, salieron: 0 };
+  const mucho = new Map([...equipos, ...Array.from({ length: 12 }, (_, i) => [`g${i}`, Array.from({ length: 12 }, (_, j) => ({ t: T0 - (j + 1) * DIA, id: `g${i}-${j}`, pf: 3, pa: 2, casa: true, rival: 'z', marcador: '3-2' }))])]); // una liga de muchos goles: los pocos goles del 1 sí son racha
+  const rs = rachasDelPartido({ liga: 'epl', g: partido, vistas: [equipos.get('1'), []], equipos: mucho, mercados, estudio: ESTUDIO, cuenta: cuenta2 });
+  assert.deepEqual(rs.map((r) => [r.evento, r.k, r.p]), [['mas25', 10, 0.8], ['gana', 9, 0.7]]);
+  const alreves = rachasDelPartido({ liga: 'epl', g: partido, vistas: [equipos.get('1'), []], equipos: mucho, mercados: mercados.map((m) => (m.key === 'ou' ? { ...m, opciones: m.opciones.map((o) => ({ ...o, p: 0.5 })) } : m)), estudio: ESTUDIO });
+  assert.deepEqual(alreves.map((r) => [r.evento, r.k]), [['gana', 9], ['mas25', 10]]);
+  assert.equal(cuenta2.salieron, 2); assert.ok(cuenta2.esperadas > 0);
+});
 test('rachaDeJugador: contra la línea de hoy, en el lado de la racha', () => {
   const juegos = Array.from({ length: 30 }, (_, i) => ({ date: iso(T0 - (i + 1) * 2 * DIA), minutes: 30, home: i % 2 === 0, opp: { abbr: 'LAL' }, stats: { pts: i < 10 ? (i === 4 ? 30 : 18) : i % 2 ? 30 : 18 } }));
   const l = { id: 'nba-7-pts', stat: 'pts', statNombre: 'puntos', linea: 24.5, lado: 'mas', p: 0.42, inicio: iso(T0 + DIA), partido: 'nba-1', deporte: 'basket', liga: 'nba', jid: '7', casas: { betano: null } };
@@ -99,7 +131,7 @@ test('ruta: con partido, la racha sale con la p que se publica; los otros deport
     torneos: async (t) => ({ events: t === 'atp' ? [{ id: '1', name: 'Brisbane International', date: '2027-01-03T05:00Z', endDate: '2027-01-11T05:00Z', groupings: [{ grouping: { slug: 'mens-singles' } }] }] : [] }) };
   const r = await armarRachas({ now: T0, de });
   assert.equal(r.parcial, undefined); assert.equal(r.rachas.length, 1); assert.equal(r.rachas[0].ultimos[2].rival, 'Chelsea'); assert.equal(r.rachas[0].casas.betano, null); assert.equal(r.rachas[0].leida, null);
-  assert.deepEqual(r.deportes.futbol, { partidos: 1, proximo: null }); assert.equal(r.deportes.basket.proximo.texto, 'Knicks vs. Celtics'); assert.equal(r.deportes.tenis.proximo.texto, 'Brisbane International'); assert.equal(r.deportes.tenis.proximo.liga, 'atp');
+  const { suerte, ...fut } = r.deportes.futbol; assert.deepEqual(fut, { partidos: 1, proximo: null }); assert.equal(suerte.salieron, 1); assert.ok(suerte.esperadas > 0 && suerte.esperadas < 0.3); assert.equal(r.deportes.basket.suerte, undefined); assert.equal(r.deportes.basket.proximo.texto, 'Knicks vs. Celtics'); assert.equal(r.deportes.tenis.proximo.texto, 'Brisbane International'); assert.equal(r.deportes.tenis.proximo.liga, 'atp');
   // Lo que ya calculó la cartelera se usa tal cual, sin repetir la cuenta
   const ya = await armarRachas({ now: T0, de: { ...de, mercados: async (l) => { if (l === 'epl') throw new Error('no hacía falta'); return { data: [] }; }, dia: async (db, l) => (l === 'epl' ? { 500: { mercados: cuenta().map((m) => ({ ...m, opciones: m.opciones.map((o) => ({ ...o, p: 0.66 })) })), leida: null } } : null) } });
   assert.equal(ya.parcial, undefined); assert.equal(ya.rachas[0].p, 0.66);
