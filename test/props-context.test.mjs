@@ -246,12 +246,13 @@ test('backtest: fitShrink elige k en train y lo evalúa en test; la rejilla cubr
 test('el workflow regenera data/opp-nba.json cada día y lo sube; el snapshot tiene los 30 equipos en las 15 estadísticas', () => {
   const yml = readFileSync(new URL('../.github/workflows/challenger.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // en Windows git lo deja con CRLF
   assert.match(yml, /node scripts\/opp-snapshot\.mjs nba/);
-  assert.match(yml, /git add [^\n]*data\/opp-nba\.json/);
   const crons = [...yml.matchAll(/cron: '([^']+)'/g)].map((m) => m[1].split(' ')[4]);
   assert.deepEqual(crons.sort(), ['0,2-6', '1'], 'el lunes todo y los demás días el rival: los siete días');
   // El rival va en su propio trabajo: los datos del tenis (un torneo sin superficie) no frenan su commit.
   const [opp, tennis] = yml.split(/\n  snapshot:\n/);
-  assert.match(opp, /\n  opp:\n[\s\S]*opp-snapshot\.mjs nba[\s\S]*node --test[\s\S]*git add data\/opp-nba\.json\n/);
+  assert.match(opp, /\n  opp:\n[\s\S]*opp-snapshot\.mjs nba[\s\S]*node --test[\s\S]*archivos="data\/opp-nba\.json data\/opp-wnba\.json data\/titulares-nba\.json"\n[\s\S]*git add \$archivos\n/);
+  // Los titulares y la WNBA van antes de las pruebas y, si fallan, no frenan el rival de la NBA.
+  for (const s of ['opp-snapshot\\.mjs wnba', 'titulares-snapshot\\.mjs nba']) assert.match(opp, new RegExp(`continue-on-error: true\\n +run: [^\\n]*${s}[\\s\\S]*node --test`));
   assert.doesNotMatch(opp, /challenger-snapshot|tennis-backtest/);
   assert.match(tennis, /needs: opp\n\s+if: \$\{\{ always\(\) && github\.event\.schedule != '47 10 \* \* 0,2-6' \}\}/);
   const w = JSON.parse(readFileSync(new URL('../data/opp-wnba.json', import.meta.url), 'utf8'));
