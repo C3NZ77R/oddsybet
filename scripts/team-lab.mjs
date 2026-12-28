@@ -70,10 +70,10 @@ export function predictWith(sport, prev, games, o = {}) {
     const c = cutOf(g.date);
     if (c !== cut) {
       const done = games.filter((r) => Date.parse(r.date) < c);
-      const opts = { sport, asOf: c, ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }), ...(centers && { centers }) };
+      const opts = { sport, asOf: c, ...(sport === 'basketball' && { league: g.league }), ...(o.halfLife != null && { halfLife: o.halfLife }), ...(o.prior != null && { prior: o.prior }), ...(centers && { centers }) };
       [cut, ratings] = [c, ratingsFromResults(sport === 'soccer' || thinSeason(done, teams) ? [...prev, ...done] : done, opts)];
     }
-    const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, ...(o.b2b != null && { rest, b2b: o.b2b }) });
+    const model = expected(sport, ratings, g.homeId, g.awayId, { neutral: g.neutral, league: g.league, ...(o.b2b != null && { rest, b2b: o.b2b }) });
     out.push({ id: g.id, t, league: g.league, outcome, homeScore: g.homeScore, awayScore: g.awayScore, margin: g.homeScore - g.awayScore,
       points: g.homeScore + g.awayScore, rest,
       model: tuneSoccer(o.rho != null ? { ...model, rho: o.rho } : model, g.league, { ratioK: o.ratioK, totalK: o.totalK, bttsK: o.bttsK, bttsBase: o.bttsBase, rho: o.leagueRho }) });
@@ -157,11 +157,27 @@ export function bootLoss(a, b, n = 1000, seed = 1) {
   return { mean: tot(cells), lo: stats[Math.floor(0.025 * n)], hi: stats[Math.ceil(0.975 * n) - 1] };
 }
 
+// Placebo: copias de la variante con su señal barajada entre los partidos (el mismo tamaño de cambio, puesto donde no va). Si alguna
+// mejora tanto como la de verdad, la mejora era azar. Devuelve cuántas de `n` quedan igual de bien o mejor. A y B: predicciones
+// emparejadas, publicada y variante; en goles el cambio es un factor, en puntos una suma.
+export function placebo(sport, A, B, key = 'main', n = 20, seed = 7) {
+  const campos = sport === 'basketball' ? ['mu', 'total'] : ['lh', 'la'], r = rng(seed), junto = sport === 'basketball' ? (x, d) => x + d : (x, d) => x * d;
+  const cambio = A.map((a, i) => campos.map((k) => (sport === 'basketball' ? B[i].model[k] - a.model[k] : B[i].model[k] / a.model[k])));
+  const total = (de) => A.reduce((s, a, i) => s + lossesOf(sport, { ...a, model: { ...B[i].model, ...Object.fromEntries(campos.map((k, j) => [k, junto(a.model[k], cambio[de(i)][j])])) } })[key].l, 0) / A.length;
+  const real = total((i) => i), copias = [];
+  for (let c = 0; c < n; c++) {
+    const orden = A.map((_, i) => i);
+    for (let i = orden.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [orden[i], orden[j]] = [orden[j], orden[i]]; }
+    copias.push(total((i) => orden[i]));
+  }
+  return { n, igualan: copias.filter((x) => x <= real + 1e-12).length, real, mejor: Math.min(...copias) };
+}
+
 // Regla de entrada del plan. r = { main, sec: { mercado: … } }, cada uno { diff, lo, hi, eceOld, eceNew }.
-// target: la excepción declarada para una variante de un mercado secundario (S1 → 'btts').
+// target: la excepción declarada para una variante de un mercado secundario (S1 → 'btts'). r.placebo: ninguna copia barajada la iguala.
 export function passes(r, { target } = {}) {
   const goal = target ? r.sec[target] : r.main;
-  if (!(goal.diff <= -0.001 && goal.hi < 0)) return false;
+  if (!(goal.diff <= -0.001 && goal.hi < 0) || r.placebo?.igualan > 0) return false;
   // draw es parte del principal (1X2): solo cuenta cuando es el objetivo, para no cambiar la regla de S1–S3.
   const sec = Object.entries(r.sec).filter(([k]) => k !== target && k !== 'draw').map(([, v]) => v);
   const others = target ? [r.main, ...sec] : sec;
@@ -202,24 +218,24 @@ export function seasonWindows(sport, data, o) {
 }
 
 // Pérdidas por mercado de un tramo (básquet: con la calibración normal ajustada en el tramo de ajuste del mismo brazo).
-function armLosses(sport, w, which) {
-  const ps = sport === 'basketball' ? adjust(w[which], fitNormal(sport, w.fit)) : w[which];
-  return ps.map((pr) => ({ id: `${pr.league}:${pr.id}`, t: pr.t, ...lossesOf(sport, pr) }));
-}
+const ajustadas = (sport, w, which) => (sport === 'basketball' ? adjust(w[which], fitNormal(sport, w.fit)) : w[which]);
+const perdidas = (sport, ps) => ps.map((pr) => ({ id: `${pr.league}:${pr.id}`, t: pr.t, ...lossesOf(sport, pr) }));
+const armLosses = (sport, w, which) => perdidas(sport, ajustadas(sport, w, which));
 
 const meanL = (rs, k) => rs.reduce((s, r) => s + r[k].l, 0) / rs.length;
 
 // Compara el publicado (o = {}) con la variante en el tramo: { n, main, sec } con diff, intervalo y ECE de cada mercado.
 // ref: opciones del brazo de referencia (S4: bttsK 1, el modelo sin encoger); win: windows o seasonWindows.
-export function compare(sport, data, variant, which = 'dev', { ref = {}, win = windows } = {}) {
-  const [A, B] = [armLosses(sport, win(sport, data, ref), which), armLosses(sport, win(sport, data, variant), which)];
+export function compare(sport, data, variant, which = 'dev', { ref = {}, win = windows, target = 'main' } = {}) {
+  const [a, b] = [ajustadas(sport, win(sport, data, ref), which), ajustadas(sport, win(sport, data, variant), which)], [A, B] = [a, b].map((ps) => perdidas(sport, ps));
   const one = (k) => {
     const pick = (rs) => rs.map((r) => ({ id: r.id, t: r.t, l: r[k].l }));
     const bt = bootLoss(pick(A), pick(B));
     return { old: meanL(A, k), neu: meanL(B, k), diff: bt.mean, lo: bt.lo, hi: bt.hi, eceOld: eceOf(A.map((r) => r[k])), eceNew: eceOf(B.map((r) => r[k])) };
   };
   const keys = Object.keys(A[0]).filter((k) => !['id', 't', 'main'].includes(k));
-  return { n: A.length, main: one('main'), sec: Object.fromEntries(keys.map((k) => [k, one(k)])) };
+  const copias = a.length === b.length && a.every((x, i) => x.id === b[i].id) ? placebo(sport, a, b, target) : undefined;
+  return { n: A.length, main: one('main'), sec: Object.fromEntries(keys.map((k) => [k, one(k)])), placebo: copias };
 }
 
 // Suma de pérdida del mercado principal (u objetivo) en el tramo de ajuste: para elegir parámetros sin mirar desarrollo.
@@ -332,11 +348,12 @@ async function main(args) {
   if (value == null && vals) throw new Error('Falta --valor=<el elegido en --ajustar>');
   const which = args.includes('--sellado') ? 'sealed' : 'dev';
   if (which === 'sealed' && v.seasons) throw new Error('S4–S6 miden por temporada entera: no tienen tramo sellado');
-  const r = compare(sport, data, { ...ref, ...extra, ...(value != null && { [k]: Number(value) }) }, which, { ref, win });
+  const r = compare(sport, data, { ...ref, ...extra, ...(value != null && { [k]: Number(value) }) }, which, { ref, win, target: v.target });
   console.log(`${sport} ${name} ${value != null ? `${k}=${value}` : k} · ${which} · n=${r.n}`);
   for (const [m, x] of [['principal', r.main], ...Object.entries(r.sec)]) {
     console.log(`  ${m.padEnd(10)} log-loss ${f4(x.old)} → ${f4(x.neu)} (Δ ${f4(x.diff)} [${f4(x.lo)}, ${f4(x.hi)}])  ECE ${f4(x.eceOld)} → ${f4(x.eceNew)}`);
   }
+  if (r.placebo) console.log(`  placebo    ${r.placebo.igualan} de ${r.placebo.n} copias con la señal barajada la igualan (la mejor, ${f4(r.placebo.mejor)}; la de verdad, ${f4(r.placebo.real)})`);
   console.log(passes(r, { target: v.target }) ? 'ENTRA: cumple la regla de entrada.' : 'NO ENTRA: no cumple la regla de entrada.');
 }
 

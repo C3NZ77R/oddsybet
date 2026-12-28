@@ -42,7 +42,7 @@ test('básquet: con las dos cuotas de Betano se elige lado, se le quita su ganan
   const pts = d.lineas.find((l) => l.id === 'nba-3202-pts'), reb = d.lineas.find((l) => l.id === 'nba-3202-reb'), otro = d.lineas.find((l) => l.jid === WILLIAMS.id);
   assert.deepEqual([pts.linea, pts.lado, pts.casas.betano, pts.betanoMas, pts.betanoMenos, pts.pMercado], [24.5, 'mas', 1.9, 1.9, 1.9, 0.5]); // se mueve a la línea de Betano
   assert.ok(pts.p > 0.5 && pts.p < 0.6 && Math.abs(pts.brecha - (pts.p - 0.5)) < 1e-9);
-  assert.equal(pts.semaforo, 'distinto');
+  assert.equal(pts.semaforo, 'cerca'); // era 'distinto': con la asimetría de los puntos un punto por encima de la línea ya no vale 6 puntos de probabilidad
   assert.equal(reb.semaforo, 'desconfia'); // creemos 50 % donde Betano dice 28 %
   assert.equal(d.lineas.at(-1), reb, 'lo que no nos creemos va al final');
   assert.equal(otro.casas.betano, null);
@@ -119,6 +119,14 @@ test('ficha del futbolista: sus últimos juegos con minutos, y la misma línea d
   const l = d.lineas.find((x) => x.stat === 'shots'), s = d.stats.find((x) => x.stat === 'shots');
   assert.equal(l.linea, s.linea);
   assert.ok(l.p > 0 && l.p < 1 && l.casas.betano === null && s.media > 0 && s.varianza > 0);
+});
+
+test('ficha de la NBA: si falta un titular, sus compañeros suben como en la lista del partido', async () => {
+  const ev = { id: NBA.id, date: NBA.start, competitions: [{ competitors: [{ homeAway: 'home', team: { id: HOU.id, displayName: HOU.name, abbreviation: 'HOU' } }, { homeAway: 'away', team: { id: OKC.id, displayName: OKC.name, abbreviation: 'OKC' } }] }] };
+  const log = async (l, id) => bitacora({ ...WILLIAMS, id }, (i) => ({ min: 34, pts: 18 + (i % 7), reb: 5, ast: 5 })), t = { displayName: OKC.name, abbreviation: 'OKC', color: '007ac1', nextEvent: [ev] };
+  const f = { ...BASKET, log, equipo: async () => t }, media = async (lesiones) => (await pide(jugador, { liga: 'nba', id: WILLIAMS.id }, { ...f, lesiones: async () => lesiones })).stats.find((s) => s.stat === 'pts').media;
+  const sin = await media([]), con = await media([{ teamId: OKC.id, status: 'Out', athlete: { id: '11', name: 'Titular' } }]);
+  assert.ok(con > sin * 1.07 && con < sin * 1.1, `${sin} → ${con}`); // 0.5 × 21 puntos / 115
 });
 
 test('minutos: titular, el que entró, el que salió antes, el que no jugó y el expulsado', () => {

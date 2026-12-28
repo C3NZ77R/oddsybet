@@ -46,6 +46,8 @@ test('jugadaDe: entiende el nombre, el lado y la línea; si no la tenemos o no e
   assert.deepEqual([id('1x2', 'Manchester'), id('1x2', 'City o United'), id('ou', 'Más de 3.5'), id('ou', 'Más'), id('ah', 'City +0.5'), id('spread', 'City')], [null, null, null, null, null, null]);
   assert.match(jugadaDe({ market: 'ou', pick: 'Más', line: 3.5 }, MERCADOS, G).error, /no tiene esa línea\. Hay: Más de 1,5 goles; Más de 2,5 goles/);
   const nba = { home: equipo('5', 'Cleveland Cavaliers', 'CLE'), away: equipo('20', 'Philadelphia 76ers', 'PHI') }, sp = [{ key: 'spread', label: 'Hándicap local -5.5', opciones: [o('Local', 0.5, 'x', -5.5), o('Visitante', 0.5, 'y', 5.5)] }];
+  const mas = [{ key: 'pts_home', label: 'Puntos del local 112.5', opciones: [o('Más', 0.5, 'x', 112.5), o('Menos', 0.5, 'y', 112.5)] }, { key: 'h1_ml', label: 'Ganador de la primera mitad', opciones: [o('Local', 0.6, 'x'), o('Visitante', 0.4, 'y')] }];
+  assert.deepEqual([jugadaDe({ market: 'pts_home', pick: 'Más de 112.5', line: NaN }, mas, nba).id, jugadaDe({ market: 'h1_ml', pick: '76ers', line: NaN }, mas, nba).id], ['pts_home:0:112.5', 'h1_ml:1:']);
   assert.deepEqual([jugadaDe({ market: 'spread', pick: '76ers +5.5', line: NaN }, sp, nba).id, jugadaDe({ market: 'spread', pick: 'Cavs', line: -5.5 }, sp, nba).id], ['spread:1:5.5', 'spread:0:-5.5']);
 });
 

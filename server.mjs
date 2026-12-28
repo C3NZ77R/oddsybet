@@ -15,7 +15,7 @@ import { trackFromEnv } from './lib/track-routes.mjs';
 import { currentModel, modelDegraded } from './lib/learn.mjs';
 import { runShadowTick, getShadowReport, shadowDeps } from './lib/shadow.mjs';
 import { runVigia, ultimaVigia, vigiaDeps } from './lib/vigia.mjs';
-import { picklogFromEnv, sameSecret } from './lib/picklog.mjs';
+import { conLoDicho, picklogFromEnv, sameSecret } from './lib/picklog.mjs';
 import { runPropsTick, proplogDeps } from './lib/proplog.mjs';
 import { parseBody } from './lib/chat.mjs';
 import { rateOk } from './lib/ratelimit.mjs';
@@ -106,7 +106,10 @@ const ROUTES = {
   '/api/picks': async (url) => {
     const league = leagueParam(url), date = param(url, 'date', RX.date);
     const [model, book] = [await currentModel(), await betanoBook()]; // con lo que aprendió el registro de picks
-    return short(await getPicks(league, { date, model, book }), book?.failed || modelDegraded());
+    const r = await getPicks(league, { date, model, book }), db = dbFromEnv();
+    // Lo ya jugado muestra lo que se dijo ese día; si el registro no carga, esos partidos salen sin pronóstico, no con otro.
+    const data = db ? await conLoDicho(db, league, r.data).catch(() => null) : r.data;
+    return short({ ...r, data: data ?? r.data.map((g) => (g.fin ? { ...g, picks: [] } : g)) }, book?.failed || modelDegraded() || !data);
   },
   '/api/accuracy': async () => ({ source: 'oddsy', data: getAccuracy() }),
   // «Cuando Oddsy dice X %, acertó Y %»: deciles del backtest publicado (docs/accuracy-bins.json); null sin datos de la liga.
@@ -489,7 +492,7 @@ export async function handler(req, res) {
       if (url.pathname === '/api/picks') { // el registro pide todas (todo=1 con el secreto); a los demás no les llega la jugada estrella
         if (url.searchParams.has('todo') && sameSecret(req.headers?.['x-tick-secret'], process.env.TRACK_TICK_SECRET)) return json(res, 200, body);
         body = sinEstrella(body, leagueParam(url), await estrellasPorJugar(dbFromEnv()));
-        body = { ...body, data: body.data?.map(({ entradas, ...g }) => g) ?? null }; // lo que entró en la cuenta es solo para el registro
+        body = { ...body, data: body.data?.map(({ entradas, ...g }) => (g.x?.in ? { ...g, x: { ...g.x, in: undefined } } : g)) ?? null }; // lo que entró en la cuenta es solo para el registro
       }
       json(res, 200, body, body?.[SHORT] ? SHORT_S : EDGE_S[url.pathname] ?? 300, req);
       return;
