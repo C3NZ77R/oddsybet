@@ -2,6 +2,8 @@
 # - opp, cada día (también el lunes): regenera data/opp-nba.json (lo que permite cada rival en los props de la NBA, con
 #   vida media de 45 días: scripts/opp-snapshot.mjs); la foto del día rinde mejor que la del lunes
 #   (scripts/props-outlier-backtest.mjs). Si ESPN falla, el archivo queda como estaba y el trabajo sale en rojo.
+#   De mayo a octubre hace lo mismo con la WNBA, y suma los titulares de los partidos nuevos de la NBA a data/titulares-nba.json
+#   (scripts/titulares-snapshot.mjs); esos dos, si fallan, no frenan lo demás.
 # - snapshot, los lunes: suma a data/challenger-elo.json los partidos del Challenger de la semana y a data/wta125-elo.json
 #   los del WTA 125 (LiveScore guarda ~1 año; lo más viejo solo vive en el repo), a data/atp-history.json y
 #   data/wta-history.json los de la ATP y la WTA y a data/rank-seed.json el ranking de la semana (ESPN; si no responde, sigue
@@ -16,7 +18,7 @@ name: Historial del Challenger
 on:
   schedule:
     - cron: '17 11 * * 1' # lunes 06:17 en Bogotá: los dos trabajos
-    - cron: '47 10 * * 0,2-6' # los demás días, 05:47 en Bogotá: solo el factor del rival de la NBA
+    - cron: '47 10 * * 0,2-6' # los demás días, 05:47 en Bogotá: solo opp y frescura
   workflow_dispatch:
 permissions:
   contents: write
@@ -33,15 +35,24 @@ jobs:
       - name: Factor del rival de los props de la NBA
         timeout-minutes: 15
         run: node scripts/opp-snapshot.mjs nba
+      - name: Factor del rival de la WNBA, en temporada
+        timeout-minutes: 10
+        continue-on-error: true
+        run: case "$(date +%m)" in 05|06|07|08|09|10) node scripts/opp-snapshot.mjs wnba ;; esac
+      - name: Titulares de los partidos nuevos de la NBA
+        timeout-minutes: 10
+        continue-on-error: true
+        run: node scripts/titulares-snapshot.mjs nba
       - run: node --test
       - name: Subir a main
         run: |
-          git diff --quiet -- data/opp-nba.json && exit 0
+          archivos="data/opp-nba.json data/opp-wnba.json data/titulares-nba.json"
+          git diff --quiet -- $archivos && exit 0
           # Autor del dueño del repo: Vercel (Hobby, repo privado) no despliega commits de autores fuera del equipo.
           git config user.name "Camilo"
           git config user.email "c4milopsd@gmail.com"
-          git add data/opp-nba.json
-          git commit -m "Props de la NBA: factor del rival del día"
+          git add $archivos
+          git commit -m "Jugadores de básquet: rivales y titulares del día"
           git pull --rebase origin main
           git push origin HEAD:main
   snapshot:
