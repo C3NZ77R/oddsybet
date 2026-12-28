@@ -30,6 +30,7 @@ dt { font-weight: 700; line-height: 1.35; }
 dd { margin: 0; color: var(--muted); font-size: 16px; }
 code { font: 600 15px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 nav.legal { display: flex; flex-wrap: wrap; gap: 0 22px; border-top: 1px solid var(--line); margin-top: 52px; padding-top: 12px; font-size: 16px; }
-nav.legal a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
+nav.legal a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+nav.legal a:hover { text-decoration: underline; }
 nav.legal [aria-current] { font-weight: 700; text-decoration: none; }
 @media (min-width: 640px) { dl div { grid-template-columns: 210px minmax(0, 1fr); } }

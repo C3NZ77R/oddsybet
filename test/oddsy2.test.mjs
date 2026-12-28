@@ -12,8 +12,8 @@ const RAIZ = fileURLToPath(new URL('..', import.meta.url)), O = 'https://oddsybe
 const lee = (f) => readFileSync(path.join(RAIZ, f), 'utf8').replace(/\r\n/g, '\n');
 
 // ---------- service worker ----------
-/** sw.js de verdad con caché, red y ventanas de mentira. red(url, req) → Response | lanza. */
-function montaSw({ version = 'v9', red = async () => new Response('red'), activo = false, ventanas = [] } = {}) {
+/** sw.js de verdad con caché, red y ventanas de mentira. red(url, req) → Response | lanza. rapido: el reloj de 2,5 s vence ya. */
+function montaSw({ version = 'v9', red = async () => new Response('red'), activo = false, ventanas = [], rapido = false } = {}) {
   const cajas = new Map(), dicho = [], abiertas = [], avisos = [], log = { saltos: 0, red: [] };
   const url = (k) => new URL(typeof k === 'string' ? k : k.url, O).href, pelada = (u) => u.split('?')[0];
   const fetchFalso = async (req) => { const u = url(req); log.red.push(u); return red(u, req); };
@@ -26,30 +26,37 @@ function montaSw({ version = 'v9', red = async () => new Response('red'), activo
   const oyen = {};
   const self = { addEventListener: (t, f) => { oyen[t] = f; }, location: { origin: O }, skipWaiting: async () => { log.saltos++; }, navigator: {},
     registration: { active: activo ? {} : null, showNotification: async (t, o) => { avisos.push({ t, ...o }); } },
-    clients: { claim: async () => {}, get: async (id) => ({ postMessage: (m) => dicho.push({ id, ...m }) }), matchAll: async () => ventanas, openWindow: async (u) => { abiertas.push(u); } } };
+    clients: { claim: async () => {}, get: async (id) => ({ url: O + (id === 'clasica' ? '/clasica.html#/nba/picks' : id === 'anuncio' ? '/anuncio.html' : '/#hoy'), postMessage: (m) => dicho.push({ id, ...m }) }), matchAll: async () => ventanas, openWindow: async (u) => { abiertas.push(u); } } };
   class Pedido extends Request { constructor(u, o) { super(typeof u === 'string' ? new URL(u, O) : u, o); } } // como en el navegador: acepta rutas
-  vm.runInNewContext(lee('public/sw.js').replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`).replace(/^const PRECACHE = \[[^\]]*\];$/m, "const PRECACHE = ['/', '/clasica.html', '/offline.html', '/v2/js/app.js'];"),
-    { self, caches, URL, URLSearchParams, Response, Request: Pedido, Headers, File, Date, fetch: fetchFalso, console });
+  vm.runInNewContext(lee('public/sw.js').replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`).replace(/^const PRECACHE = \[[^\]]*\];$/m, "const PRECACHE = ['/', '/betmath.js', '/offline.html', '/v2/js/app.js'];"),
+    { self, caches, URL, URLSearchParams, Response, Request: Pedido, Headers, File, Date, fetch: fetchFalso, console, setTimeout: (f, ms, ...a) => setTimeout(f, rapido ? 0 : ms, ...a), clearTimeout });
   const evento = async (tipo, x) => { let r, contesto = false; const w = []; oyen[tipo]({ ...x, respondWith: (p) => { contesto = true; r = p; }, waitUntil: (p) => w.push(p) }); const res = await r; await Promise.all(w); return { res, contesto }; };
-  const pide = async (ruta, { modo, ...init } = {}) => { const request = new Request(new URL(ruta, O), init); if (modo) Object.defineProperty(request, 'mode', { value: modo }); return evento('fetch', { request, clientId: 'c1' }); };
+  const pide = async (ruta, { modo, de = 'c1', ...init } = {}) => { const request = new Request(new URL(ruta, O), init); if (modo) Object.defineProperty(request, 'mode', { value: modo }); return evento('fetch', { request, clientId: de }); };
   return { caches, evento, pide, dicho, abiertas, avisos, log, navega: async (ruta) => (await pide(ruta, { modo: 'navigate' })).res };
 }
 const texto = async (r) => (await r).text();
 const sinRed = async () => { throw new TypeError('sin red'); };
 
-test('sw: cada página sale de su propia copia, la de esta versión, y nunca de la otra', async () => {
-  const s = montaSw({ red: async (u) => new Response(`red ${new URL(u).pathname}`) });
-  const c = await s.caches.open('oddsy-static-v9'); await c.put('/', new Response('nueva')); await c.put('/clasica.html', new Response('clásica')); await c.put('/offline.html', new Response('sin conexión')); await c.put('/legal/cookies.html', new Response('cookies'));
-  assert.equal(await texto(s.navega('/')), 'nueva'); assert.equal(await texto(s.navega('/?utm=x')), 'nueva'); assert.equal(await texto(s.navega('/index.html')), 'nueva'); assert.equal(await texto(s.navega('/clasica.html')), 'clásica');
+test('sw: la 2.0 sale entera de la copia de su versión; la clásica y lo demás, de la red', async () => {
+  const s = montaSw({ red: async (u) => new Response(`red ${new URL(u).pathname}`) }), js = async (ruta, de) => texto((await s.pide(ruta, { de })).res);
+  const c = await s.caches.open('oddsy-static-v9'); for (const [k, v] of [['/', 'nueva'], ['/offline.html', 'sin conexión'], ['/v2/js/app.js', 'app guardada'], ['/betmath.js', 'betmath guardado']]) await c.put(k, new Response(v));
+  assert.equal(await texto(s.navega('/')), 'nueva'); assert.equal(await texto(s.navega('/?utm=x')), 'nueva'); assert.equal(await texto(s.navega('/index.html')), 'nueva'); assert.equal(await js('/v2/js/app.js'), 'app guardada'); assert.equal(await js('/betmath.js'), 'betmath guardado');
   assert.equal(s.log.red.length, 0, 'el HTML va con los módulos de su versión: no se mezcla con uno recién publicado');
+  assert.equal(await texto(s.navega('/clasica.html')), 'red /clasica.html'); assert.equal(await js('/app.js', 'clasica'), 'red /app.js');
+  assert.equal(await js('/betmath.js', 'clasica'), 'red /betmath.js', 'el módulo que comparten también le llega de la red: nunca de otra versión'); assert.equal(await js('/v2/js/app.js', 'anuncio'), 'red /v2/js/app.js');
   assert.equal(await texto(s.navega('/legal/cookies.html')), 'red /legal/cookies.html'); assert.equal(await texto(s.navega('/p/nba/props')), 'red /p/nba/props');
+});
+test('sw: las hojas con huella no se vuelven a pedir, tampoco las de la clásica', async () => {
+  const s = montaSw({ red: async (u) => new Response(`red ${s.log.red.length}`) }); // la primera vez de la red; después, la misma
+  for (const [u, de] of [['/css/v2-partido.0123456789.css'], ['/css/bundle.0123456789.css', 'clasica']]) { const uno = await texto((await s.pide(u, { de })).res); assert.equal(await texto((await s.pide(u, { de })).res), uno, u); }
+  assert.equal(s.log.red.length, 2);
 });
 
 test('sw: sin red cada página abre la suya; lo que no se guardó, la página sin conexión', async () => {
   for (const version of ['v9', 'dev']) {
-    const s = montaSw({ version, red: sinRed }), c = await s.caches.open(`oddsy-static-${version}`);
-    await c.put('/', new Response('nueva')); await c.put('/clasica.html', new Response('clásica')); await c.put('/offline.html', new Response('sin conexión')); await c.put('/legal/cookies.html', new Response('cookies'));
-    assert.equal(await texto(s.navega('/')), 'nueva', version); assert.equal(await texto(s.navega('/clasica.html')), 'clásica', version); assert.equal(await texto(s.navega('/legal/cookies.html')), 'cookies', version); assert.equal(await texto(s.navega('/p/nba/props')), 'sin conexión', version);
+    let hay = true; const s = montaSw({ version, red: async (u) => (hay ? new Response(u.endsWith('clasica.html') ? 'clásica' : 'cookies') : sinRed()) }), c = await s.caches.open(`oddsy-static-${version}`);
+    await c.put('/', new Response('nueva')); await c.put('/offline.html', new Response('sin conexión')); await s.navega('/clasica.html'); await s.navega('/legal/cookies.html?x=1'); await s.pide('/app.js', { de: 'clasica' }); hay = false; // abiertas una vez con señal
+    assert.equal(await texto((await s.pide('/app.js', { de: 'clasica' })).res), 'cookies', version); assert.equal(await texto(s.navega('/')), 'nueva', version); assert.equal(await texto(s.navega('/clasica.html')), 'clásica', version); assert.equal(await texto(s.navega('/legal/cookies.html')), 'cookies', version); assert.equal(await texto(s.navega('/p/nba/props')), 'sin conexión', version);
   }
 });
 
@@ -68,14 +75,32 @@ test('sw: /api/app va a la red y, si falla o el servidor se cae, sirve lo guarda
   modo = 'sin'; await assert.rejects(s.pide('/api/app/rachas'));
 });
 
+test('sw: con mala señal, lo guardado sale a los 2,5 s y la red sigue por detrás; recargar y lo muy viejo esperan a la red', async () => {
+  let suelta; const lenta = () => new Promise((ok) => { suelta = () => ok(new Response('fresco', { headers: { date: new Date().toUTCString() } })); }), hace = (min) => new Date(Date.now() - min * 60_000).toUTCString();
+  const con = async (ruta, min) => { const s = montaSw({ red: lenta, rapido: true }), c = await s.caches.open('oddsy-api-2'); await c.put(ruta, new Response('guardado', { headers: { date: hace(min) } })); return { s, c }; };
+  const pidiendo = async (s, ruta, init) => { let r; const p = s.pide(ruta, init).then((x) => { r = x.res; }); await new Promise((ok) => setTimeout(ok, 30)); return { ya: () => r, p }; };
+  for (const [ruta, min] of [['/api/app/jugadas', 60], ['/api/app/partidos?liga=epl', 170], ['/api/app/lineas', 60], ['/api/app/tenis', 60], ['/api/app/partido?liga=epl&id=1', 20], ['/api/app/resumen', 1200], ['/api/app/rachas', 1200], ['/api/app/registro?p=2', 1200]]) {
+    const { s, c } = await con(ruta, min), { p } = await pidiendo(s, ruta); await new Promise((r) => setImmediate(r));
+    assert.deepEqual({ ...s.dicho[0] }, { id: 'c1', type: 'copia', at: (await c.match(ruta)).headers.get('date') }, `${ruta}: avisa que es una copia, y una sola vez`); assert.equal(s.dicho.length, 1);
+    suelta(); await p; assert.equal(await texto(c.match(ruta)), 'fresco', `${ruta}: la copia queda al día`);
+  }
+  for (const [ruta, min, init] of [['/api/app/jugadas', 60, { cache: 'no-cache' }], ['/api/app/jugadas', 200], ['/api/app/partido?liga=epl&id=1', 45], ['/api/app/jugador?id=1', 1]]) { const { s } = await con(ruta, min), q = await pidiendo(s, ruta, init); assert.equal(q.ya(), undefined, ruta); suelta(); await q.p; assert.equal(await texto(q.ya()), 'fresco', ruta); assert.equal(s.dicho.length, 0); }
+  const { s, c } = await con('/api/app/marcadores', 0); assert.equal((await s.pide('/api/app/marcadores')).contesto, false); assert.ok(c);
+});
+test('sw: con buena señal gana la red, y la clásica guardada de una versión no llega a la siguiente', async () => {
+  const s = montaSw({ activo: true, red: async () => new Response('fresco', { headers: { date: new Date().toUTCString() } }) }), c = await s.caches.open('oddsy-api-2'); await c.put('/api/app/jugadas', new Response('guardado', { headers: { date: new Date().toUTCString() } }));
+  assert.equal(await texto((await s.pide('/api/app/jugadas')).res), 'fresco'); assert.equal(s.dicho.length, 0);
+  await s.navega('/clasica.html'); await s.pide('/app.js', { de: 'clasica' }); assert.equal((await (await s.caches.open('oddsy-copias')).keys()).length, 2); await s.evento('install', {}); assert.ok(!(await s.caches.keys()).includes('oddsy-copias'));
+});
+
 test('sw: una versión nueva entra completa o no entra, y espera a que la acepten; la primera entra de una', async () => {
   const media = async (u) => (u.endsWith('/v2/js/app.js') ? new Response('', { status: 404 }) : new Response('ok'));
   const nueva = montaSw({ activo: true }); await nueva.evento('install', {}); assert.equal(nueva.log.saltos, 0); assert.equal((await (await nueva.caches.open('oddsy-static-v9')).keys()).length, 4);
   await nueva.evento('message', { data: { type: 'SKIP_WAITING' } }); assert.equal(nueva.log.saltos, 1);
   await assert.rejects(montaSw({ activo: true, red: media }).evento('install', {}), 'a medias no reemplaza a la que sirve');
   const primera = montaSw({ red: media }); await primera.evento('install', {}); assert.equal(primera.log.saltos, 1);
-  await primera.caches.open('oddsy-api'); await primera.caches.open('oddsy-static-v8'); await primera.caches.open('oddsy-share'); await primera.evento('activate', {});
-  assert.deepEqual((await primera.caches.keys()).sort(), ['oddsy-share', 'oddsy-static-v9'], 'se va lo de la versión anterior, con lo personal que pudo guardar');
+  await primera.caches.open('oddsy-api'); await primera.caches.open('oddsy-static-v8'); await primera.caches.open('oddsy-share'); await primera.caches.open('oddsy-copias'); await primera.evento('activate', {});
+  assert.deepEqual((await primera.caches.keys()).sort(), ['oddsy-copias', 'oddsy-share', 'oddsy-static-v9'], 'se va lo de la versión anterior, con lo personal que pudo guardar');
 });
 
 test('sw: un aviso abre lo que trae, solo en este sitio; sin dirección, Mis apuestas de la clásica', async () => {
@@ -132,30 +157,52 @@ test('pausa voluntaria: se comparte con la clásica, se alarga y nunca se acorta
 test('las dos páginas: cada una lleva a la otra y todo lo que enlazan existe', () => {
   const nueva = lee('public/index.html'), clasica = lee('public/clasica.html');
   assert.match(clasica, /<meta name="robots" content="noindex" \/>/); assert.match(clasica, /<title>[^<]*versión clásica<\/title>/); assert.match(clasica, /<a href="\/#hoy">Ir a Oddsy 2\.0<\/a>/); assert.doesNotMatch(nueva, /noindex/);
-  for (const [n, html] of [['index', nueva], ['clasica', clasica], ['anuncio', lee('public/anuncio.html')]]) {
+  for (const [n, html] of [['index', nueva], ['clasica', clasica], ['anuncio', lee('public/anuncio.html')], ['anuncio-marco', lee('public/anuncio-marco.html')]]) {
     for (const [, u] of html.matchAll(/(?:href|src)="(?!https?:|#|data:|\/#)([^"]+)"/g)) assert.ok(ES_WEB.test(u) || existsSync(path.join(RAIZ, 'public', u)), `${n}: ${u}`); // las de lib/web las abre test/web.test.mjs
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)(?! type="application\/ld\+json">)/, 'la CSP no deja scripts en línea (los datos estructurados no son código)');
   }
 });
-test('anuncio: lo de otra empresa solo se carga en su página y solo al tocar el botón', () => {
-  const fuera = /https?:\/\/(?!oddsybet\.vercel\.app|www\.w3\.org|www\.sic\.gov\.co)/, js = readdirSync(path.join(RAIZ, 'public/v2/js'), { recursive: true }).filter((f) => f.endsWith('.js'));
-  assert.deepEqual(js.filter((f) => /ayet/i.test(lee(`public/v2/js/${f.replaceAll('\\', '/')}`))), ['anuncio.js']);
-  assert.doesNotMatch(lee('public/anuncio.html'), fuera); assert.doesNotMatch(lee('public/index.html'), /anuncio\.js|ayet/i);
+test('anuncio: lo de otra empresa solo se carga en su marco aislado y solo al tocar el botón', async () => {
+  const fuera = /https?:\/\/(?!oddsybet\.vercel\.app|www\.w3\.org|www\.sic\.gov\.co)/, js = readdirSync(path.join(RAIZ, 'public/v2/js'), { recursive: true }).filter((f) => f.endsWith('.js')), de = (rx) => js.filter((f) => rx.test(lee(`public/v2/js/${f.replaceAll('\\', '/')}`)));
+  assert.deepEqual(de(/cdn\.ayet\.io|AyetVideoSdk/), ['anuncio-marco.js'], 'su programa'); assert.deepEqual(de(/ayet/i).sort(), ['anuncio-marco.js', 'anuncio.js']); assert.deepEqual(de(/src\s*=\s*["']\/anuncio-marco\.html/), ['anuncio.js']);
+  for (const f of ['anuncio', 'anuncio-marco']) assert.doesNotMatch(lee(`public/${f}.html`), fuera); assert.doesNotMatch(lee('public/index.html'), /anuncio(-marco)?\.js|ayet/i); assert.doesNotMatch(lee('public/anuncio.html'), /<iframe|anuncio-marco\.js/);
+  const { AD_CSP, AD_FRAME, AD_FRAME_CSP, AD_FRAME_JS, CSP, headersFor } = await import('../lib/gate.mjs'), d = (csp, k) => csp.split('; ').find((x) => x.startsWith(`${k} `))?.slice(k.length + 1);
+  // La página que tiene la sesión: nada de afuera, salvo abrir un marco propio. El marco: todo lo de afuera, sin ser Oddsy.
+  assert.doesNotMatch(AD_CSP, /https:|unsafe-eval/); assert.equal(d(AD_CSP, 'frame-src'), "'self'"); assert.equal(d(AD_CSP, 'script-src'), "'self'"); assert.equal(d(CSP, 'frame-src'), undefined);
+  assert.equal(d(AD_FRAME_CSP, 'sandbox'), 'allow-scripts allow-popups allow-popups-to-escape-sandbox'); assert.equal(d(AD_FRAME_CSP, 'frame-ancestors'), "'self'"); assert.doesNotMatch(AD_FRAME_CSP, /allow-same-origin|allow-top-navigation|unsafe-eval/);
+  assert.equal(/setAttribute\('sandbox', '([^']+)'\)/.exec(lee('public/v2/js/anuncio.js'))?.[1] ?? /setAttribute\("sandbox",\s*"([^"]+)"\)/.exec(lee('public/v2/js/anuncio.js'))?.[1], d(AD_FRAME_CSP, 'sandbox'), 'el mismo aislamiento en el iframe y en la cabecera');
+  for (const p of [AD_FRAME, AD_FRAME_JS]) { const v = vercel.headers.filter((x) => new RegExp(`^${x.source}$`).test(p)).flatMap((x) => x.headers).filter((x) => x.key !== 'X-Robots-Tag'); assert.deepEqual(Object.fromEntries(v.map((x) => [x.key.toLowerCase(), x.value])), headersFor(p), p); }
+});
+/** anuncio.js o su marco con ventanas de mentira: qué se dicen y qué ignoran. */
+test('anuncio: el marco y la página solo le hacen caso a su pareja', async () => {
+  const dichos = [], oye = {}, padre = { postMessage: (m, a) => dichos.push([m.anuncio, m.m, a]) }, pedidos = []; let sdk;
+  const ventana = { parent: padre }, nodo = {}, document = { createElement: () => nodo, head: { append: (s) => { pedidos.push(s.src); ventana.AyetVideoSdk = sdk = { init: async (...a) => { sdk.con = a; }, requestAd: (e, ok) => { sdk.espacio = e; ok(); }, playFullsizeAd: () => { sdk.salio = true; } }; s.onload(); } } };
+  vm.runInNewContext(lee('public/v2/js/anuncio-marco.js'), { window: ventana, document, location: { origin: O }, setTimeout: () => 0, addEventListener: (t, f) => { oye[t] = f; } });
+  const llega = (data, source = padre, origin = O) => { oye.message({ data, source, origin }); return new Promise((r) => setImmediate(r)); };
+  assert.deepEqual(dichos, [['aqui', undefined, O]]); assert.equal(pedidos.length, 0, 'nada de afuera hasta que la página lo pida');
+  const pide = { anuncio: 'pide', lugar: 77, persona: 'p-1', espacio: 'gemas' }; await llega(pide, {}); await llega(pide, padre, 'https://otro.example'); assert.equal(pedidos.length, 0, 'ni otra ventana ni otro sitio');
+  await llega(pide); await llega(pide); assert.deepEqual(pedidos, ['https://cdn.ayet.io/offerwall/js/ayetvideosdk.min.js']); assert.deepEqual([...sdk.con], [77, 'p-1', null]); assert.equal(dichos.at(-1)[0], 'hay'); assert.ok(!sdk.salio);
+  await llega({ anuncio: 'muestra' }); assert.ok(sdk.salio); sdk.callbackComplete(); assert.equal(dichos.at(-1)[0], 'visto'); sdk.callbackError(new Error('No fill')); assert.deepEqual(dichos.at(-1), ['falla', 'No fill', O]);
+  const sola = {}; sola.parent = sola; assert.doesNotThrow(() => vm.runInNewContext(lee('public/v2/js/anuncio-marco.js'), { window: sola, document, location: { origin: O }, addEventListener() { throw new Error('no debía oír'); } }), 'abierta sola no hace nada');
+  const p = lee('public/v2/js/anuncio.js'); assert.match(p, /\.source\s*===\s*\w+\.contentWindow/); assert.match(p, /\.origin\s*===\s*['"]null['"]/);
 });
 test('manifiesto: la entrada y los atajos abren pantallas que existen en la 2.0', () => {
   const m = JSON.parse(lee('public/manifest.webmanifest'));
   for (const u of [m.start_url, ...m.shortcuts.map((s) => s.url)]) { const n = /^\/#([a-z]+)$/.exec(u)?.[1]; assert.ok(n && existsSync(path.join(RAIZ, `public/v2/js/pantallas/${n}.js`)), u); }
   assert.equal(m.id, '/');
+  // Las capturas son de la app de verdad: el tamaño dicho es el del archivo (si no, el navegador las descarta) y hay de celular y de computador.
+  for (const c of m.screenshots) { const b = readFileSync(path.join(RAIZ, 'public', c.src)), an = b.readUInt32BE(16), al = b.readUInt32BE(20); assert.equal(c.sizes, `${an}x${al}`); assert.ok(Math.max(an, al) <= 2.3 * Math.min(an, al) && c.label); assert.equal(c.form_factor, an > al ? 'wide' : 'narrow'); }
+  assert.deepEqual(new Set(m.screenshots.map((c) => c.form_factor)), new Set(['narrow', 'wide']));
 });
-test('build: una hoja para la 2.0, dos para la clásica, y ni un video en el precache', async () => {
+test('build: una hoja núcleo para la 2.0, dos para la clásica, y en el precache solo lo de la 2.0', async () => {
   const { PAGES, SKIP, splitSheets, linkSheets } = await import('../scripts/build.mjs');
   assert.deepEqual(PAGES.map((p) => p.html), ['index.html', 'clasica.html']);
-  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json', 'anuncio.html', 'ads.txt']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
+  for (const f of ['v2/video/futbol-90.mp4', 'v2/video/futbol-90.jpg', 'sw.js', '.well-known/assetlinks.json', 'anuncio.html', 'anuncio-marco.html', 'v2/js/anuncio-marco.js', 'ads.txt']) assert.match(f, SKIP); for (const f of ['v2/js/pantallas/video.js', 'clasica.html', 'v2/js/app.js']) assert.doesNotMatch(f, SKIP);
   const html = lee('public/index.html'), hojas = [...html.matchAll(/^\s*<link rel="stylesheet" href="([^"]+\.css)" \/>\s*$/gm)].map((m) => m[1]);
   assert.ok(hojas.length); assert.deepEqual(splitSheets(hojas), { core: hojas, views: [] });
   assert.equal((linkSheets(html, 'css/v2.abc.css', null).match(/rel="stylesheet"/g) ?? []).length, 1);
   const sw = lee('public/sw.js'), pre = JSON.parse(/^const PRECACHE = (\[[^\]]*\]);$/m.exec(sw)[1].replaceAll("'", '"'));
-  assert.ok(pre.includes('/') && pre.includes('/clasica.html') && pre.includes('/offline.html') && !pre.some((u) => u.includes('/v2/video/')));
+  assert.ok(pre.includes('/') && pre.includes('/offline.html') && !pre.some((u) => /\/v2\/video\/|clasica|\/legal\/|latin-ext|anuncio/.test(u)));
   if (!/^const VERSION = 'dev';$/m.test(sw)) for (const f of readdirSync(path.join(RAIZ, 'public/v2/js/pantallas'))) assert.ok(pre.includes(`/v2/js/pantallas/${f}`), f); // ya armado: todas las pantallas abren sin red
 });
 

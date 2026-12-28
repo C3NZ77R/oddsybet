@@ -3,7 +3,7 @@
 //   así que sirve aunque la pantalla se pinte después. Clases: 'compacto' (fila baja para listas), 'grande' (columnas altas:
 //   va sobre un fondo var(--campo)), 'sin-titulo'.
 //   Avisa con document 'oddsy:voto' → detail { clave, lado, fase: 'elige' | 'queda' | 'falla' | 'empezo', error? }.
-import { h, crudo, escudo, pct, cuando, ahora, brindis } from './base.js';
+import { h, crudo, escudo, pct, num, cuando, ahora, brindis, repinta } from './base.js';
 import { sesion, trae, manda, exige } from './sesion.js';
 
 const juegos = new Map(), // clave → último partido pintado
@@ -32,7 +32,7 @@ export function resumen(g) {
   if (f === 'vivo') return m ? { tono: 'mio', texto: `Ya empezó y vas ${con}.` } : { tono: '', texto: 'Ya empezó. Se elige antes del inicio.' };
   if (f === 'aplazado') return { tono: '', texto: m ? `Se aplazó. Ibas ${con}.` : 'Se aplazó.' };
   const w = gano(g), c = cerro.get(g.clave) ?? (m && w ? (m === w ? 'ganada' : 'perdida') : null), fue = !w ? '' : w === 'empate' ? 'quedaron empatados' : `ganó ${nombre(g, w)}`;
-  if (m && c === 'nula') return { tono: 'nula', texto: `Este no contó. Ibas ${con}.` };
+  if (m && c === 'nula') return { tono: 'nula', texto: `Anulada. Ibas ${con}.` };
   if (m && c) return { tono: c === 'ganada' ? 'si' : 'no', texto: `${c === 'ganada' ? 'Acertaste' : 'Fallaste'}${fue ? `: ${fue}` : ''}.` };
   return { tono: '', texto: m ? `Terminó. Ibas ${con}.` : fue ? `Terminó: ${fue}.` : 'Terminó.' };
 }
@@ -50,7 +50,7 @@ function lado(g, l, clase, f, m, w) {
   return f === 'abierto' ? h`<button type="button" class="voto-lado ${l}" style="${st}" data-voto="${l}" aria-pressed="${String(mio)}" aria-label="${etiqueta(g, l)}">${dentro}${marca(SI)}</button>`
     : h`<div class="voto-lado ${l} ${mio ? 'mio' : ''} ${w === l ? 'gano' : ''}" style="${st}">${dentro}${mio || w === l ? marca(w && w !== l ? NO : SI) : ''}</div>`;
 }
-const pieDe = (g) => { const r = resumen(g), v = gente.get(g.clave); return h`<p class="voto-pie ${r.tono}">${r.texto}${v?.total ? h` <span>Eligieron ${v.total.toLocaleString('es-CO')} personas.</span>` : ''}</p>`; };
+const pieDe = (g) => { const r = resumen(g), v = gente.get(g.clave); return h`<p class="voto-pie ${r.tono}">${r.texto}${v?.total ? h` <span>Eligieron ${num(v.total)} personas.</span>` : ''}</p>`; };
 const cuerpo = (g, clase) => { const f = fase(g), m = ve.get(g.clave), w = gano(g);
   return h`<p class="voto-t"><b>¿Quién gana?</b>${g.gana ? h`<small>El % es nuestra estimación</small>` : ''}</p><div class="voto-lados">${lados(g).map((l) => lado(g, l, clase, f, m, w))}</div>${pieDe(g)}`; };
 
@@ -60,13 +60,13 @@ export function voto(g, clase = '') {
   return h`<div class="voto dep-${g.deporte} ${lados(g).length > 2 ? 'tres' : 'dos'} ${clase}" role="group" aria-label="¿Quién gana? ${g.local.nombre} contra ${g.visitante.nombre}, ${cuando(g.inicio)}" data-voto-partido="${g.clave}" data-voto-clase="${clase}" data-fase="${fase(g)}" data-elegido="${ve.has(g.clave)}">${cuerpo(g, clase)}</div>`;
 }
 const cajas = (clave) => [...document.querySelectorAll('.voto')].filter((c) => !clave || c.dataset.votoPartido === clave);
-// Si sigue abierto se cambia lo justo (así no se pierde el foco ni la animación); si cambió de fase, se rehace.
-function repinta(clave) {
+// Si sigue abierto se cambia lo justo (así no se pierde la animación); si cambió de fase, se rehace.
+function alDia(clave) {
   for (const c of cajas(clave)) {
     const g = juegos.get(c.dataset.votoPartido); if (!g) continue;
     const f = fase(g), m = ve.get(g.clave), igual = f === 'abierto' && c.dataset.fase === f;
     c.dataset.fase = f; c.dataset.elegido = Boolean(m);
-    if (!igual) { c.innerHTML = cuerpo(g, c.dataset.votoClase); continue; }
+    if (!igual) { repinta(c, cuerpo(g, c.dataset.votoClase)); continue; }
     for (const b of c.querySelectorAll('[data-voto]')) { b.setAttribute('aria-pressed', String(b.dataset.voto === m)); b.setAttribute('aria-label', etiqueta(g, b.dataset.voto)); b.querySelector('.voto-g').textContent = parteDe(g, b.dataset.voto); }
     c.querySelector('.voto-pie').outerHTML = pieDe(g);
   }
@@ -77,7 +77,7 @@ let pidio = 0, quien = null;
 function traeMios() {
   if (!sesion.lista || Date.now() - pidio < 18e4) return;
   pidio = Date.now(); const de = quien;
-  trae('mis-votos').then((d) => { if (de !== quien) return; for (const [k, l] of Object.entries(d ?? {})) if (LADOS.includes(l)) guarda(k, l); repinta(); avisa(null, null, 'queda'); }).catch(() => { pidio = 0; });
+  trae('mis-votos').then((d) => { if (de !== quien) return; for (const [k, l] of Object.entries(d ?? {})) if (LADOS.includes(l)) guarda(k, l); alDia(); avisa(null, null, 'queda'); }).catch(() => { pidio = 0; });
 }
 const guarda = (k, l) => { queda.set(k, l); if (!cola.has(k)) ve.set(k, l); };
 /** Lo que otra pantalla ya sabe: filas de `predicciones` (con su resultado). */
@@ -85,12 +85,12 @@ export function recuerda(filas) { for (const x of filas) { guarda(x.partido, x.l
 const vistos = new Map();
 export function traeGente(clave) {
   if (Date.now() - (vistos.get(clave) ?? 0) < 6e4) return; vistos.set(clave, Date.now());
-  trae(`votos?partido=${encodeURIComponent(clave)}`).then((d) => { if (d.votos?.total) gente.set(clave, d.votos); if (sesion.lista && LADOS.includes(d.mio)) guarda(clave, d.mio); repinta(clave); avisa(clave, ve.get(clave) ?? null, 'queda'); }).catch(() => {});
+  trae(`votos?partido=${encodeURIComponent(clave)}`).then((d) => { if (d.votos?.total) gente.set(clave, d.votos); if (sesion.lista && LADOS.includes(d.mio)) guarda(clave, d.mio); alDia(clave); avisa(clave, ve.get(clave) ?? null, 'queda'); }).catch(() => {});
 }
 const avisa = (clave, l, f, error) => document.dispatchEvent(new CustomEvent('oddsy:voto', { cancelable: true, detail: { clave, lado: l, fase: f, error } }));
 
 function elige(g, l) {
-  const k = g.clave; ve.set(k, l); repinta(k); avisa(k, l, 'elige');
+  const k = g.clave; ve.set(k, l); alDia(k); avisa(k, l, 'elige');
   const paso = (cola.get(k) ?? Promise.resolve()).then(async () => {
     if (ve.get(k) !== l || queda.get(k) === l) return; // cambió de idea mientras tanto: solo va lo último
     try {
@@ -100,8 +100,8 @@ function elige(g, l) {
     } catch (e) {
       if (ve.get(k) === l) { if (queda.has(k)) ve.set(k, queda.get(k)); else ve.delete(k); }
       const como = { empezo: 'vivo', aplazado: 'aplazado' }[e.code]; if (como && juegos.has(k)) juegos.set(k, { ...juegos.get(k), estado: como }); // el servidor lo supo antes
-      repinta(k); const callado = !avisa(k, ve.get(k) ?? null, 'falla', e); // la pantalla ya lo cuenta a su manera
-      if (e.code === 'sesion' || e.code === 'perfil') { espera(g, l); exige('para predecir'); cuidaEspera(); } else if (!callado) brindis(e.message);
+      alDia(k); const callado = !avisa(k, ve.get(k) ?? null, 'falla', e); // la pantalla ya lo cuenta a su manera
+      if (e.code === 'sesion' || e.code === 'perfil') { espera(g, l); exige('para predecir'); cuidaEspera(); } else if (!callado) brindis(e.message, { mal: true });
     }
   }).finally(() => { if (cola.get(k) === paso) cola.delete(k); });
   cola.set(k, paso); return paso;
@@ -123,15 +123,15 @@ export function iniciaVotos() {
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest?.('[data-voto]'), g = b && juegos.get(b.closest('.voto')?.dataset.votoPartido); if (!g) return;
     ev.preventDefault();
-    if (fase(g) !== 'abierto') { repinta(g.clave); brindis('Ya empezó: este no se puede elegir'); return; }
+    if (fase(g) !== 'abierto') { alDia(g.clave); brindis('Ya empezó: este no se puede elegir', { mal: true }); return; }
     if (!sesion.lista) { espera(g, b.dataset.voto); exige('para predecir'); cuidaEspera(); return; }
     elige(g, b.dataset.voto);
   });
   sesion.al((yo) => {
     const id = yo?.completo ? yo.username : null; if (id === quien) return;
     quien = id; pidio = 0; for (const m of [ve, queda, cerro, vistos]) m.clear();
-    repinta(); if (id) { traeMios(); cumple(); }
+    alDia(); if (id) { traeMios(); cumple(); }
   });
-  setInterval(() => { for (const c of document.querySelectorAll('.voto[data-fase=abierto]')) { const g = juegos.get(c.dataset.votoPartido); if (g && fase(g) !== 'abierto') { repinta(g.clave); avisa(g.clave, ve.get(g.clave) ?? null, 'empezo'); } } }, 15e3);
+  setInterval(() => { for (const c of document.querySelectorAll('.voto[data-fase=abierto]')) { const g = juegos.get(c.dataset.votoPartido); if (g && fase(g) !== 'abierto') { alDia(g.clave); avisa(g.clave, ve.get(g.clave) ?? null, 'empezo'); } } }, 15e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && document.querySelector('.voto')) traeMios(); });
 }

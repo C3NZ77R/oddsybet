@@ -62,7 +62,13 @@ jobs:
           node scripts/build.mjs --force
           PORT=5173 node server.mjs &
           for i in $(seq 1 50); do curl -sf http://127.0.0.1:5173/api/leagues >/dev/null && break; sleep 0.2; done
+      # puppeteer-core solo para confirmar la edad antes de medir «Hoy» (scripts/lighthouse-edad.cjs); usa el Chrome del runner.
+      # Lo que depende de ESPN avisa y no falla (velocidad de «Hoy», tamaño de /pronosticos); lo que es del repositorio, sí falla:
+      # el css y el JS de la primera pantalla y la página del servidor. Los topes, en lighthouserc.json, van con lo medido.
+      - run: npm install --no-save puppeteer-core@21
       - run: npx -y @lhci/cli@0.14 autorun --config=lighthouserc.json
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
       - uses: actions/upload-artifact@v4
         if: always()
         with:

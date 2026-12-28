@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { brotliCompress, constants as Z } from 'node:zlib';
 import { LEAGUES, leagueById } from './public/leagues.js';
 import { pack, packLog } from './public/stats.js';
 import * as espn from './lib/espn.mjs';
@@ -369,8 +371,8 @@ function sharePage(res, url) {
   const html = `<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><title>${escHtml(title)}</title>
 <meta name="description" content="${escHtml(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Oddsy Bet">
 <meta property="og:title" content="${escHtml(title)}"><meta property="og:description" content="${escHtml(desc)}">
-<meta property="og:image" content="${origin}/icons/icon-512.png"><meta property="og:url" content="${origin}/p/${escHtml(lg?.id ?? 'nba')}/${v}">
-<meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=/clasica.html${escHtml(hash)}"><link rel="canonical" href="${origin}/clasica.html${escHtml(hash)}">
+<meta property="og:image" content="${origin}/icons/compartir.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${origin}/p/${escHtml(lg?.id ?? 'nba')}/${v}">
+<meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0;url=/clasica.html${escHtml(hash)}"><link rel="canonical" href="${origin}/clasica.html${escHtml(hash)}">
 </head><body><a href="/clasica.html${escHtml(hash)}">Abrir ${escHtml(title)}</a></body></html>`;
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400', 'x-content-type-options': 'nosniff' }).end(html);
 }
@@ -485,11 +487,11 @@ export async function handler(req, res) {
     const content = await readFile(file).catch(() => {
       throw Object.assign(new Error('No encontrado'), { status: 404 });
     });
-    res.writeHead(200, {
-      'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'cache-control': 'public, max-age=0, must-revalidate',
-      'x-content-type-options': 'nosniff',
-    }).end(content);
+    // Los archivos solo los sirve este servidor en local y en la CI (en Vercel, la CDN, que ya comprime): comprimidos, Lighthouse
+    // mide lo que de verdad viaja.
+    const type = TYPES[path.extname(file)] || 'application/octet-stream', br = /^text\/|json|svg/.test(type) && /\bbr\b/.test(String(req.headers?.['accept-encoding'] ?? ''));
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=0, must-revalidate', 'x-content-type-options': 'nosniff', ...(br && { 'content-encoding': 'br', vary: 'accept-encoding' }) })
+      .end(br ? await promisify(brotliCompress)(content, { params: { [Z.BROTLI_PARAM_QUALITY]: 4 } }) : content);
   } catch (err) {
     const status = err.status || (err instanceof URIError ? 400 : 502);
     json(res, status, { error: err.status ? err.message : status === 400 ? 'Ruta inválida' : 'Error al consultar los datos', ...(err.status && typeof err.code === 'string' && { code: err.code }) });

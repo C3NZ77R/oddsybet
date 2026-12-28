@@ -1,6 +1,7 @@
 // Clásico y antes que todo (la CSP no deja scripts en línea): enlaces de la versión anterior, tema, lo que ya nos dijo en
-// ella y el service worker. Deja en self: oddsyTema (la usa «Más»), oddsyDestino (a dónde iba, para la bienvenida) y
-// oddsyInstala (el permiso del navegador para instalar la app).
+// ella, lo que la primera pantalla va a pedir y el service worker. Deja en self: oddsyTema (la usa «Más»), oddsyDestino (a dónde
+// iba, para la bienvenida), oddsyInstala (el permiso del navegador para instalar la app), oddsyAdelanto (peticiones ya hechas,
+// las toma datos() de base.js) y oddsyRegistro (promesa del service worker, para version.js).
 (() => {
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
 
@@ -38,5 +39,35 @@
   addEventListener('appinstalled', () => { self.oddsyInstala = null; dispatchEvent(new Event('oddsy:instala')); });
   // Una copia guardada puede llegar antes que version.js: queda anotada.
   navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'copia') self.oddsyCopia = e.data.at ?? ''; });
-  navigator.serviceWorker?.register('/sw.js').catch(() => {});
+
+  // Lo que puede esperar a que la página cargue y el navegador quede libre: que no le quite señal a la primera pantalla.
+  const enApp = /^\/(index\.html)?$/.test(location.pathname), sw = navigator.serviceWorker;
+  const libre = new Promise((ok) => { addEventListener('load', () => (self.requestIdleCallback ? requestIdleCallback(ok, { timeout: 5000 }) : setTimeout(ok, 2000)), { once: true }); });
+  // El service worker baja la app entera para que abra sin red.
+  if (sw) self.oddsyRegistro = libre.then(() => sw.register('/sw.js')).catch(() => null);
+  // Qué tan rápido abre y qué falla en los celulares de verdad, sin datos de nadie (vitals.js, la misma de la clásica). Las fallas
+  // del arranque, que son las que dejan la pantalla en blanco, se guardan aquí hasta que llegue.
+  if (enApp) {
+    const antes = [], anotaFalla = (e) => antes.push(e), TIPOS = ['error', 'unhandledrejection'];
+    for (const t of TIPOS) addEventListener(t, anotaFalla);
+    libre.then(() => import('../../vitals.js')).then(({ initVitals }) => {
+      for (const t of TIPOS) removeEventListener(t, anotaFalla);
+      initVitals({ sample: () => fetch('/api/config').then((r) => r.json()).then((b) => b.data?.rumSample) });
+      for (const e of antes) dispatchEvent(new e.constructor(e.type, e));
+    }).catch(() => {});
+  }
+
+  // Adelanto: la pantalla que va a salir y sus datos bajan a la vez que app.js, no después. Solo lo que se va a usar de verdad:
+  // las mismas reglas de app.js (sin la edad confirmada, bienvenida; en pausa, nada) y las mismas direcciones que pide hoy.js.
+  const donde = location.hash.slice(1), pausada = Date.parse(lee('oddsy.rg').pausedUntil ?? '') > Date.now();
+  const baja = (n) => { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = `/v2/js/${n}.js`; document.head.append(l); };
+  if (enApp && !pausada) {
+    if (!lee('oddsy2').mayor) { if (!/^(entrar|cuenta|mas|pausa)(-|$)/.test(donde)) baja('pantallas/bienvenida'); }
+    else if (donde === '' || donde === 'hoy') {
+      baja('pantallas/hoy'); baja('gemas'); self.oddsyAdelanto = {}; // gemas.js: la estrella del día, que Hoy siempre pide
+      for (const u of ['/api/app/jugadas', '/api/app/partidos', '/api/app/resumen']) { const p = fetch(u, { signal: AbortSignal.timeout(20_000) }); p.catch(() => {}); self.oddsyAdelanto[u] = p; }
+      const e = fetch('/api/cuenta/estrellas', { cache: 'no-store', signal: AbortSignal.timeout(20_000) }); e.catch(() => {}); self.oddsyAdelanto['/api/cuenta/estrellas'] = e; // la toma trae() de sesion.js
+      setTimeout(() => { self.oddsyAdelanto = {}; }, 30_000); // si nadie lo tomó (se fue a otra pantalla), más tarde ya es viejo
+    }
+  }
 })();

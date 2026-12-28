@@ -40,7 +40,7 @@ const plataforma = () => (ios() ? 'ios' : /Android/.test(navigator.userAgent) ? 
 // Lanza Error con .motivo: 'negado' | 'sin-permiso' | 'servidor' | 'red'.
 export async function activa() {
   const permiso = await Notification.requestPermission();
-  if (permiso !== 'granted') throw falla(permiso === 'denied' ? 'Este celular tiene bloqueadas las notificaciones de Oddsy.' : 'No diste el permiso de notificaciones.', { motivo: permiso === 'denied' ? 'negado' : 'sin-permiso' });
+  if (permiso !== 'granted') throw falla(permiso === 'denied' ? `Este ${APARATO} tiene bloqueadas las notificaciones de Oddsy.` : 'No diste el permiso de notificaciones.', { motivo: permiso === 'denied' ? 'negado' : 'sin-permiso' });
   try {
     const { publicKey } = await pide('GET', 'vapid');
     await navigator.serviceWorker.register('/sw.js'); const reg = await navigator.serviceWorker.ready;

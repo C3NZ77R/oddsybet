@@ -1,38 +1,53 @@
-/* Jugadores: la pregunta en el color del deporte y la respuesta en barras */
-.p-jugadores .pregunta{margin:-8px -16px 0;padding:14px 16px 22px;background:var(--campo,var(--panel));color:var(--campo-ink);display:grid;gap:14px;transition:background-color .25s}
-.p-jugadores .pregunta:not([class*=dep-]){color:var(--ink)}
-.p-jugadores .deps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:22px;background:color-mix(in srgb,var(--campo-ink) 12%,transparent)}
-.p-jugadores .deps button{min-height:52px;padding:6px 4px;border:0;border-radius:18px;background:none;color:inherit;font-weight:750;font-size:16px;line-height:1.2}
-.p-jugadores .deps small{display:block;color:inherit;font-size:13px;font-weight:550}
-.p-jugadores .deps button:hover{background:color-mix(in srgb,var(--campo-ink) 10%,transparent)}.p-jugadores .deps button[aria-pressed=true]{background:var(--campo-ink);color:#fff}
-.p-jugadores .pregunta :focus-visible{outline-color:currentColor;border-radius:18px}
-.p-jugadores h1{font-size:clamp(42px,12.6vw,84px);line-height:.94;letter-spacing:-.055em;max-width:11ch;min-height:1.88em;display:flex;align-items:end;margin-top:6px}
-.p-jugadores .cuantos{font-size:16px;font-weight:600;min-height:1.5em}
-.p-jugadores .cuerpo{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);margin-top:14px}
-.p-jugadores .armando{min-height:40vh;display:grid;place-items:center;color:var(--muted)}
-.p-jugadores .controles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.p-jugadores .controles .campo{display:block}.p-jugadores .controles .campo:first-child{grid-column:1/-1}.p-jugadores .controles input,.p-jugadores .controles select{background:var(--panel);font-weight:550;text-overflow:ellipsis}
-.p-jugadores .bajas{font-size:15px;color:var(--muted);max-width:68ch}.p-jugadores .bajas b{color:var(--ink)}
+/* Jugadores: la pregunta en el color del deporte y la respuesta en una lista que se recorre rápido */
+.p-jugadores .pregunta{--foco:var(--campo-ink);margin:-8px -16px 0;padding:14px 16px 20px;background:var(--campo,var(--panel));color:var(--campo-ink);display:grid;gap:12px;transition:background-color .25s}
+.p-jugadores .pregunta:not([class*=dep-]){--foco:var(--ink);color:var(--ink)}.p-jugadores .pregunta:not([class*=dep-]) .segmento{background:var(--panel2)}
+.p-jugadores .segmento button{flex-direction:column;gap:0}.p-jugadores .segmento small{color:inherit;font-size:.8125rem;font-weight:550;letter-spacing:0}
+.p-jugadores h1{font-size:clamp(40px,11.4vw,68px);line-height:.96;letter-spacing:-.052em;min-height:1.92em;display:flex;align-items:end;margin-top:4px}
+.p-jugadores .cuantos{font-size:1rem;font-weight:600;min-height:1.5em}.p-jugadores .cuantos:empty{display:none}
+.p-jugadores .cuerpo{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-top:12px}
+/* el hueco de las primeras tarjetas, donde van a quedar */
+.p-jugadores .huecos{display:grid;gap:8px}.p-jugadores .huecos i{height:142px;border-radius:18px;background:var(--panel)}
+.p-jugadores .controles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.p-jugadores .busca{grid-column:1/-1}
+.p-jugadores .controles .campo{position:relative;display:block}.p-jugadores .controles .campo :is(input,select){appearance:none;-webkit-appearance:none;display:block;min-height:44px;height:44px;border-radius:var(--r2);background:var(--panel);font-weight:600;text-overflow:ellipsis}
+.p-jugadores .controles .campo select{padding:0 38px 0 14px;cursor:pointer}.p-jugadores .controles .campo input{padding:0 12px 0 42px}.p-jugadores .controles .campo :is(input,select):hover{border-color:var(--ink)}
+.p-jugadores .controles svg{position:absolute;right:11px;top:12px;width:20px;height:20px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.p-jugadores .busca svg{right:auto;left:13px}
+.p-jugadores .bajas{font-size:.9375rem;color:var(--muted);max-width:68ch}
 .p-jugadores .quita{border:0;background:none;color:var(--teal);font-weight:650;min-height:44px;padding:0 4px}
-.p-jugadores .res{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-/* cada fila es una barra: el color llega hasta lo que decimos nosotros y la rayita es Betano */
+.p-jugadores .res{container-type:inline-size;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+/* la clave de la barra: en celular es lo único que queda de los nombres de las columnas */
+.p-jugadores .cabe{display:flex;padding:0 2px 10px;font-size:.875rem;line-height:1.25;color:var(--muted)}.p-jugadores .cabe>:not(.c-prob){display:none}
+.p-jugadores .c-prob{display:flex;flex-wrap:wrap;gap:4px 18px}.p-jugadores .c-prob>span{display:inline-flex;align-items:center;gap:8px}.p-jugadores .c-prob>span::before{content:"";flex:none;width:20px;height:6px;border-radius:3px;background:var(--c)}.p-jugadores .c-prob>.k-m::before{width:3px;height:14px;border-radius:2px;background:var(--ink)}
 .p-jugadores .filas{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
-.p-jugadores .jug{position:relative;display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:13px 14px;border-radius:18px;overflow:hidden;text-decoration:none;height:100%;
- --lleno:color-mix(in srgb,var(--campo) 30%,var(--panel));background:linear-gradient(90deg,var(--lleno) calc(var(--p)*100%),var(--panel) 0)}
-.p-jugadores .jug:hover{--lleno:color-mix(in srgb,var(--campo) 44%,var(--panel))}.p-jugadores .jug:focus-visible{border-radius:18px}
-.p-jugadores .mal{--lleno:var(--panel2)}.p-jugadores .mal:hover{--lleno:var(--line)}
-.p-jugadores .casa{position:absolute;inset:0 auto 0 calc(var(--m)*100%);width:3px;margin-left:-1px;background:linear-gradient(var(--ink) 9px,transparent 0 calc(100% - 9px),var(--ink) 0)}
-.p-jugadores .jug>:not(.casa){position:relative}
-.p-jugadores .quien{overflow-wrap:anywhere;line-height:1.3}.p-jugadores .quien p{font-weight:600;margin-top:1px}.p-jugadores .quien small{display:block;color:color-mix(in srgb,var(--ink) 74%,var(--panel));margin-top:2px;line-height:1.35}
-.p-jugadores .cifra{text-align:right}.p-jugadores .cifra b{display:block;font-size:29px;line-height:1;font-weight:800;letter-spacing:-.05em}.p-jugadores .cifra span{display:block;font-size:14px;margin-top:6px;white-space:nowrap}.p-jugadores .cifra strong{font-weight:750}
-.p-jugadores .fallo{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;align-items:baseline}
-.p-jugadores .ojo{font-weight:650}.p-jugadores .fallo .ver{color:var(--ink)}.p-jugadores .fallo .ver::before{background:var(--si)}.p-jugadores .fallo .ver.justo::before{background:var(--justo)}.p-jugadores .fallo .ver.no::before{background:var(--no)}
-.p-jugadores .lejos summary{min-height:48px;display:flex;align-items:center;gap:8px;font-weight:650;cursor:pointer;list-style:none}.p-jugadores .lejos summary::-webkit-details-marker{display:none}.p-jugadores .lejos summary::before{content:"+";font-size:22px;line-height:1;width:16px}.p-jugadores .lejos[open] summary::before{content:"−"}
-.p-jugadores .lejos>p{color:var(--muted);max-width:62ch;margin-bottom:14px}
+.p-jugadores .jug{display:grid;grid-template:"cara nom cifra" auto "cara que cifra" auto "cara donde cifra" auto "barra barra barra" auto "precio precio precio" 1fr/44px minmax(0,1fr) auto;column-gap:12px;align-items:start;height:100%;padding:14px 16px 13px;border-radius:18px;background:var(--panel);text-decoration:none;transition:background-color .16s,scale .14s}
+.p-jugadores .jug:hover{background:var(--panel2)}.p-jugadores .jug:active{scale:.985}.p-jugadores .jug:focus-visible{border-radius:18px}
+.p-jugadores .jug>svg{grid-area:cara}.p-jugadores .jug h3{grid-area:nom;overflow-wrap:anywhere}.p-jugadores .que{grid-area:que;font-weight:550;font-size:.9375rem;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.p-jugadores .donde{grid-area:donde;font-size:.875rem;line-height:1.35;color:var(--muted);margin-top:2px}.p-jugadores .ojo{display:block;color:var(--justo);font-weight:600}
+.p-jugadores .cifra{grid-area:cifra;font-size:2.125rem;line-height:.95;font-weight:800;letter-spacing:-.055em;text-align:right}.p-jugadores .cifra i{font-style:normal;font-size:.5em;letter-spacing:0;margin-left:.1em}
+/* lo lleno es lo que decimos nosotros; la rayita, lo que cree Betano */
+.p-jugadores .barra{grid-area:barra;position:relative;height:6px;margin:14px 0 11px;border-radius:3px;background:light-dark(var(--panel2),var(--line))}.p-jugadores .barra i{display:block;width:calc(var(--p)*100%);height:100%;border-radius:inherit;background:var(--c)}
+.p-jugadores .barra s{position:absolute;left:calc(var(--m)*100%);top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--panel)}
+.p-jugadores .precio-f{grid-area:precio;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px;font-size:.875rem;line-height:1.4;letter-spacing:-.005em}.p-jugadores .precio-f b{font-weight:750;font-size:1rem}.p-jugadores .desde>span,.p-jugadores .casa:not(.ver){color:var(--muted)}.p-jugadores .casa:not(.ver) b{color:var(--ink)}
+.p-jugadores .casa.ver{font-weight:600;gap:6px}.p-jugadores .casa em{font-style:normal}
+.p-jugadores .casa em{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.p-jugadores .lejos summary{min-height:44px;display:flex;align-items:center;gap:8px;font-weight:650;cursor:pointer;list-style:none}.p-jugadores .lejos summary::-webkit-details-marker{display:none}.p-jugadores .lejos summary::before{content:"+";font-size:1.375rem;line-height:1;width:16px}.p-jugadores .lejos[open] summary::before{content:"−"}
+.p-jugadores .lejos>p{color:var(--muted);max-width:68ch;margin-bottom:14px}.p-jugadores .cuerpo>.lejos{margin-block:-6px -4px}.p-jugadores .cuerpo>.lejos>p{margin:0 0 8px 24px}
 /* receso */
-.p-jugadores .espera{display:grid;gap:16px;justify-items:start;padding:10px 0}.p-jugadores .espera p{font-size:20px;line-height:1.4;letter-spacing:-.012em;max-width:34em;text-wrap:pretty}
+.p-jugadores .espera{display:grid;gap:16px;justify-items:start;padding:10px 0}.p-jugadores .espera p{font-size:1.25rem;line-height:1.4;letter-spacing:-.012em;max-width:34em;text-wrap:pretty}
 .p-jugadores .seccion{margin-top:12px}.p-jugadores .tours{display:grid;gap:24px}.p-jugadores .tours h3{margin-bottom:6px}
 .p-jugadores .gente a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;text-decoration:none;border-bottom:1px solid var(--line)}.p-jugadores .gente a:hover b{text-decoration:underline;text-underline-offset:4px}.p-jugadores .gente span{color:var(--muted);font-weight:650}
-@media(max-width:369px){.p-jugadores .jug{grid-template-columns:42px minmax(0,1fr) auto;gap:6px 10px;padding:12px}.p-jugadores .camiseta,.p-jugadores .jug .escudo{width:42px;height:42px}.p-jugadores .cifra b{font-size:26px}}
-@media(min-width:700px){.p-jugadores .pregunta{margin:0;border-radius:28px;padding:20px 26px 26px}.p-jugadores .deps{max-width:480px}.p-jugadores h1{min-height:0;max-width:none}
- .p-jugadores .filtros{margin-inline:0;padding-inline:0;flex-wrap:wrap}.p-jugadores .controles{grid-template-columns:1.2fr 1fr 1fr}.p-jugadores .controles .campo:first-child{grid-column:auto}.p-jugadores .tours{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
- .p-jugadores .filas{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.p-jugadores .res>.boton{justify-self:center;width:auto;min-width:260px}}
+@container (min-width:560px){.p-jugadores .filas{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+/* con ancho, una fila por jugador y todo en columnas: los nombres se dicen una vez, arriba */
+@container (min-width:860px){
+ .p-jugadores .tabla{--cols:44px minmax(0,1.1fr) minmax(0,1.15fr) 72px minmax(0,1fr) 92px 92px;padding:0 10px 10px;border-radius:var(--r);background:var(--panel)}.p-jugadores .sin-casa{--cols:44px minmax(0,1.1fr) minmax(0,1.15fr) 72px minmax(0,1.1fr) 92px}
+ .p-jugadores .tabla .filas{grid-template-columns:minmax(0,1fr);gap:0}.p-jugadores .tabla li{border-top:1px solid var(--line)}
+ .p-jugadores .tabla .cabe{display:grid;grid-template-columns:var(--cols);column-gap:16px;align-items:end;padding:16px 12px 12px}.p-jugadores .tabla .cabe>*{display:block}.p-jugadores .tabla .c-nom{grid-column:1/3}.p-jugadores .tabla .c-prob{grid-column:span 2;display:flex;padding-left:22px}.p-jugadores .tabla .k-m::before{margin-inline:8.5px}.p-jugadores .tabla :is(.c-desde,.c-casa){text-align:right}
+ .p-jugadores .tabla .jug{grid-template:"cara nom que cifra barra desde casa" auto "cara donde que cifra barra desde casa" auto/var(--cols);column-gap:16px;align-items:center;padding:11px 12px;border-radius:14px}.p-jugadores .tabla .donde{margin-top:0}.p-jugadores .tabla .que{margin:0}
+ .p-jugadores .tabla .cifra{font-size:1.75rem}.p-jugadores .tabla .barra{margin:0}.p-jugadores .tabla .precio-f{display:contents}.p-jugadores .tabla :is(.desde,.casa){font-size:.875rem;text-align:right}.p-jugadores .tabla .precio-f b{font-size:1.125rem}
+ .p-jugadores .tabla .desde{grid-area:desde}.p-jugadores .tabla .casa{grid-area:casa;justify-self:end}
+ .p-jugadores .tabla :is(.desde,.casa.ver)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+/* y si sobra, el veredicto también en palabras */
+@container (min-width:1080px){.p-jugadores .tabla:not(.sin-casa){--cols:44px minmax(0,1.1fr) minmax(0,1.15fr) 72px minmax(0,1fr) 92px 172px}.p-jugadores .tabla .casa.ver{width:100%}.p-jugadores .tabla .casa em{position:static;width:auto;height:auto;clip-path:none;font-weight:600}.p-jugadores .tabla .casa b{order:1;margin-left:auto}}
+@media(max-width:369px){.p-jugadores .jug{padding-inline:14px;column-gap:10px}}
+@media(min-width:700px){.p-jugadores .pregunta{margin:0;border-radius:28px;padding:20px 26px 24px;grid-template-columns:minmax(0,1fr) auto;align-items:center}.p-jugadores .segmento{max-width:440px}.p-jugadores .cuantos{text-align:right}.p-jugadores h1{grid-row:2;grid-column:1/-1;font-size:clamp(44px,5.4vw,72px);min-height:0;margin-top:8px}
+ .p-jugadores .filtros{margin-inline:0;padding-inline:0;flex-wrap:wrap}.p-jugadores .controles{grid-template-columns:1.2fr 1fr 1fr}.p-jugadores .busca{grid-column:auto}.p-jugadores .tours{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+ .p-jugadores .huecos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.p-jugadores .res>.boton{justify-self:center;width:auto;min-width:260px}}

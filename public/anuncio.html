@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex" />
   <meta name="theme-color" content="#000000" />
   <link rel="icon" href="/icons/icon-192.png" />
-  <!-- Página aparte a propósito: es la única que carga cosas de otra empresa (lib/gate.mjs, AD_CSP). -->
+  <!-- Página aparte a propósito: el anuncio, que es de otra empresa, se abre en #marco, un marco aislado (/anuncio-marco.html). -->
   <script src="/v2/js/entrada.js"></script>
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/v2/css/base.css" />
@@ -16,6 +16,7 @@
 </head>
 <body class="solo-anuncio">
   <header class="arriba"><a class="marca" href="/#gemas" aria-label="Oddsy bet, volver a tus gemas"><span class="aro" aria-hidden="true"></span><span>oddsy <b>bet</b></span></a><a class="vuelve" href="/#gemas">Volver a mis gemas</a></header>
+  <div id="marco" inert></div>
   <main id="anuncio" tabindex="-1"><div class="cargando">Un momento…</div></main>
   <noscript><p class="nota">Esta página necesita JavaScript. <a href="/">Volver a Oddsy</a></p></noscript>
   <script type="module" src="/v2/js/anuncio.js"></script>

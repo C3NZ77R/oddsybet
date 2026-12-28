@@ -27,11 +27,14 @@ const TENIS = { ...base, clave: 'atp-9', id: '9', liga: 'atp', ligaNombre: 'ATP'
 const grupo = (clave, nombre, n) => ({ clave, nombre, n, dicho: 0.65, salio: 0.62, juicio: n < 30 ? 'pocas' : 'cumple' });
 const RESUMEN = { desde: '2026-11-04T12:00:00Z', hasta: '2026-12-26T12:00:00Z', total: grupo('total', 'Total', 1714), deportes: [grupo('futbol', 'Fútbol', 236)], ligas: [grupo('epl', 'Premier League', 65), grupo('nba', 'NBA', 12)] };
 const DATOS = { partidos: { partidos: [A, NBA, B], proximos: { tenis: { inicio: '2027-01-03T05:00:00.000Z', liga: 'wta', ligaNombre: 'WTA', texto: 'Brisbane International', sinHora: true } } }, resumen: RESUMEN };
+// Fuera de temporada: de la Liga BetPlay ya hay fecha, de la ATP solo el torneo, y de las demás, nada. La Libertadores no contesta.
+const PROXIMOS = { colombia: { futbol: { inicio: '2027-01-17T01:00:00.000Z', liga: 'colombia', ligaNombre: 'Liga BetPlay', texto: 'Nacional vs. Millonarios' } }, atp: { tenis: { inicio: '2027-01-03T05:00:00.000Z', liga: 'atp', ligaNombre: 'ATP', texto: 'Brisbane International', sinHora: true } } };
 const pedidos = [];
 const pide = async (u) => {
   const n = u.pathname.split('/').pop(), q = u.searchParams; pedidos.push(n + u.search);
   if (n === 'partido') { const x = { 'epl-1': FICHA, 'atp-9': TENIS, 'epl-7': { ...FICHA, clave: 'epl-7', estado: 'final', local: { ...A.local, puntos: 0 }, visitante: { ...A.visitante, puntos: 2 } } }[`${q.get('liga')}-${q.get('id')}`]; if (!x) throw Object.assign(new Error('No existe'), { status: 404 }); return { cuerpo: { data: x } }; }
-  const d = DATOS[n]; return { cuerpo: { data: n === 'partidos' && q.get('liga') ? { ...d, partidos: d.partidos.filter((p) => p.liga === q.get('liga')) } : d } };
+  const d = DATOS[n], l = q.get('liga'); if (l === 'libertadores') throw new Error('ESPN no responde');
+  return { cuerpo: { data: n === 'partidos' && l ? { partidos: d.partidos.filter((p) => p.liga === l), proximos: PROXIMOS[l] ?? {} } : d } };
 };
 const web = (ruta, o = {}) => rutaWeb(ruta, { pide, now: AHORA, ...o });
 const saca = (html, rx) => rx.exec(html)?.[1];
@@ -95,6 +98,32 @@ test('sitemap: lo fijo y los partidos de estos días, sin repetir, y todo respon
   const { xml } = await web('/sitemap.xml'), us = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]); assert.equal(new Set(us).size, us.length);
   for (const r of ['/', '/pronosticos', '/que-es-oddsybet', '/apuestas-deportivas', '/pronosticos/liga-betplay', rutaPartido(A), rutaPartido(NBA)]) assert.ok(us.includes(D + r), r);
   assert.ok(!mapa({ partidos: [{ ...A, gana: null }] }, AHORA).includes('/partido/')); assert.match(mapa(null, AHORA), /<\/urlset>/);
+  assert.doesNotMatch(xml, /lastmod/); // sin una fecha real, ninguna
+});
+test('sitemap: una liga sin partidos ni próxima fecha no va; si la fuente no contestó, se queda y el mapa no se guarda', async () => {
+  const error = console.error; console.error = () => {}; const x = await web('/sitemap.xml'), caido = await web('/sitemap.xml', { pide: async () => { throw new Error('x'); } }); console.error = error;
+  const va = (m, slug) => m.xml.includes(`<loc>${D}/pronosticos/${slug}</loc>`);
+  assert.ok(!va(x, 'wnba') && !va(x, 'copa-colombia')); for (const s of ['liga-betplay', 'atp', 'premier-league', 'nba', 'copa-libertadores']) assert.ok(va(x, s), s); assert.equal(x.cdn, 60);
+  for (const l of LIGAS) assert.ok(caido.xml.includes(l.ruta), l.id); assert.equal(caido.cdn, 60);
+});
+test('una liga sin partidos: dice cuándo vuelve, con lo ya jugado, y no habla de otra liga', async () => {
+  const l = (await web('/pronosticos/liga-betplay')).html; assert.match(l, /El próximo partido es Nacional vs\. Millonarios, el sábado 16 de enero a las 8:00\u00a0p\.\u00a0m\., hora de Colombia\./); assert.match(l, /¿Cuándo se vuelve a jugar Liga BetPlay\?/); assert.match(saca(l, /name="description" content="([^"]+)"/), /Nacional vs\. Millonarios/);
+  assert.match((await web('/pronosticos/atp')).html, /El próximo torneo es Brisbane International, el domingo 3 de enero\./);
+  const w = (await web('/pronosticos/wnba')).html.replace(/<(nav|footer)[\s\S]*?<\/\1>/g, ''); assert.doesNotMatch(w, /\bNBA\b/); assert.match(w, /no resta las bajas/); assert.match((await web('/pronosticos/nba')).html, /restamos lo que pesan los jugadores que están de baja/);
+  const fin = { ...A, estado: 'final', local: { ...A.local, puntos: 0 }, visitante: { ...A.visitante, puntos: 2 } }, pocos = async (u) => (u.pathname.endsWith('partidos') ? { cuerpo: { data: { partidos: [fin], proximos: {} } } } : pide(u));
+  const j = (await web('/pronosticos/premier-league', { pide: pocos })).html; assert.match(j, /Los que ya se jugaron/); assert.match(j, /Ganó Chelsea 2–0\. Era lo más probable/);
+});
+test('datos del partido para Google: solo lo que se sabe, y sin sede inventada', async () => {
+  const de = async (r, o) => JSON.parse(saca((await web(r, o)).html, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/))['@graph'].find((x) => x['@type'] === 'SportsEvent');
+  const f = await de(rutaPartido(A)); assert.deepEqual([f.name, f.startDate, f.homeTeam, f.awayTeam.name, f.eventStatus], ['Coventry City vs. Atlético <Chelsea>', A.inicio, { '@type': 'SportsTeam', name: 'Coventry City' }, 'Atlético <Chelsea>', 'https://schema.org/EventScheduled']);
+  const t = await de(rutaPartido(TENIS)); assert.deepEqual(t.competitor.map((x) => [x['@type'], x.name]), [['Person', 'Carlos Alcaraz'], ['Person', 'Alexander Zverev']]); assert.ok(!t.homeTeam);
+  const aplazado = await de(rutaPartido(A), { pide: async (u) => (u.pathname.endsWith('/partido') ? { cuerpo: { data: { ...FICHA, estado: 'aplazado' } } } : pide(u)) }); assert.match(aplazado.eventStatus, /EventPostponed/);
+  for (const x of [f, t, aplazado]) assert.ok(!('location' in x) && !('offers' in x));
+});
+test('los colores de estas páginas son los de la app', () => {
+  const de = (css, k) => new RegExp(`--${k}:\\s*(light-dark\\([^)]*\\))`).exec(css)?.[1].replace(/\s/g, ''), app = lee('public/v2/css/base.css'), web = lee('lib/web/estilo.css');
+  for (const k of ['si', 'no']) assert.equal(de(web, k), de(app, k), k);
+  for (const k of ['futbol', 'basket', 'tenis']) assert.equal(new RegExp(`\\.${k} \\{[^}]*--c: (light-dark\\([^)]*\\))`).exec(web)?.[1].replace(/\s/g, ''), de(app, k), k);
 });
 
 test('robots, llms y portada: abiertos a los buscadores, con el mapa del sitio y el nombre bien puesto', async () => {

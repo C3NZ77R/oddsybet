@@ -2,7 +2,7 @@
 // arriba mientras escribe. Rutas: #entrar, -crear(-2…4), -datos(-2…), -revisa, -olvide, -nueva, -listo, -confirmado,
 // -confirmado-otro, -error-google, -error-enlace. La clave solo vive en memoria: nunca se guarda ni se escribe en consola.
 // Los campos, el recorte de la foto y los dibujos para elegir también los usa cuenta.js.
-import { h, crudo, hoja, brindis, noCargo, cancha, diaISO, ahora, num } from '../base.js';
+import { h, crudo, hoja, brindis, cancha, diaISO, ahora, num, repinta, sinRed, LIMITE_MS } from '../base.js';
 import { sesion, auth, manda, trae, tomaVolver } from '../sesion.js';
 import { AVATARES, avatar, dibujo } from '../avatares.js';
 
@@ -55,7 +55,10 @@ export const deQuienEs = (correo) => h`<input class="solo-lector" type="email" a
 // Mensaje bajo un campo: tono 'mal' | 'bien' | ''. Sin texto vuelve la ayuda. Devuelve false para encadenar en las revisiones.
 export function di(caja, n, texto = '', tono = 'mal', foco = tono === 'mal') {
   const c = caja.querySelector(`[data-campo="${n}"]`); if (!c) return false;
-  const d = c.querySelector('.dice'), i = c.querySelector('input'), mal = Boolean(texto) && tono === 'mal'; d.textContent = texto || d.dataset.ayuda; c.dataset.tono = texto ? tono : '';
+  const d = c.querySelector('.dice'), i = c.querySelector('input'), mal = Boolean(texto) && tono === 'mal'; c.dataset.tono = texto ? tono : '';
+  // Un error se dice en voz alta aunque el foco ya estuviera en ese campo, y también si es el mismo de antes: primero la alerta vacía y después el texto.
+  if (mal && !d.hasAttribute('aria-live')) { d.setAttribute('role', 'alert'); d.textContent = ''; } else d.removeAttribute('role');
+  d.textContent = texto || d.dataset.ayuda;
   for (const x of c.querySelectorAll('input')) if (mal) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid');
   if (foco && mal) i.focus(); return false;
 }
@@ -69,14 +72,14 @@ export function cuida(caja, { correo = () => '' } = {}) {
 }
 // Mientras responde el servidor: botón ocupado y sin dobles envíos.
 export async function ocupado(boton, texto, fn) {
-  if (boton.disabled) return undefined; const antes = boton.innerHTML; boton.disabled = true; boton.setAttribute('aria-busy', 'true'); boton.textContent = texto;
-  try { return await fn(); } finally { if (boton.isConnected) { boton.disabled = false; boton.removeAttribute('aria-busy'); boton.innerHTML = antes; } }
+  if (boton.disabled) return undefined; const antes = boton.innerHTML, tenia = document.activeElement === boton; boton.disabled = true; boton.setAttribute('aria-busy', 'true'); boton.textContent = texto;
+  try { return await fn(); } finally { if (boton.isConnected) { boton.disabled = false; boton.removeAttribute('aria-busy'); boton.innerHTML = antes; if (tenia && (document.activeElement ?? document.body).matches('body,dialog')) boton.focus({ preventScroll: true }); } } // apagado suelta el foco: si nadie más lo tomó, vuelve
 }
 
 // ── nombre, apodo y usuario ──
 export const camposQuien = (x) => h`${campo({ n: 'nombre', etiqueta: 'Nombre', valor: x.nombre, ayuda: 'Solo lo ves tú.', autocomplete: 'given-name', autocapitalize: 'words', maxlength: 40, enterkeyhint: 'next' })}
   ${campo({ n: 'apodo', etiqueta: 'Apodo', valor: x.apodo, ayuda: 'Así te ven los demás.', autocomplete: 'nickname', autocapitalize: 'words', maxlength: 24, enterkeyhint: 'next' })}
-  ${campo({ n: 'usuario', etiqueta: 'Usuario', valor: x.usuario, antes: '@', vivo: true, ayuda: 'Letras, números y guion bajo. Es único.', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 20, enterkeyhint: 'go' })}<div class="sugiere" role="group" aria-label="Usuarios libres" hidden></div>`;
+  ${campo({ n: 'usuario', etiqueta: 'Usuario', valor: x.usuario, antes: '@', vivo: true, ayuda: 'Único y sin espacios.', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: 20, enterkeyhint: 'go' })}<div class="sugiere" role="group" aria-label="Usuarios libres" hidden></div>`;
 const vistos = new Map(); // usuario → lo que dijo el servidor, para no preguntar dos veces
 async function pregunta(u) {
   if (!vistos.has(u)) { const r = await trae(`usuario-libre?u=${encodeURIComponent(u)}`); vistos.set(u, r); if (vistos.size > 60) vistos.delete(vistos.keys().next().value); }
@@ -146,16 +149,21 @@ async function comprime(c) {
   }
   throw new Error('No pudimos preparar esa foto. Prueba con otra.');
 }
-// Recorte cuadrado (se ve en el círculo): arrastrar o flechas para mover; dos dedos, rueda, barra o + y − para acercar.
+const RUMBOS = [['izquierda', 1, 0, 'M19 12H5M11 6l-6 6 6 6'], ['arriba', 0, 1, 'M12 19V5M6 11l6-6 6 6'], ['abajo', 0, -1, 'M12 5v14M6 13l6 6 6-6'], ['derecha', -1, 0, 'M5 12h14M13 6l6 6-6 6']]; // hacia dónde se corre la foto
+// Recorte cuadrado (se ve en el círculo): arrastrar, los cuatro botones o las flechas para mover; dos dedos, rueda, barra o + y − para acercar.
 function recorta(img) {
   return new Promise((fin) => {
     const d = hoja('Acomoda tu foto', h`<div class="p-entrar-caja p-entrar-foto"><div class="marco" tabindex="0" role="group" aria-label="Tu foto. Muévela con las flechas; acércala o aléjala con más y menos."><canvas></canvas></div>
+      <div class="mueve" role="group" aria-label="Mover la foto">${RUMBOS.map(([n, x, y, t]) => h`<button type="button" class="ico" data-mueve="${x},${y}" aria-label="Mover la foto hacia ${/^a/.test(n) ? n : `la ${n}`}">${I(t)}</button>`)}</div>
       <label class="zoom"><span>Acercar</span><input type="range" min="100" max="500" value="100"></label><button type="button" class="boton ancho" data-usa>Usar esta foto</button><p class="nota">Se guarda en pequeño y sin la ubicación ni otros datos que trae la cámara.</p></div>`);
     const marco = d.querySelector('.marco'), lienzo = marco.querySelector('canvas'), barra = d.querySelector('input'), usa = d.querySelector('[data-usa]'), dedos = new Map(), ctx = lienzo.getContext('2d');
     const corto = Math.min(img.width, img.height); let z = 1, cx = img.width / 2, cy = img.height / 2, lado = 0, listo = null;
     const mitad = () => corto / z / 2, porPx = () => (mitad() * 2) / (lado || 1);
     const dibuja = (c, x, n) => { const m = mitad(); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.drawImage(img, cx - m, cy - m, m * 2, m * 2, 0, 0, n, n); };
-    const pinta = () => { const m = mitad(); cx = Math.min(img.width - m, Math.max(m, cx)); cy = Math.min(img.height - m, Math.max(m, cy)); if (lienzo.width) dibuja(lienzo, ctx, lienzo.width); barra.value = Math.round(z * 100); };
+    const tope = (v, largo) => Math.min(largo - mitad(), Math.max(mitad(), v));
+    const pinta = () => { cx = tope(cx, img.width); cy = tope(cy, img.height); if (lienzo.width) dibuja(lienzo, ctx, lienzo.width); barra.value = Math.round(z * 100);
+      for (const x of d.querySelectorAll('[data-mueve]')) { const [dx, dy] = x.dataset.mueve.split(',').map(Number); x.setAttribute('aria-disabled', Math.abs(tope(cx + dx, img.width) - cx) + Math.abs(tope(cy + dy, img.height) - cy) < 0.01); } }; // hacia allá ya no hay más foto
+    const mueve = (dx, dy, k) => { cx += dx * mitad() * k; cy += dy * mitad() * k; pinta(); };
     const acerca = (nz, px = lado / 2, py = lado / 2) => { nz = Math.min(5, Math.max(1, nz)); const antes = porPx(); z = nz; const k = antes - porPx(); cx += (px - lado / 2) * k; cy += (py - lado / 2) * k; pinta(); }; // lo que está bajo el dedo se queda ahí
     const mide = () => { lado = marco.clientWidth; const n = Math.round(lado * Math.min(3, devicePixelRatio || 1)); if (n && n !== lienzo.width) { lienzo.width = lienzo.height = n; } pinta(); };
     const ro = new ResizeObserver(mide); ro.observe(marco);
@@ -168,17 +176,18 @@ function recorta(img) {
     for (const t of ['pointerup', 'pointercancel']) marco.addEventListener(t, (e) => dedos.delete(e.pointerId));
     marco.addEventListener('wheel', (e) => { e.preventDefault(); const r = marco.getBoundingClientRect(); acerca(z * Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     marco.addEventListener('keydown', (e) => {
-      const p = mitad() * 0.12, m = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[e.key], a = { '+': 1.12, '=': 1.12, '-': 1 / 1.12 }[e.key];
-      if (!m && !a) return; e.preventDefault(); if (a) acerca(z * a); else { cx += m[0]; cy += m[1]; pinta(); }
+      const m = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], a = { '+': 1.12, '=': 1.12, '-': 1 / 1.12 }[e.key]; // la foto se corre hacia donde dice la flecha, igual que al arrastrarla
+      if (!m && !a) return; e.preventDefault(); if (a) acerca(z * a); else mueve(...m, 0.12);
     });
+    d.querySelector('.mueve').addEventListener('click', (e) => { const x = e.target.closest('[data-mueve]'); if (x) mueve(...x.dataset.mueve.split(',').map(Number), 0.2); });
     barra.addEventListener('input', () => acerca(barra.value / 100));
-    usa.addEventListener('click', () => ocupado(usa, 'Preparando…', async () => { try { const c = document.createElement('canvas'); c.width = c.height = LADO; dibuja(c, c.getContext('2d'), LADO); listo = await comprime(c); d.close(); } catch (e) { brindis(e.message); } }));
+    usa.addEventListener('click', () => ocupado(usa, 'Preparando…', async () => { try { const c = document.createElement('canvas'); c.width = c.height = LADO; dibuja(c, c.getContext('2d'), LADO); listo = await comprime(c); d.close(); } catch (e) { brindis(e.message, { mal: true }); } }));
     d.addEventListener('close', () => { ro.disconnect(); fin(listo); }); marco.focus({ preventScroll: true });
   });
 }
 // Abre la cámara o los archivos, deja recortar y devuelve la foto lista (data:image/webp;base64,…) o null si se arrepintió.
 export async function pideFoto(tomar = false) {
-  try { const f = await eligeArchivo(tomar); return f ? await recorta(await abreFoto(f)) : null; } catch (e) { brindis(e.message); return null; }
+  try { const f = await eligeArchivo(tomar); return f ? await recorta(await abreFoto(f)) : null; } catch (e) { brindis(e.message, { mal: true }); return null; }
 }
 
 // ── lo que va escribiendo ── vive en memoria; en esta pestaña se guarda todo menos la clave, por si se recarga.
@@ -192,13 +201,13 @@ const dejaFoto = () => { try { if (b.foto) localStorage.setItem(FOTO, JSON.strin
 async function subeFoto(correo) {
   let x = null; try { x = JSON.parse(localStorage.getItem(FOTO) || 'null'); } catch { /* sin almacenamiento */ }
   const imagen = b.foto ?? (x?.para === correo && Date.now() - x.t < 3 * 864e5 ? x.imagen : null);
-  if (!imagen) return; try { await manda('foto', { imagen }); await sesion.carga({ fresco: true }); } catch { brindis('Tu foto no subió. Ponla desde tu cuenta.'); }
+  if (!imagen) return; try { await manda('foto', { imagen }); await sesion.carga({ fresco: true }); } catch { brindis('Tu foto no subió. Ponla desde tu cuenta.', { mal: true }); }
   try { localStorage.removeItem(FOTO); } catch { /* igual */ }
 }
 
 // ── armazón: a pantalla completa, como la bienvenida ──
 let conf = null; // { google, correo }: qué formas de entrar están prendidas
-const configura = () => (conf ??= fetch('/api/auth/config', { cache: 'no-store' }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'Las cuentas no están disponibles ahora.'), { status: r.status }); return d; }, () => { throw Object.assign(new Error('Sin conexión. Revisa tu internet e intenta de nuevo.'), { red: true }); }).catch((e) => { conf = null; throw e; }));
+const configura = () => (conf ??= fetch('/api/auth/config', { cache: 'no-store', signal: AbortSignal.timeout(LIMITE_MS) }).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || 'Las cuentas no están disponibles ahora.'), { status: r.status }); return d; }, (e) => { throw sinRed(e); }).catch((e) => { conf = null; throw e; }));
 const LETRA_G = crudo('<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>');
 export const botonGoogle = h`<a class="google" href="/api/auth/google">${LETRA_G}<span>Continuar con Google</span></a>`;
 const O_CORREO = h`<p class="o"><span>o con tu correo</span></p>`;
@@ -227,19 +236,19 @@ const avisa = (f, texto = '') => { const a = f.querySelector('[data-aviso]'); a.
 const enfoca = (i) => { if (i && conRaton()) setTimeout(() => { if (i.isConnected) i.focus({ preventScroll: true }); }, 30); };
 
 // ── ya entró: completar, celebrar o volver a donde iba ──
+const sigueAqui = () => /^#entrar/.test(location.hash); // si se fue mientras contestaba el servidor, no se le devuelve a la fuerza
 async function adentro(el, ctx, { nueva = false } = {}) {
   const y = await sesion.carga({ fresco: true });
-  if (!y) { location.replace('#entrar'); return undefined; }
-  if (!y.completo) { location.replace('#entrar-datos'); return undefined; }
+  if (!y?.completo) { if (sigueAqui()) location.replace(y ? '#entrar-datos' : '#entrar'); return undefined; }
   ctx.estado.set('mayor', true); // su fecha de nacimiento ya lo dice: no se pregunta otra vez
-  const f = subeFoto(y.correo); if (nueva) { await f; const s = fiesta(el, sesion.yo ?? y); olvida(); return s; }
-  olvida(); brindis(`Hola, ${y.apodo || y.nombre}`); location.replace(tomaVolver()); return undefined;
+  const f = subeFoto(y.correo); if (nueva) { await f; const s = sigueAqui() ? fiesta(el, sesion.yo ?? y) : undefined; olvida(); return s; }
+  olvida(); brindis(`Hola, ${y.apodo || y.nombre}`); if (sigueAqui()) location.replace(tomaVolver()); return undefined;
 }
 function fiesta(el, y) {
   const d = dibujo(y.avatar), g = y.gemas ?? {}, saldo = Number(g.saldo ?? 0), hay = g.infinitas || saldo > 0;
   el.innerHTML = h`<div class="ent fiesta" style="--fondo:${d.fondo};--tinta:${d.tinta}"><div class="fondo">${cancha(d.deporte)}</div><div class="lluvia" aria-hidden="true"></div>
     <div class="centro"><div class="emblema ${y.foto ? 'con-foto' : ''}">${avatar(y, 320)}</div><h1 tabindex="-1">Listo, ${y.apodo || y.nombre}</h1>
-    ${hay ? h`<p class="total num" aria-label="${g.infinitas ? 'Gemas infinitas' : `${saldo} gemas`}">${crudo(GEMA)}<b aria-hidden="true">${g.infinitas ? '∞' : num(saldo)}</b></p><p class="que">${g.infinitas ? 'Tu cuenta es de Creador: tienes todo abierto.' : 'Con estas gemas empiezas. Sirven para abrir la jugada estrella.'}</p>` : h`<p class="que">Tu cuenta quedó abierta. Predice quién gana y arma tu racha.</p>`}</div>
+    ${hay ? h`<p class="total num">${crudo(GEMA)}<b aria-hidden="true">${g.infinitas ? '∞' : num(saldo)}</b><span class="solo-lector">${g.infinitas ? 'Gemas infinitas' : `${num(saldo)} ${saldo === 1 ? 'gema' : 'gemas'}`}</span></p><p class="que">${g.infinitas ? 'Tu cuenta es de Creador: tienes todo abierto.' : 'Con estas gemas empiezas. Sirven para abrir la jugada estrella.'}</p>` : h`<p class="que">Tu cuenta quedó abierta. Predice quién gana y arma tu racha.</p>`}</div>
     <div class="pies"><button type="button" class="boton ancho" data-vamos>Vamos</button>${hay && !g.infinitas ? h`<a class="mas-g" href="#gemas">Cómo funcionan las gemas</a>` : ''}</div></div>`;
   const q = (s) => el.querySelector(s), vamos = q('[data-vamos]'); vamos.addEventListener('click', () => location.replace(tomaVolver())); setTimeout(() => (conRaton() ? vamos : q('h1')).focus({ preventScroll: true }), 40);
   if (hay) { const n = quieto() ? 0 : 18, caja = q('.lluvia'), W = Math.max(innerWidth, innerHeight);
@@ -251,7 +260,7 @@ function fiesta(el, y) {
 
 // ── pasos para crear la cuenta o completar el perfil ──
 const PASOS = {
-  clave: { titulo: 'Crea tu cuenta', html: (c) => h`<h1>Crea tu cuenta</h1>${c.google ? h`${botonGoogle}${O_CORREO}` : ''}${campoCorreo(b.correo)}${campoClave({ nueva: true, valor: b.clave })}<p class="al-pie">¿Ya tienes cuenta? <a href="#entrar">Entra</a></p>`,
+  clave: { titulo: 'Crea tu cuenta', html: (c) => h`<h1>Crea tu cuenta</h1><p class="cuento">Gratis y solo para mayores de 18 años.</p>${c.google ? h`${botonGoogle}${O_CORREO}` : ''}${campoCorreo(b.correo)}${campoClave({ nueva: true, valor: b.clave })}<p class="al-pie">¿Ya tienes cuenta? <a href="#entrar">Entra</a></p>`,
     lee(f) { const correo = f.correo.value.trim().toLowerCase(), clave = f.clave.value, r = revisaClave(clave, correo); guarda({ correo, clave }); if (!CORREO.test(correo)) return di(f, 'correo', correo ? 'Revisa el correo: algo no cuadra.' : 'Escribe tu correo.'); return r.ok || di(f, 'clave', clave ? r.texto : 'Escribe una clave.'); },
     listo: () => CORREO.test(b.correo) && revisaClave(b.clave, b.correo).ok },
   quien: { titulo: '¿Cómo te dicen?', html: () => h`<h1>¿Cómo te dicen?</h1>${camposQuien(b)}`,
@@ -274,11 +283,11 @@ const PASOS = {
       if (!y?.nacimiento) { const r = leeFecha(f.d.value, f.m.value, f.a.value); if (r.estado !== 'ok') { di(f, 'fecha', r.estado === 'falta' ? 'Escribe el día, el mes y el año.' : r.texto, r.estado === 'menor' ? 'menor' : 'mal', false); (f.d.value ? f.m.value ? f.a : f.m : f.d).focus(); return false; } }
       return ['terminos', 'privacidad'].every((n) => f[n].checked || di(f, n, 'Hace falta para abrir tu cuenta.'));
     }, listo: (y) => (y?.nacimiento || leeFecha(b.d, b.m, b.a).estado === 'ok') && b.terminos && b.privacidad },
-  imagen: { titulo: 'Elige tu imagen', html: () => h`<h1>Elige tu imagen</h1><div data-caras>${caras(b)}</div><p class="nota">Tu foto solo la ves tú. En la tabla de rachas sale el dibujo.</p>`,
+  imagen: { titulo: 'Elige tu imagen', html: () => h`<h1>Elige tu imagen</h1><div data-caras>${caras(b)}</div><p class="nota">Tu foto solo la ves tú. En la Tabla de la gente sale el dibujo.</p>`,
     vive(paso, f, ent) {
       const caja = paso.querySelector('[data-caras]');
-      caja.addEventListener('change', (e) => { if (e.target.name === 'avatar') { const habia = b.foto; guarda({ avatar: e.target.value, foto: null }); pintaFicha(ent, b); if (habia) { caja.innerHTML = caras(b); caja.querySelector(':checked').focus(); } } });
-      caja.addEventListener('click', async (e) => { const x = e.target.closest('[data-foto]')?.dataset.foto; if (!x) return; const foto = x === 'quitar' ? null : await pideFoto(x === 'tomar'); if (x !== 'quitar' && !foto) return; guarda({ foto }); if (!caja.isConnected) return; caja.innerHTML = caras(b); pintaFicha(ent, b); });
+      caja.addEventListener('change', (e) => { if (e.target.name === 'avatar') { const habia = b.foto; guarda({ avatar: e.target.value, foto: null }); pintaFicha(ent, b); if (habia) repinta(caja, caras(b)); } });
+      caja.addEventListener('click', async (e) => { const x = e.target.closest('[data-foto]')?.dataset.foto; if (!x) return; const foto = x === 'quitar' ? null : await pideFoto(x === 'tomar'); if (x !== 'quitar' && !foto) return; guarda({ foto }); if (!caja.isConnected) return; repinta(caja, caras(b)); pintaFicha(ent, b); });
     }, lee: () => true, listo: () => true },
 };
 // Un rechazo del servidor vuelve al paso y al campo que toca, con lo demás intacto.
@@ -312,7 +321,7 @@ function asistente(el, ctx, c, { modo, lista, y = null, pide }) {
         if (modo === 'crear') { const r = await auth('signup', { email: b.correo, password: b.clave, ...datos }); if (r.confirm) { dejaFoto(); location.hash = '#entrar-revisa'; return; } } else await auth('profile', datos);
         await adentro(el, ctx, { nueva: true });
       } catch (x) {
-        const d = CAMPO[x.datos?.campo], n = d ? lista.indexOf(d[0]) : -1; vistos.clear(); if (x.code === 'sesion') { location.replace('#entrar'); brindis(x.message); return; }
+        const d = CAMPO[x.datos?.campo], n = d ? lista.indexOf(d[0]) : -1; vistos.clear(); if (x.code === 'sesion') { location.replace('#entrar'); brindis(x.message, { mal: true }); return; }
         if (n >= 0) { if (n !== i) ve(n, false); di(f, d[1], x.message); } else avisa(f, x.message);
       }
     }).then(() => { if (sigue.isConnected && paso) { sigue.textContent = i < lista.length - 1 ? 'Seguir' : modo === 'crear' ? 'Crear mi cuenta' : 'Listo'; sigue.disabled = lista[i] === 'edad' && !y?.nacimiento && leeFecha(b.d, b.m, b.a).estado === 'menor'; } });
@@ -332,8 +341,8 @@ function reenvia(boton, ruta, cuerpo, f, desde = 0) {
 }
 const VISTAS = {
   async entrar(el, ctx, c, { aviso = '', titulo = 'Entra a Oddsy' } = {}) {
-    const { f } = arma(el, 'mural', rollo(h`<h1>${titulo}</h1>${aviso ? h`<p class="cuento">${aviso}</p>` : ''}${c.google ? h`${botonGoogle}${c.correo ? O_CORREO : ''}` : ''}${c.correo ? h`${campoCorreo(b.correo)}${campoClave()}<a class="olvide" href="#entrar-olvide">Olvidé mi clave</a><button type="submit" class="boton ancho">Entrar</button>` : ''}
-      ${c.correo ? h`<p class="al-pie">¿Primera vez aquí? <a href="#entrar-crear">Crea tu cuenta</a></p>` : ''}<p class="nota">${c.correo ? '' : 'Si es tu primera vez, con eso creas tu cuenta. '}Solo para mayores de 18 años.</p>`));
+    const { f } = arma(el, 'mural', rollo(h`<h1>${titulo}</h1><p class="cuento">${aviso || 'Gratis y solo para mayores de 18 años.'}${c.correo ? '' : ' Si es tu primera vez, con eso creas tu cuenta.'}</p>${c.google ? h`${botonGoogle}${c.correo ? O_CORREO : ''}` : ''}${c.correo ? h`${campoCorreo(b.correo)}${campoClave()}<a class="olvide" href="#entrar-olvide">Olvidé mi clave</a><button type="submit" class="boton ancho">Entrar</button>` : ''}
+      ${c.correo ? h`<a class="boton linea ancho" href="#entrar-crear">Crear cuenta gratis</a>` : ''}${aviso ? h`<p class="nota">Solo para mayores de 18 años.</p>` : ''}`));
     enfoca(f.correo && (f.correo.value ? f.clave : f.correo));
     f.addEventListener('submit', (e) => {
       e.preventDefault(); if (!f.correo) return; avisa(f); f.clave.type = 'password'; const correo = f.correo.value.trim().toLowerCase(), clave = f.clave.value; b.correo = correo;
@@ -343,7 +352,7 @@ const VISTAS = {
   },
   crear: (el, ctx, c, { n }) => asistente(el, ctx, c, { modo: 'crear', lista: ['clave', 'quien', 'edad', 'imagen'], pide: n }),
   async datos(el, ctx, c, { n }) {
-    const y = sesion.yo; if (!y) { location.replace('#entrar'); return undefined; } if (y.completo) { location.replace('#cuenta'); return undefined; }
+    const y = sesion.yo ?? await sesion.carga({ fresco: true }); if (!y) { location.replace('#entrar'); return undefined; } if (y.completo) { location.replace('#cuenta'); return undefined; } // sin red lanza y sale «Reintentar»: no se le dice que entre a quien ya entró
     if (b.correo && b.correo !== y.correo) olvida(); // lo que quedó escrito era de otra persona
     const falta = new Set(y.falta ?? []), tiene = (...x) => x.some((v) => falta.has(v)), nombre = b.nombre || y.nombre || '', apodo = b.apodo || y.apodo || nombre.split(' ')[0].slice(0, 24);
     guarda({ correo: y.correo, nombre, apodo, usuario: b.usuario || y.username || comoUsuario(apodo), ...(y.username && y.avatar && { avatar: y.avatar }) });
@@ -393,19 +402,19 @@ const parte = (param = '') => { const m = param.match(/^(crear|datos)-(\d)$/), v
 export default {
   titulo: (param) => TITULO[parte(param).v] ?? 'Entrar',
   async render(el, ctx) {
-    const { v, n } = parte(ctx.param), fuera = [...document.querySelectorAll('.arriba,.nav,.marca-lado,.pie')];
-    fuera.forEach((x) => { x.inert = true; }); // esta pantalla tapa el armazón: que tampoco se llegue con el teclado
+    const { v, n } = parte(ctx.param); let fuera = [];
+    const tapa = () => { fuera = [...document.querySelectorAll('.arriba,.nav,.marca-lado,.pie')]; fuera.forEach((x) => { x.inert = true; }); }; // esta pantalla tapa el armazón: que tampoco se llegue con el teclado. Solo cuando ya hay algo que mostrar: mientras espera, la barra sigue sirviendo
     // La caja ocupa lo que deja ver el teclado del celular: el botón de seguir queda siempre a la mano.
     const vv = globalThis.visualViewport, mide = () => { const e = el.querySelector('.ent'); if (!e || !vv || vv.scale > 1.01) return; e.style.setProperty('--alto', `${Math.round(vv.height)}px`); e.style.setProperty('--sube', `${Math.round(vv.offsetTop)}px`); e.classList.toggle('teclado', vv.height < 520); };
     vv?.addEventListener('resize', mide); vv?.addEventListener('scroll', mide); const ojo = new MutationObserver(mide); ojo.observe(el, { childList: true });
     const cierra = () => { fuera.forEach((x) => { x.inert = false; }); vv?.removeEventListener('resize', mide); vv?.removeEventListener('scroll', mide); ojo.disconnect(); };
     try {
-      let c; const y = await sesion.carga(); // con la sesión abierta, entrar o crear no tienen sentido
+      let c; const y = await sesion.carga(); if (!sigueAqui()) return cierra; // con la sesión abierta, entrar o crear no tienen sentido
       if (y && ['entrar', 'crear', 'revisa', 'olvide', 'error-google', 'error-enlace', 'confirmado-otro'].includes(v)) { location.replace(y.completo ? '#cuenta' : '#entrar-datos'); return cierra; }
       try { c = await configura(); if (!c.google && !c.correo) throw Object.assign(new Error('Las cuentas no están disponibles ahora.'), { status: 503 }); } catch (e) {
-        const { f } = arma(el, 'mural', rollo(h`<h1>Ahora no se puede entrar</h1><p class="cuento">${e.message}${e.red ? '' : ' Mientras tanto, puedes ver las jugadas sin cuenta.'}</p><button type="submit" class="boton ancho">Reintentar</button><a class="boton suave ancho" href="#hoy">Ver las jugadas de hoy</a>`)); f.addEventListener('submit', (x) => { x.preventDefault(); dispatchEvent(new HashChangeEvent('hashchange')); }); mide(); return cierra;
+        if (!sigueAqui()) return cierra; tapa(); const { f } = arma(el, 'mural', rollo(h`<h1>Ahora no se puede entrar</h1><p class="cuento">${e.message}${e.red ? '' : ' Mientras tanto, puedes ver las jugadas sin cuenta.'}</p><button type="submit" class="boton ancho">Reintentar</button><a class="boton suave ancho" href="#hoy">Ver las jugadas de hoy</a>`)); f.addEventListener('submit', (x) => { x.preventDefault(); dispatchEvent(new HashChangeEvent('hashchange')); }); mide(); return cierra;
       }
-      const s = await VISTAS[!c.correo && ['crear', 'revisa', 'olvide', 'error-enlace'].includes(v) ? 'entrar' : v](el, ctx, c, { n }); mide(); return () => { cierra(); if (typeof s === 'function') s(); };
+      if (!sigueAqui()) return cierra; tapa(); const s = await VISTAS[!c.correo && ['crear', 'revisa', 'olvide', 'error-enlace'].includes(v) ? 'entrar' : v](el, ctx, c, { n }); mide(); return () => { cierra(); if (typeof s === 'function') s(); };
     } catch (e) { cierra(); throw e; }
   },
 };

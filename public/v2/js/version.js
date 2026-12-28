@@ -20,7 +20,8 @@ function versiones() {
   const teniaControl = Boolean(sw().controller); let recargando = false; // la primera instalación también cambia de controlador: ahí no se recarga
   let callada = false;
   sw().addEventListener('controllerchange', () => { if (teniaControl && !callada && !recargando) { recargando = true; location.reload(); } });
-  sw().getRegistration().then(async (reg) => {
+  // La primera vez todavía no hay registro: entrada.js lo hace después de cargar la página.
+  sw().getRegistration().then((reg) => reg ?? self.oddsyRegistro).then(async (reg) => {
     if (!reg) return;
     // Quien venía de la app anterior: su service worker («oddsy-api» es su caché) pidió esta página a la red, así que ya es la
     // nueva completa. El relevo entra sin preguntar y sin recargar.

@@ -1,8 +1,8 @@
 // Un video corto a pantalla completa: se ve entero la primera vez (se puede pausar y devolver, no adelantar), al final una
 // pregunta y las gemas. El tiempo y las gemas los decide el servidor; aquí se guarda por dónde iba la persona.
 import { h, num, diaISO, ahora, brindis, DEPORTE } from '../base.js';
-import { trae, manda, exige } from '../sesion.js';
-import { gema, mas, carasDe, camino, dura, sumaGemas, cuentaA, quieto, gemasTexto, empezo, tapada, CARAS } from '../gemas.js';
+import { trae, manda, recuerdaVolver } from '../sesion.js';
+import { gema, mas, carasDe, camino, dura, sumaGemas, cuentaA, quieto, gemasTexto, empezo, tapada, sepaQuien, CARAS } from '../gemas.js';
 
 const K = 'oddsy2.video', leeK = () => { try { return JSON.parse(localStorage.getItem(K)); } catch { return null; } };
 const I = { x: '<path d="M6 6l12 12M18 6 6 18"/>', otra: '<path d="M5 5v5h5M5.600 10A7.500 7.500 0 1 1 4.500 14"/>', pausa: '<path d="M9 6v12M15 6v12"/>', sigue: '<path d="M8 5.500v13l11-6.500Z" fill="currentColor"/>', leer: '<path d="M5 7h14M5 12h14M5 17h8"/>', suena: '<path d="M4 10v4h3.500L12 18V6L7.500 10ZM15.500 9.500a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10"/>', calla: '<path d="M4 10v4h3.500L12 18V6L7.500 10ZM16 10l4.500 4.500M20.500 10 16 14.500"/>' };
@@ -12,7 +12,7 @@ const ahorra = () => { const c = navigator.connection; return Boolean(c?.saveDat
 export default {
   titulo: 'Video',
   async render(el, { param, sesion, ir }) {
-    await sesion.carga();
+    await sepaQuien(); // sin red lanza: decirle «entra para ganar gemas» a quien ya entró sería falso
     const id = /^[a-z0-9-]{3,40}$/.test(param) ? param : '';
     let d = null; if (sesion.lista) d = await trae('gemas').catch((e) => { if (e.code === 'sesion') return null; throw e; });
     // Sin cuenta también se puede ver: solo que no hay pregunta ni gemas.
@@ -24,8 +24,8 @@ export default {
     const gana = d && !v.visto && d.hoy.videos < d.hoy.tope; let libre = !d || v.visto, vivo = true, fase = 'video', volvera = false, avisoT = 0, regT = 0, guardado = 0, roto = 0, recarga = false; // roto: 1 la red, 2 el archivo
     const E = d ? trae('estrellas').catch(() => null) : null;
     el.innerHTML = h`<dialog class="reproductor dep-${v.deporte}" aria-labelledby="v-titulo">
-      <header class="r-arriba"><input class="r-barra" type="range" min="0" max="${v.segundos || 1}" step="0.1" value="0" aria-label="Avance del video"><button type="button" class="ico" data-salir aria-label="Salir del video"></button><p>${DEPORTE[v.deporte]}</p>${d ? h`<span class="r-saldo" aria-label="Tus gemas">${gema({ t: 22 })}<b class="num">${d.infinitas ? '∞' : num(d.saldo)}</b></span>` : ''}</header>
-      <div class="r-lado"><h1 id="v-titulo">${v.titulo}</h1><p>${!d ? 'Entra para ganar gemas con los videos.' : v.visto ? 'Las gemas de este video ya las sumaste hoy.' : gana ? h`Míralo completo, responde una pregunta y suma ${mas(d.premios.video)}` : `Hoy ya sumaste con ${d.hoy.tope} videos. Este es por gusto.`}</p></div>
+      <header class="r-arriba"><input class="r-barra" type="range" min="0" max="${v.segundos || 1}" step="0.1" value="0" aria-label="Avance del video"><button type="button" class="ico" data-salir aria-label="Salir del video"></button><p>${DEPORTE[v.deporte]}</p>${d ? h`<span class="r-saldo"><span class="solo-lector">Tus gemas: </span>${gema({ t: 22 })}<b class="num">${d.infinitas ? '∞' : num(d.saldo)}</b></span>` : ''}</header>
+      <div class="r-lado"><h1 id="v-titulo">${v.titulo}</h1><p>${!d ? sesion.entro ? 'Termina tu perfil para ganar gemas con los videos.' : 'Entra para ganar gemas con los videos.' : v.visto ? 'Las gemas de este video ya las sumaste hoy.' : gana ? h`Míralo completo, responde una pregunta y suma ${mas(d.premios.video)}` : `Hoy ya sumaste con ${d.hoy.tope} videos. Este es por gusto.`}</p></div>
       <div class="r-escena"><video playsinline webkit-playsinline disablepictureinpicture preload="${ahorra() ? 'metadata' : 'auto'}" poster="${v.portada}" src="${v.archivo}" aria-label="${v.titulo}"${escrito ? h` aria-describedby="v-texto"` : ''}></video>
         <button type="button" class="r-toque" data-toca aria-label="Ver el video"><i></i></button><p class="r-aviso" role="status" hidden></p><div class="r-fin" hidden></div></div>
       ${escrito ? h`<section class="r-texto" id="v-texto" aria-label="${v.texto ? 'Lo que dice el video' : 'De qué trata'}"><h2>${v.texto ? 'Lo que dice el video' : 'De qué trata'}</h2><p>${escrito}</p></section>` : ''}
@@ -38,7 +38,7 @@ export default {
     const pon = () => { const x = Math.min(1, vid.currentTime / dur()); barra.max = dur(); barra.value = vid.currentTime; barra.style.setProperty('--v', x); barra.setAttribute('aria-valuetext', `${Math.round(vid.currentTime)} de ${Math.round(dur())} segundos`); };
 
     // El servidor cuenta el tiempo desde aquí. Sin red se reintenta mientras el video sigue.
-    const registra = async () => { clearTimeout(regT); if (!gana || P.reg || !vivo) return; try { const r = await manda('video-empieza', { video: id }); P.reg = ahora(); P.espera = r.espera; guarda(); } catch (e) { if (e.code === 'red' && vivo) regT = setTimeout(registra, 3000); else if (vivo) brindis(e.message); } };
+    const registra = async () => { clearTimeout(regT); if (!gana || P.reg || !vivo) return; try { const r = await manda('video-empieza', { video: id }); P.reg = ahora(); P.espera = r.espera; guarda(); } catch (e) { if (e.code === 'red' && vivo) regT = setTimeout(registra, 3000); else if (vivo) brindis(e.message, { mal: true }); } };
     const corre = () => { if (fase !== 'video') return; registra(); vid.play().then(() => { if (vivo) dice(''); }, () => botones()); };
     const alterna = () => (vid.paused ? corre() : vid.pause());
     const desdeCero = () => { fase = 'video'; fin.hidden = true; D.dataset.fase = 'video'; if (roto === 2) return leer(true); if (roto === 1) { P.t = 0; return retoma(); } vid.currentTime = 0; return corre(); };
@@ -54,7 +54,7 @@ export default {
     const acaba = async () => { P.t = 0; P.max = dur(); guarda(); leer(false); if (gana && !v.visto) return pregunta(); return cierra(); };
     const muestra = (clase, html) => { fase = clase; D.dataset.fase = clase; fin.className = `r-fin ${clase}`; fin.innerHTML = html; fin.hidden = false; const t = fin.querySelector('h2'); t.tabIndex = -1; t.focus({ preventScroll: true }); };
     const pregunta = () => {
-      muestra('pregunta', h`<h2>${v.pregunta}</h2><div class="ops">${v.opciones.map((o, i) => h`<button type="button" data-op="${i}"><span>${o}</span></button>`)}</div><p class="r-dice" role="status"></p><button type="button" class="r-vuelve" data-vuelve>${roto === 2 ? 'Volver a leer' : 'Volver a ver el video'}</button>`);
+      muestra('pregunta', h`<h2>${v.pregunta}</h2><div class="ops">${v.opciones.map((o, i) => h`<button type="button" data-op="${i}"><span>${o}</span></button>`)}</div><button type="button" class="r-vuelve" data-vuelve>${roto === 2 ? 'Volver a leer' : 'Volver a ver el video'}</button><p class="r-dice" role="status"></p>`);
       fin.querySelector('[data-vuelve]').addEventListener('click', desdeCero);
       for (const b of fin.querySelectorAll('[data-op]')) b.addEventListener('click', () => responde(b));
     };
@@ -65,7 +65,7 @@ export default {
         if (!P.reg) await registra();
         const espera = P.reg ? P.reg + (P.espera ?? dur()) * 1000 + 300 - ahora() : 0; if (espera > 0) { di.textContent = 'Un momento, estamos contando tu video…'; await new Promise((r) => setTimeout(r, Math.min(espera, 90_000))); }
         const r = await manda('video-termina', { video: id, respuesta: Number(b.dataset.op) }); if (!vivo) return;
-                b.classList.remove('va'); b.classList.add('bien'); di.textContent = '¡Eso!'; try { localStorage.removeItem(K); } catch { /* igual */ }
+        b.classList.remove('va'); b.classList.add('bien'); di.textContent = '¡Eso!'; try { localStorage.removeItem(K); } catch { /* igual */ }
         v.visto = true; libre = true; const antes = d.saldo; Object.assign(d, { saldo: r.saldo, hoy: { ...d.hoy, ...r.hoy } });
         await sumaGemas(b, r.gemas, r.saldo, $('.r-saldo')); if (vivo) premio(r, antes);
       } catch (e) {
@@ -85,11 +85,11 @@ export default {
     const pips = () => h`<p class="r-pips"><span aria-hidden="true">${Array.from({ length: d.hoy.tope }, (_, i) => gema({ caras: i < d.hoy.videos ? CARAS : 0, t: 20 }))}</span>${d.hoy.videos} de ${d.hoy.tope} videos hoy</p>`;
     const premio = async ({ gemas: gano, explicacion }, antes) => {
       const c = camino(d), costo = d.costoEstrella, caras = d.infinitas ? CARAS : carasDe(d.saldo, costo), nuevas = d.infinitas ? 0 : Math.max(0, caras - carasDe(antes, costo)), pie = await sigueBoton(c); if (!vivo) return;
-      muestra('premio', h`<div class="r-joya">${gema({ caras, nuevas, t: 220, clase: 'grande' })}</div><h2><span class="num">+${num(gano)}</span> gemas</h2><p>${d.infinitas ? 'Eres creador: las tuyas no se acaban.' : h`Llevas <b class="num" data-llevas>${num(d.saldo)}</b>.`} ${d.infinitas ? '' : c.faltan ? `Te faltan ${num(c.faltan)} para abrir la estrella.` : 'Te alcanza para abrir la estrella.'}</p>${explicacion ? h`<p class="r-porque">${explicacion}</p>` : ''}${pips()}<div class="r-sigue">${pie}</div>`);
+      muestra('premio', h`<div class="r-joya">${gema({ caras, nuevas, t: 220, clase: 'grande' })}</div><h2><span class="num">+${num(gano)}</span> ${gano === 1 ? 'gema' : 'gemas'}</h2><p>${d.infinitas ? 'Eres creador: las tuyas no se acaban.' : h`Llevas <b class="num" data-llevas>${num(d.saldo)}</b>.`} ${d.infinitas ? '' : c.faltan ? `Te faltan ${num(c.faltan)} para abrir la estrella.` : 'Te alcanza para abrir la estrella.'}</p>${explicacion ? h`<p class="r-porque">${explicacion}</p>` : ''}${pips()}<div class="r-sigue">${pie}</div>`);
       cuentaA(fin.querySelector('[data-llevas]'), antes, d.saldo); sinTapa();
     };
-    const cierra = async (porque) => {
-      if (!d) { muestra('premio', h`<div class="r-joya">${gema({ caras: 2, nuevas: 2, t: 200, clase: 'grande' })}</div><h2>¿Te sirvió?</h2><p>Con una cuenta gratis, cada video te da gemas para abrir la jugada estrella.</p><div class="r-sigue"><button type="button" class="boton ancho" data-entra>Crear mi cuenta</button><button type="button" class="boton suave ancho" data-vuelve>Volver a ver</button></div>`); fin.querySelector('[data-entra]').addEventListener('click', () => { salir(); exige('para juntar gemas'); }); fin.querySelector('[data-vuelve]').addEventListener('click', desdeCero); return; }
+    const cierra = async (porque) => { // sin cuenta lleva derecho a «Entrar»: una hoja aquí se cerraría sola al cambiar de pantalla
+      if (!d) { muestra('premio', h`<div class="r-joya">${gema({ caras: 2, nuevas: 2, t: 200, clase: 'grande' })}</div><h2>¿Te sirvió?</h2><p>Con una cuenta gratis, cada video te da gemas para abrir la jugada estrella.</p><div class="r-sigue"><button type="button" class="boton ancho" data-entra>${sesion.entro ? 'Completar mi perfil' : 'Crear mi cuenta'}</button><button type="button" class="boton suave ancho" data-vuelve>Volver a ver</button></div>`); fin.querySelector('[data-entra]').addEventListener('click', () => { recuerdaVolver(); ir(sesion.entro ? 'entrar-datos' : 'entrar-crear'); }); fin.querySelector('[data-vuelve]').addEventListener('click', desdeCero); return; }
       const c = camino(d), tope = porque === 'tope' || (!v.visto && d.hoy.videos >= d.hoy.tope), pie = await sigueBoton(c); if (!vivo) return;
       muestra('premio', h`<div class="r-joya">${gema({ caras: d.infinitas ? CARAS : carasDe(d.saldo, d.costoEstrella), t: 180, clase: 'grande' })}</div><h2>${tope ? 'Completaste los de hoy' : 'Este ya lo sumaste hoy'}</h2><p>Mañana ${tope ? 'los videos vuelven' : 'vuelve'} a dar gemas.${d.infinitas ? '' : ` Tienes ${gemasTexto(d.saldo)}.`}</p>${pips()}<div class="r-sigue">${pie}<button type="button" class="boton linea ancho" data-vuelve>Ver este otra vez</button></div>`);
       fin.querySelector('[data-vuelve]').addEventListener('click', desdeCero); sinTapa();

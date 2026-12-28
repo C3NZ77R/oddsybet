@@ -19,7 +19,7 @@ test('una jugada que ya empezó no se recomienda', () => {
   assert.deepEqual(mejores([jugada('futbol', 'ya', 0.7, 1.5, '2026-12-27T02:59:00Z'), null, { id: 'rota' }], T), []);
   assert.deepEqual(mejores(undefined, T), []);
 });
-test('«Todo» alterna deportes aunque uno tenga muchas más', () => {
+test('«Todos» alterna deportes aunque uno tenga muchas más', () => {
   assert.deepEqual(alterna([['f1'], ['b1', 'b2', 'b3'], ['t1', 't2']]), ['f1', 'b1', 't1', 'b2', 't2', 'b3']);
   assert.deepEqual(alterna([[], [], []]), []);
 });
