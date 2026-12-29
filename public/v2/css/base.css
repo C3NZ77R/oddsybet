@@ -1,6 +1,6 @@
 [hidden]{display:none!important}
 /* Oddsy 2.0 · sistema visual común. Cada pantalla tiene su css propio con prefijo .p-<pantalla>
-   si, justo y no son del veredicto; futbol, basket y tenis, del deporte: están medidos para no confundirse entre ellos, tampoco con daltonismo. */
+   si, justo y no son del veredicto; futbol, basket, tenis y mesa, del deporte: están medidos para no confundirse entre ellos, tampoco con daltonismo. */
 @font-face{font-family:Inter;font-weight:400 800;font-display:swap;src:url(../../fonts/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113}
 @font-face{font-family:Inter;font-weight:400 800;font-display:swap;src:url(../../fonts/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{color-scheme:light dark;
@@ -9,11 +9,11 @@
  --teal:light-dark(#08786a,#2fe2c4);--mint:light-dark(#36791f,#a6e98f);--peach:light-dark(#b04a20,#f6a47c);
  --si:light-dark(#006b80,#2fe2d2);--justo:light-dark(#805300,#f2c46e);--no:light-dark(#a3103f,#ff7488);
  --boton:light-dark(#0b1114,#2fe2c4);--boton-ink:light-dark(#fff,#041311);
- --basket:light-dark(#ad4b00,#ff9a3d);--futbol:light-dark(#1d7a3a,#55d06c);--tenis:light-dark(#706700,#d6f04a);
+ --basket:light-dark(#ad4b00,#ff9a3d);--futbol:light-dark(#1d7a3a,#55d06c);--tenis:light-dark(#706700,#d6f04a);--mesa:light-dark(#2459b8,#86b6ff);
  /* borde: lo que se escribe o se elige tiene que verse (3:1 sobre cualquier fondo); line es solo para separar */
  --borde:light-dark(#76828c,#66727d);
  /* campos de color plenos por deporte (siempre con texto --campo-ink encima) */
- --campo-basket:light-dark(#ffb36b,#ff9a3d);--campo-futbol:light-dark(#6fe0a0,#45d483);--campo-tenis:light-dark(#d9ee62,#d6f04a);--campo-ink:#06100c;
+ --campo-basket:light-dark(#ffb36b,#ff9a3d);--campo-futbol:light-dark(#6fe0a0,#45d483);--campo-tenis:light-dark(#d9ee62,#d6f04a);--campo-mesa:light-dark(#9dc4ff,#86b6ff);--campo-ink:#06100c;
  /* el arco de probabilidad: cada color está siempre en el mismo sitio de la vuelta, así 30 % y 90 % no terminan igual */
  --arco:conic-gradient(#2fe2c4,#a6e98f 50%,#f6a47c);
  --marca:conic-gradient(from 210deg,#2fe2c4,#a6e98f,#f6a47c,#d14b8f,#2fe2c4);
@@ -73,7 +73,7 @@ small,.menor{font-size:.875rem;color:var(--muted)}.mudo{color:var(--muted)}
 .segmento.tinta{background:color-mix(in srgb,var(--campo-ink) 12%,var(--campo,transparent))}.segmento.tinta button{color:inherit}.segmento.tinta button:hover{background:color-mix(in srgb,var(--campo-ink) 10%,transparent)}.segmento.tinta [aria-pressed=true]{background:var(--campo-ink)!important;color:#fff}
 .titular{display:grid;gap:8px;margin:14px 0 20px}.titular p{color:var(--muted);max-width:62ch}
 .seccion{margin-top:36px;display:grid;gap:14px}.seccion>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.seccion>header a{color:var(--teal);font-weight:650;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
-.punto{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block;background:var(--c,var(--muted))}.dep-basket{--c:var(--basket);--campo:var(--campo-basket)}.dep-futbol{--c:var(--futbol);--campo:var(--campo-futbol)}.dep-tenis{--c:var(--tenis);--campo:var(--campo-tenis)}
+.punto{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block;background:var(--c,var(--muted))}.dep-basket{--c:var(--basket);--campo:var(--campo-basket)}.dep-futbol{--c:var(--futbol);--campo:var(--campo-futbol)}.dep-tenis{--c:var(--tenis);--campo:var(--campo-tenis)}.dep-mesa{--c:var(--mesa);--campo:var(--campo-mesa)}
 .liga{display:inline-flex;align-items:center;gap:7px;font-size:.875rem;font-weight:600;color:var(--muted)}
 .escudo{display:block;flex:none}.camiseta{display:block;flex:none}
 /* aro de probabilidad: el logo convertido en medidor */

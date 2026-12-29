@@ -12,7 +12,7 @@ test('ligas: ids únicos y búsqueda', () => {
   assert.equal(new Set(LEAGUES.map((l) => l.id)).size, LEAGUES.length);
   assert.equal(leagueById('laliga').espn, 'esp.1');
   assert.equal(leagueById('nope'), null);
-  for (const l of LEAGUES) assert.ok(STATS[l.sport], `STATS para ${l.sport}`);
+  for (const l of LEAGUES.filter((x) => x.espn)) assert.ok(STATS[l.sport], `STATS para ${l.sport}`);
 });
 
 test('scoreboard NBA → Game sin cuotas de casas y con la sede', () => {

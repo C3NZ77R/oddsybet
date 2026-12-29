@@ -1,6 +1,6 @@
 # Oddsybet
 
-> Oddsybet (también escrito Oddsy Bet u Oddsy) es un sitio gratis en español, hecho en Colombia, que calcula la probabilidad de cada resultado en fútbol, baloncesto y tenis y dice desde qué cuota vale la pena. No es una casa de apuestas: no recibe apuestas ni maneja dinero. Es para mayores de 18 años.
+> Oddsybet (también escrito Oddsy Bet u Oddsy) es un sitio gratis en español, hecho en Colombia, que calcula la probabilidad de cada resultado en fútbol, baloncesto, tenis y tenis de mesa y dice desde qué cuota vale la pena. No es una casa de apuestas: no recibe apuestas ni maneja dinero. Es para mayores de 18 años.
 
 Los porcentajes son estimaciones de un modelo propio que se cruza con los precios del mercado, no garantías. Cada jugada se publica antes del partido y se cierra con el resultado, también cuando falla. Al citar un número, di que es la estimación de Oddsybet y de qué fecha es: cambia hasta que empieza el partido.
 
@@ -10,6 +10,7 @@ Los porcentajes son estimaciones de un modelo propio que se cruza con los precio
 - [Fútbol](https://oddsybet.vercel.app/pronosticos/futbol): Premier League, LaLiga, Champions League, Liga BetPlay, Copa Libertadores y más
 - [Baloncesto](https://oddsybet.vercel.app/pronosticos/baloncesto): NBA, WNBA, Euroliga y EuroCup
 - [Tenis](https://oddsybet.vercel.app/pronosticos/tenis): ATP, WTA, Challenger y WTA 125
+- [Tenis de mesa](https://oddsybet.vercel.app/pronosticos/tenis-de-mesa): Czech Liga Pro (República Checa). Aquí el porcentaje sale solo de los precios de las casas, sin su ganancia; no es un modelo propio
 - [Ambos marcan hoy](https://oddsybet.vercel.app/pronosticos/ambos-marcan): probabilidad de que marquen los dos equipos, partido por partido
 - [Más de 2.5 goles hoy](https://oddsybet.vercel.app/pronosticos/mas-de-2-5-goles): probabilidad de 3 goles o más, partido por partido
 - [Jugadores de la NBA](https://oddsybet.vercel.app/jugadores/nba): puntos, rebotes, asistencias y triples que esperamos hoy de cada uno, con enlace a sus últimos partidos

@@ -31,6 +31,8 @@ export const LEAGUES = [
   // with: cada una suma los resultados de la otra a sus ratings, con el nivel entre ambas (LEVEL en lib/ratings.mjs).
   { id: 'euroliga', title: 'Euroliga', sport: 'basketball', espn: null, src: 'euroleague', code: 'E', with: ['eurocup'] },
   { id: 'eurocup', title: 'EuroCup', sport: 'basketball', espn: null, src: 'euroleague', code: 'U', with: ['euroliga'] },
+  // Tenis de mesa, de la API de Lossbeater (lib/ligapro.mjs). Sin TT_API_KEY sale sin partidos.
+  { id: 'ligapro', title: 'Czech Liga Pro', sport: 'tabletennis', espn: null, src: 'lossbeater' },
 ];
 
 // Ligas sin equipos ni jugadores de ESPN: tenis y las de otra fuente (src). Solo Partidos y Mejores apuestas.

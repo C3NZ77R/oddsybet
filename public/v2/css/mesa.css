@@ -1,0 +1,11 @@
+/* Tenis de mesa: próximos partidos, rachas y ficha de cada jugador */
+.p-mesa .titular p{color:var(--muted);max-width:46ch}
+.p-mesa :is(.citas,.lista){display:grid;gap:8px}.p-mesa .nota{margin-top:10px}.p-mesa .campo{max-width:420px;margin-block:10px 12px}
+.p-mesa .cita{display:grid;gap:6px;height:100%;padding:14px 16px;border-radius:var(--r);background:var(--panel);text-decoration:none}.p-mesa .cita:hover,.p-mesa .gente:hover{background:var(--panel2)}
+.p-mesa .lado{display:flex;align-items:center;gap:10px;color:var(--muted)}.p-mesa .lado.va{color:var(--ink);font-weight:700}.p-mesa .lado .num{margin-left:auto}.p-mesa .nom{min-width:0;overflow-wrap:anywhere}
+.p-mesa .gente{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 16px;border-radius:var(--r2);background:var(--panel);text-decoration:none}.p-mesa .gente>span:nth-child(2){display:grid;min-width:0;overflow-wrap:anywhere}.p-mesa .gente>.num{margin-left:auto;font-size:1.25rem;letter-spacing:-.03em;white-space:nowrap}
+.p-mesa .letra{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;font-weight:800;background:var(--panel2)}.p-mesa .letra.si{background:var(--campo-mesa);color:var(--campo-ink)}
+.p-mesa [data-mas]{margin-top:10px}
+.p-mesa .cartel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:20px;border-radius:28px;background:var(--campo);color:var(--campo-ink)}.p-mesa .cartel h1{font-size:clamp(28px,8vw,46px);line-height:1;overflow-wrap:anywhere}
+.p-mesa .cartel dl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 28px;margin:0}.p-mesa .cartel dt{font-weight:650}.p-mesa .cartel dd{margin:0;font-size:2.25rem;line-height:1;font-weight:800;letter-spacing:-.05em}.p-mesa .cartel dd small{color:inherit;font-size:1rem;letter-spacing:0;font-weight:650}
+@media(min-width:700px){.p-mesa .citas{grid-template-columns:repeat(2,minmax(0,1fr))}.p-mesa .lista{grid-template-columns:repeat(2,minmax(0,1fr))}}

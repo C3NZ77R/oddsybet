@@ -10,8 +10,8 @@ import { enPausa } from './pausa.js';
 import { estilo } from './estilos.js';
 const nativa = self.oddsyApp ? await import('./nativa.js').catch((e) => { console.error(e); }) : null; // app de Android: antes de pedir datos
 
-const NOMBRES = ['hoy', 'partido', 'predice', 'jugadores', 'jugador', 'registro', 'tenis', 'casas', 'avisos', 'mias', 'rachas', 'preguntar', 'bienvenida', 'mas', 'entrar', 'cuenta', 'gemas', 'video', 'estrella', 'ranking', 'pausa'];
-const NAV = { partido: 'hoy', estrella: 'hoy', ranking: 'predice', jugador: 'jugadores', video: 'gemas', rachas: 'mas', tenis: 'mas', casas: 'mas', registro: 'mas', gemas: 'mas', cuenta: 'mas', entrar: 'mas', avisos: 'mas', bienvenida: 'mas' };
+const NOMBRES = ['hoy', 'partido', 'predice', 'jugadores', 'jugador', 'registro', 'tenis', 'mesa', 'casas', 'avisos', 'mias', 'rachas', 'preguntar', 'bienvenida', 'mas', 'entrar', 'cuenta', 'gemas', 'video', 'estrella', 'ranking', 'pausa'];
+const NAV = { partido: 'hoy', estrella: 'hoy', ranking: 'predice', jugador: 'jugadores', video: 'gemas', rachas: 'mas', tenis: 'mas', mesa: 'mas', casas: 'mas', registro: 'mas', gemas: 'mas', cuenta: 'mas', entrar: 'mas', avisos: 'mas', bienvenida: 'mas' };
 const LIBRES = new Set(['bienvenida', 'entrar', 'cuenta', 'mas', 'pausa']); // se abren sin confirmar la edad o con la pausa puesta
 const el = document.getElementById('pantalla'); let salir = null, turno = 0;
 export const ruta = () => { let r = 'hoy'; try { r = decodeURIComponent(location.hash.slice(1)) || 'hoy'; } catch { /* hash mal escrito */ } const i = r.indexOf('-'), n = i < 0 ? r : r.slice(0, i); return NOMBRES.includes(n) ? { n, param: i < 0 ? '' : r.slice(i + 1) } : { n: 'hoy', param: '' }; };

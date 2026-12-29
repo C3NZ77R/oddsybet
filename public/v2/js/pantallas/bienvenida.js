@@ -1,9 +1,9 @@
-// Bienvenida: una sola pantalla. El título dice qué es Oddsy (Google siempre entra por aquí), los tres deportes son la
+// Bienvenida: una sola pantalla. El título dice qué es Oddsy (Google siempre entra por aquí), los deportes son la
 // pantalla (se tocan para seguirlos o no) y el botón confirma la edad. Después sigue a donde iba: entrada.js guarda ese destino antes de que app.js mande aquí.
 import { h, cancha, brindis, enfoca, DEPORTE } from '../base.js';
 import { diceMayor } from '../pausa.js';
 
-const LIGAS = { futbol: 'Liga BetPlay, Libertadores, Champions y las grandes de Europa', basket: 'NBA, WNBA, Euroliga y EuroCup', tenis: 'ATP, WTA y Challenger' };
+const LIGAS = { futbol: 'Liga BetPlay, Libertadores, Champions y las grandes de Europa', basket: 'NBA, WNBA, Euroliga y EuroCup', tenis: 'ATP, WTA y Challenger', mesa: 'La Czech Liga Pro, de República Checa' };
 /** Prende o apaga un deporte; siempre queda uno. La usa también «Más». */
 export function alternaDeporte(estado, d) {
   const s = new Set(estado.get('deportes'));
@@ -11,7 +11,7 @@ export function alternaDeporte(estado, d) {
   if (s.has(d)) s.delete(d); else s.add(d);
   estado.set('deportes', Object.keys(DEPORTE).filter((x) => s.has(x)).sort((a, b) => ORDEN.indexOf(a) - ORDEN.indexOf(b))); return true;
 }
-export const ORDEN = ['futbol', 'basket', 'tenis'];
+export const ORDEN = ['futbol', 'basket', 'tenis', 'mesa'];
 const CHULO = h`<i class="chulo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg></i>`;
 
 export default {

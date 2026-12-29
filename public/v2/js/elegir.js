@@ -3,7 +3,7 @@
 //   seleccion = { partido, liga, ligaNombre, deporte, inicio, local, visitante, mercado, seleccion, linea, texto, p, vale, desde, casas:{betano}, leida, … }
 import { h, datos, noCargo, cuando, cuota, escudo, camiseta, ligaTag, textoProp, repinta, enfoca, anuncia, ahora, DEPORTE } from './base.js';
 
-const ORDEN = ['futbol', 'basket', 'tenis'];
+const ORDEN = ['futbol', 'basket', 'tenis', 'mesa'];
 const llano = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const trozos = (q) => llano(q).split(/\s+/).filter((w) => w && !['vs', 'v', 'contra', 'y'].includes(w));
 const dentro = (texto, q) => { const t = llano(texto); return trozos(q).every((w) => t.includes(w)); };

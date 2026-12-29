@@ -1,5 +1,5 @@
 // Predice: tu racha, los partidos por elegir uno tras otro y lo que has acertado y fallado. #predice · #predice-mias
-import { h, crudo, datos, noCargo, pct, num, hora, fecha, formato, cuando, falta, diaISO, ahora, escudo, cancha, ligaTag, brindis, repinta, enfoca, anuncia, DEPORTE } from '../base.js';
+import { h, crudo, datos, noCargo, pct, num, hora, fecha, formato, cuando, falta, diaISO, ahora, escudo, cancha, ligaTag, brindis, repinta, enfoca, anuncia, DEPORTE, DEP_CORTO } from '../base.js';
 import { trae, exige } from '../sesion.js';
 import { voto, eleccion, recuerda, fase, corto } from '../voto.js';
 
@@ -13,7 +13,7 @@ export function intercala(partidos) {
   const dias = new Map(); for (const g of [...partidos].sort((a, b) => a.inicio.localeCompare(b.inicio))) { const d = diaISO(g.inicio); if (!dias.has(d)) dias.set(d, new Map()); const m = dias.get(d); m.set(g.deporte, [...(m.get(g.deporte) ?? []), g]); }
   return [...dias.values()].flatMap((m) => { const filas = [...m.values()], out = []; for (let i = 0; filas.some((f) => f[i]); i++) for (const f of filas) if (f[i]) out.push(f[i]); return out; });
 }
-const TANDA = 10, POR_DIA = 8, VISTO = 'oddsy2.visto', DEPS = ['futbol', 'basket', 'tenis'];
+const TANDA = 10, POR_DIA = 8, VISTO = 'oddsy2.visto', DEPS = ['futbol', 'basket', 'tenis', 'mesa'];
 const largo = (iso) => formato({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso)).replace(',', '');
 const dia = (iso) => { const d = diaISO(iso); return d === diaISO(ahora()) ? 'Hoy' : d === diaISO(ahora() + 864e5) ? 'Mañana' : largo(iso).replace(/^./, (c) => c.toUpperCase()); };
 const plural = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
@@ -33,7 +33,7 @@ function viva(r, filas, logro) {
     <p class="premio">${GEMA}<span>${px ? h`${px.faltan === 1 ? 'Te falta 1' : `Te faltan ${px.faltan}`} para ganar <b class="num">${px.gemas}</b>\u00a0gemas` : h`Pasaste todos los premios. Cada acierto te da <b class="num">${ACIERTO}</b> gemas`}</span></p></div>
     ${logro ? '' : h`<p class="cuentas"><span>${!r.ganadas && !r.perdidas ? 'Empieza con tu primer acierto.' : h`${plural(r.ganadas, 'acierto', 'aciertos')} y ${plural(r.perdidas, 'fallo', 'fallos')}. ${n && n === r.mejor ? h`<b>¡Es tu mejor racha!</b>` : h`Tu mejor: <b class="num">${r.mejor ?? 0}</b>`}`}</span><a href="#ranking">Ver la tabla</a></p>`}</div>`;
 }
-const papelitos = () => h`<div class="papelitos" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => h`<i style="--x:${(i * 37) % 100}%;--g:${(i * 71) % 360}deg;--e:${(i % 7) * 55}ms;--l:${70 + ((i * 53) % 130)}px" class="dep-${DEPS[i % 3]}"></i>`)}</div>`;
+const papelitos = () => h`<div class="papelitos" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => h`<i style="--x:${(i * 37) % 100}%;--g:${(i * 71) % 360}deg;--e:${(i % 7) * 55}ms;--l:${70 + ((i * 53) % 130)}px" class="dep-${DEPS[i % DEPS.length]}"></i>`)}</div>`;
 const fiesta = (l) => h`<div class="fiesta" role="status"><p><b>${l.n === 1 ? '¡Acertaste!' : `¡Acertaste ${l.n}!`}</b> ${l.nombres.join(', ')}${l.n > l.nombres.length ? ` y ${l.n - l.nombres.length} más` : ''}.${l.pasa.length ? ` Con premio por llegar a ${l.pasa.at(-1)} seguidos.` : ''}</p>${l.gemas ? h`<span class="num">${GEMA}+${l.gemas}</span>` : ''}</div>`;
 
 // ── el mazo ──
@@ -50,7 +50,7 @@ function descanso(dep, px, parcial) {
 }
 
 // ── mis predicciones ──
-const equipo = (e, dep) => (dep === 'tenis' ? { ranking: null, ...e } : e);
+const equipo = (e, dep) => (dep === 'tenis' || dep === 'mesa' ? { ranking: null, ...e } : e);
 const enJuego = (x) => x.estado === 'pendiente' && Date.parse(x.inicio) <= ahora();
 function filaMia(x, vivo) {
   const e = x.lado === 'empate' ? null : x[x.lado], va = enJuego(x), nom = va ? 'En juego' : PALABRA[x.estado], m = x.marcador ?? vivo?.marcador;
@@ -90,7 +90,7 @@ export default {
     const sinElegir = () => intercala(abiertos()).filter((g) => !eleccion(g.clave));
     const nueva = (lista) => { ronda = { lista: lista.slice(0, TANDA).map((g) => g.clave), i: 0, salto: new Set() }; };
     const juego = (clave) => d.partidos.find((g) => g.clave === clave);
-    const deportes = () => h`<div class="segmento" role="group" aria-label="Deporte">${['', ...DEPS].map((x) => h`<button type="button" class="${x ? `dep-${x}` : ''}" data-dep="${x}" aria-pressed="${String(dep === x)}">${x ? DEPORTE[x] : 'Todos'} <span class="num">${abiertosDe(x).length}</span></button>`)}</div>`;
+    const deportes = () => h`<div class="segmento" role="group" aria-label="Deporte">${['', ...DEPS].map((x) => h`<button type="button" class="${x ? `dep-${x}` : ''}" data-dep="${x}" aria-pressed="${String(dep === x)}">${x ? DEP_CORTO[x] : 'Todos'} <span class="num">${abiertosDe(x).length}</span></button>`)}</div>`;
     const pasos = () => ronda.lista.map((k, i) => (eleccion(k) ? 'ya' : i === ronda.i ? 'va' : ronda.salto.has(k) ? 'salto' : ''));
     // La mesa no se mueve: cambia de color con el deporte y sus barritas se llenan. Lo que pasa de lado es el partido.
     function pintaMesa(g) {

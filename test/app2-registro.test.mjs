@@ -151,14 +151,14 @@ test('plata: de cuatro cuentas a la vez, la mejor necesita más para cantar vict
   assert.deepEqual([de(116, 1), de(116, 4), de(120, 4)], ['gana', 'suerte', 'gana']);
 });
 
-test('resumen: los tres deportes siempre, y las partes suman el total', async () => {
+test('resumen: todos los deportes siempre, y las partes suman el total', async () => {
   const s = await pide('resumen', baseDe(MUCHAS)), cierra = MUCHAS.filter((r) => r.featured && ['ganada', 'perdida'].includes(r.status)), sumar = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
-  assert.deepEqual(s.deportes.map((d) => d.clave), ['futbol', 'basket', 'tenis']);
+  assert.deepEqual(s.deportes.map((d) => d.clave), ['futbol', 'basket', 'tenis', 'mesa']);
   assert.equal(s.total.n, cierra.length); assert.equal(s.total.ganadas, cierra.filter((r) => r.status === 'ganada').length);
   for (const partes of [s.deportes, s.ligas, s.dias]) for (const k of ['n', 'ganadas']) assert.equal(sumar(partes, k), s.total[k]);
   assert.equal(s.sinTenis.n, s.total.n - s.deportes[2].n); assert.equal(s.nulas, MUCHAS.filter((r) => r.featured && r.status === 'nula').length);
   assert.ok(s.todas.n > s.total.n); assert.ok(Math.abs(s.total.esperadas - cierra.reduce((a, r) => a + r.p, 0)) < 0.06);
-  assert.deepEqual(s.conCuota, { todo: null, futbol: null, basket: null, tenis: null });
+  assert.deepEqual(s.conCuota, { todo: null, futbol: null, basket: null, tenis: null, mesa: null });
 });
 test('calibracion: ninguna se queda sin tramo ni cae en dos', async () => {
   const c = await pide('calibracion', baseDe(MUCHAS)), n = (ts) => ts.reduce((a, t) => a + t.n, 0);
@@ -168,7 +168,7 @@ test('calibracion: ninguna se queda sin tramo ni cae en dos', async () => {
 test('sin base o sin nada guardado: vacío, no error', async () => {
   for (const db of [null, baseDe([])]) {
     assert.deepEqual(await pide('registro', db), { filas: [], sigue: null });
-    const s = await pide('resumen', db); assert.equal(s.total.n, 0); assert.equal(s.desde, null); assert.equal(s.deportes.length, 3); assert.deepEqual(s.ligas, []);
-    assert.deepEqual(await pide('calibracion', db), { todo: [], futbol: [], basket: [], tenis: [], partes: { todo: null, futbol: null, basket: null, tenis: null } });
+    const s = await pide('resumen', db); assert.equal(s.total.n, 0); assert.equal(s.desde, null); assert.equal(s.deportes.length, 4); assert.deepEqual(s.ligas, []);
+    assert.deepEqual(await pide('calibracion', db), { todo: [], futbol: [], basket: [], tenis: [], mesa: [], partes: { todo: null, futbol: null, basket: null, tenis: null, mesa: null } });
   }
 });

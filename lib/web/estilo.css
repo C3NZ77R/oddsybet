@@ -6,6 +6,7 @@
 .futbol { --campo: light-dark(#6fe0a0, #45d483); --c: light-dark(#1d7a3a, #55d06c); }
 .basket { --campo: light-dark(#ffb36b, #ff9a3d); --c: light-dark(#ad4b00, #ff9a3d); }
 .tenis { --campo: light-dark(#d9ee62, #d6f04a); --c: light-dark(#706700, #d6f04a); }
+.mesa { --campo: light-dark(#9dc4ff, #86b6ff); --c: light-dark(#2459b8, #86b6ff); }
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }

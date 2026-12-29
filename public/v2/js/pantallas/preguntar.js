@@ -15,7 +15,7 @@ const trozos = (s) => doblar(s).split(/[^a-z0-9]+/).filter(Boolean), palabras = 
 const PANTALLAS = [
   ['#hoy', 'Hoy', 'Las jugadas y los partidos del día', 'picks apuestas mejores inicio jugada partidos'], ['#predice', 'Predice', 'Di quién gana y arma tu racha', 'votar pronostico elegir'],
   ['#jugadores', 'Jugadores', 'Puntos, rebotes, remates y más', 'props lineas'], ['#rachas', 'Rachas de equipos', 'Cuántas siguen y cuántas se acaban', 'tendencias populares'],
-  ['#tenis', 'Duelo de tenistas', 'Compara a dos y mira el ranking por superficie', 'tenis atp wta comparar superficie arcilla cemento cesped torneos'], ['#registro', 'Aciertos y fallos', 'Todo lo que dijimos y cómo terminó', 'registro historial resultados'],
+  ['#tenis', 'Duelo de tenistas', 'Compara a dos y mira el ranking por superficie', 'tenis atp wta comparar superficie arcilla cemento cesped torneos'], ['#mesa', 'Tenis de mesa', 'Jugadores, rachas y lo que sigue', 'ping pong czech liga pro republica checa'], ['#registro', 'Aciertos y fallos', 'Todo lo que dijimos y cómo terminó', 'registro historial resultados'],
   ['#casas', '¿Vale la pena?', 'Escribe la cuota y te decimos', 'cuota calculadora betano combinada precio'], ['#mias', 'Mis apuestas', 'Las que anotaste y tu límite', 'banco plata limite boleto'],
   ['#avisos', 'Mis avisos', 'Te suena cuando paguen lo que pides', 'notificaciones alertas campana'], ['#gemas', 'Gemas', 'Gánalas y abre la jugada estrella', 'video premio'],
   ['#estrella', 'Jugada estrella', 'Se abre con gemas', ''], ['#ranking', 'Tabla de la gente', 'Quién lleva la racha más larga ahora', 'rachas ranking clasificacion amigos'],
@@ -36,7 +36,7 @@ const PESO = { partido: 3, jugador: 2, pantalla: 1 };
 export function busca(texto, ix, n = 8) {
   const q = palabras(texto), utiles = q.filter((t) => !VACIAS.has(t)), ts = (utiles.length ? utiles : q).map((t) => ({ t, s: suena(t) })), out = []; if (!ts.length) return out;
   const vale = (x, { t, s }) => (x.claves.includes(t) ? 4 : t.length > 1 && x.claves.some((c) => c.startsWith(t)) ? 3 : s.length > 2 && x.sonido.some((c) => c.startsWith(s)) ? 2 : t.length === 1 && x.claves.some((c) => c[0] === t) ? 1 : 0);
-  for (const x of ix) { const p = ts.map((t) => vale(x, t)); if (p.every(Boolean)) out.push({ x, pts: p.reduce((a, b) => a + b) * 10 + PESO[x.tipo] * 2 + (x.tipo !== 'jugador' && x.claves[0]?.startsWith(ts[0].t) ? 3 : 0) }); }
+  for (const x of ix) { const p = ts.map((t) => vale(x, t)); if (p.every(Boolean)) out.push({ x, pts: p.reduce((a, b) => a + b) * 10 + PESO[x.tipo] * 2 + (x.tipo !== 'jugador' && x.href !== '#mesa' /* «tenis» a secas es el otro */ && x.claves[0]?.startsWith(ts[0].t) ? 3 : 0) }); }
   return out.sort((a, b) => b.pts - a.pts).slice(0, n).map((o) => o.x);
 }
 /** Cuando la IA no responde: lo de Oddsy que se nombra en la pregunta. */
@@ -55,7 +55,7 @@ export function comoVa(texto, R, t = ahora()) {
 }
 
 // ── la respuesta: texto → bloques → trozos ──
-const NUEVAS = /^#(hoy|partido|predice|jugadores|jugador|registro|tenis|casas|avisos|mias|rachas|mas|gemas|estrella|ranking|cuenta|entrar)(-[\w.-]{1,80})?$/;
+const NUEVAS = /^#(hoy|partido|predice|jugadores|jugador|registro|tenis|mesa|casas|avisos|mias|rachas|mas|gemas|estrella|ranking|cuenta|entrar)(-[\w.-]{1,80})?$/;
 /** El servidor todavía habla de las secciones de la versión clásica («#/nba/picks»). → la pantalla de aquí, o null. */
 export function traduce(href) {
   const s = String(href ?? ''); if (NUEVAS.test(s)) return s;

@@ -208,7 +208,7 @@ test('cerrar: gemas por acierto y por racha una sola vez, aunque corran dos a la
   assert.equal(m.db.saldo('ana'), 5 * PREMIOS.acierto + PREMIOS.rachas[3]);
   const r = await m.trae('ana', 'predicciones');
   assert.deepEqual(r.racha, { actual: 1, mejor: 4, ganadas: 5, perdidas: 1, nulas: 1, pendientes: 0 });
-  assert.deepEqual(r.deportes, { futbol: { ganadas: 5, perdidas: 1 }, basket: { ganadas: 0, perdidas: 0 }, tenis: { ganadas: 0, perdidas: 0 } });
+  assert.deepEqual(r.deportes, { futbol: { ganadas: 5, perdidas: 1 }, basket: { ganadas: 0, perdidas: 0 }, tenis: { ganadas: 0, perdidas: 0 }, mesa: { ganadas: 0, perdidas: 0 } });
   assert.equal(r.filas.find((f) => f.estado === 'ganada').gemas, PREMIOS.acierto);
   assert.equal(r.filas.find((f) => f.estado === 'nula').gemas, 0);
 });

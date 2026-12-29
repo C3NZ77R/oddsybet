@@ -1,8 +1,8 @@
 // Aciertos y fallos: todo lo que dijimos, se haya cumplido o no, y cómo comprobarlo.
-// #registro (todo) · #registro-futbol|basket|tenis · #registro-<liga>-<partido>-<mercado> (una jugada).
-import { h, crudo, datos, noCargo, pct, cuota, num, hora, fecha, diaISO, ahora, formato, enfoca, anuncia, cancha, DEPORTE, RESULTADO } from '../base.js';
+// #registro (todo) · #registro-futbol|basket|tenis|mesa · #registro-<liga>-<partido>-<mercado> (una jugada).
+import { h, crudo, datos, noCargo, pct, cuota, num, hora, fecha, diaISO, ahora, formato, enfoca, anuncia, cancha, DEPORTE, DEP_CORTO, RESULTADO } from '../base.js';
 
-const DEPS = ['futbol', 'basket', 'tenis'], EN = { futbol: 'En fútbol', basket: 'En básquet', tenis: 'En tenis' };
+const DEPS = ['futbol', 'basket', 'tenis', 'mesa'], EN = { mesa: 'En tenis de mesa', futbol: 'En fútbol', basket: 'En básquet', tenis: 'En tenis' };
 const POCAS = 30, MONTO = 100_000, SEGUIDAS = 2; // páginas que cargan solas; después, un botón (si no, nunca se llega al pie)
 const cien = (x) => Math.round(x * 100), plata = (x) => `$${num(Math.abs(Math.round((x * MONTO) / 100) * 100))}`, son = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
 const ICONO = { ganada: 'm4.500 10.500 4 4 7-8.500', perdida: 'm5.500 5.500 9 9m0-9-9 9', nula: 'M5 10h10', pendiente: 'M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 4v4.200l2.600 1.600' };
@@ -116,7 +116,7 @@ async function portada(el, param) {
     el.innerHTML = h`<div class="titular"><h1>Aquí va a quedar todo lo que digamos</h1><p>Anotamos cada jugada antes de que empiece el partido y la cerramos con el resultado, se cumpla o no. Todavía no hay ninguna cerrada.</p></div><p class="botones"><a class="boton" href="#hoy">Ver las jugadas de hoy</a><a class="boton suave" href="#rachas">Ver las rachas de equipos</a></p>`;
     return;
   }
-  el.innerHTML = h`<div class="titular"><h1>Aciertos y fallos</h1></div><div class="manda"><div class="segmento" role="group" aria-label="Deporte">${['todo', ...DEPS].map((d) => h`<button type="button" class="${d === 'todo' ? '' : `dep-${d}`}" data-dep="${d}" aria-pressed="${d === v.dep}">${DEPORTE[d] ?? 'Todos'}</button>`)}</div></div>
+  el.innerHTML = h`<div class="titular"><h1>Aciertos y fallos</h1></div><div class="manda"><div class="segmento" role="group" aria-label="Deporte">${['todo', ...DEPS].map((d) => h`<button type="button" class="${d === 'todo' ? '' : `dep-${d}`}" data-dep="${d}" aria-pressed="${d === v.dep}">${DEP_CORTO[d] ?? 'Todos'}</button>`)}</div></div>
     <section class="frente"><div class="lineas"></div><h2></h2>${aro}<div class="dice"></div></section>
     <section class="seccion tira" aria-label="Últimos resultados"></section>
     <section class="seccion escala"></section><section class="seccion ligas"></section><section class="seccion plata"></section>

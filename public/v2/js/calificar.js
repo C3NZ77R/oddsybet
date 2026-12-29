@@ -45,6 +45,12 @@ export function califica(j, m) {
   // Fútbol: los mercados son a 90 minutos; con prórroga o penales el marcador final no sirve.
   if (![m.local, m.visitante].every((x) => Number.isFinite(x)) || (j.deporte === 'futbol' && /pr[oó]rr|penal|\bpens?\b|\baet\b|extra/i.test(raro))) return null;
   const d = m.local - m.visitante;
+  if (j.deporte === 'mesa') { // el marcador es en sets; uno que se cortó antes del tercero no se califica
+    if (m.estado === 'final' && Math.max(m.local, m.visitante) !== 3) return null;
+    if (j.mercado === 'ou_sets') return total(m.local + m.visitante);
+    if (j.mercado === 'sets') return /^\d-\d$/.test(lado) ? (lado === `${m.local}-${m.visitante}` ? 'ganada' : 'perdida') : null;
+    if (j.mercado !== 'ml') return null;
+  }
   switch (j.mercado) {
     case 'ml': return ladoVale ? signo(k * d) : null;
     case '1x2': return lado === 'Empate' ? (d === 0 ? 'ganada' : 'perdida') : ladoVale ? (k * d > 0 ? 'ganada' : 'perdida') : null;

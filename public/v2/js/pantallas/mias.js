@@ -5,7 +5,7 @@
 //     auto: true si la cerramos con el marcador, pago: pesos|null (lo que de verdad le devolvieron, si no fue monto × cuota),
 //     porMirar: true si hubo una devuelta en una combinada y no sabemos la cuota que quedó, selecciones: [1 a 20] }
 // Una selección:
-//   { partido: '<liga>-<id>'|null (a mano), liga, ligaNombre, deporte: 'futbol'|'basket'|'tenis'|null, inicio: iso|null, local, visitante (nombres),
+//   { partido: '<liga>-<id>'|null (a mano), liga, ligaNombre, deporte: 'futbol'|'basket'|'tenis'|'mesa'|null, inicio: iso|null, local, visitante (nombres),
 //     texto, mercado, seleccion, linea, jugador?, jid?, stat?, cuota|null, p, vale, desde (lo nuestro al anotarla; null si no hay),
 //     estado, marcador: '2-1'|'6-4 6-3'|null, acabo: true si el partido terminó y no pudimos calificarla solos }
 // Para anotar desde otra pantalla: anota(…) en js/apuestas.js.
@@ -17,7 +17,7 @@ import { APARATO, listo, pide } from '../dispositivo.js';
 import { elige } from '../elegir.js';
 
 const MAS = h`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`, PUNTOS = h`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg>`;
-const ORDEN = ['futbol', 'basket', 'tenis'], QUEDO = { ganada: TU_APUESTA.ganada, perdida: TU_APUESTA.perdida, devuelta: TU_APUESTA.nula }, SALIO = { ganada: RESULTADO.ganada, perdida: RESULTADO.perdida, devuelta: RESULTADO.nula }; // la apuesta entera y cada selección: las mismas palabras de toda la app
+const ORDEN = ['futbol', 'basket', 'tenis', 'mesa'], QUEDO = { ganada: TU_APUESTA.ganada, perdida: TU_APUESTA.perdida, devuelta: TU_APUESTA.nula }, SALIO = { ganada: RESULTADO.ganada, perdida: RESULTADO.perdida, devuelta: RESULTADO.nula }; // la apuesta entera y cada selección: las mismas palabras de toda la app
 const neto = (a) => volvio(a) - a.monto, titulo = (a) => (a.selecciones.length > 1 ? `Combinada de ${a.selecciones.length}` : a.selecciones[0].texto), dep = (a) => { const d = new Set(a.selecciones.map((s) => s.deporte)); return d.size === 1 ? [...d][0] ?? '' : ''; };
 const empezo = (s) => s.inicio && Date.parse(s.inicio) <= Date.now();
 

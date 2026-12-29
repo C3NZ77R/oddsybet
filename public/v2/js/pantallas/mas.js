@@ -38,6 +38,7 @@ function lista(el, { param, estado, sesion }) {
       <a href="#casas"><h2>¿Vale la pena?</h2><span class="t">Escribe la cuota que te ofrecen.</span><span class="medidor" aria-hidden="true"><i></i></span></a>
       <a href="#rachas"><h2>Rachas de equipos</h2><span class="t">Cuántas siguen y cuántas no.</span><span class="diez" aria-hidden="true">${Array.from({ length: 10 }, (_, k) => h`<i class="${k < 9 ? 'si' : ''}"></i>`)}</span></a>
       <a class="dep-tenis" href="#tenis">${cancha('tenis')}<h2>Duelo de tenistas</h2><span class="t">Quién manda en cada superficie.</span></a>
+      <a class="dep-mesa" href="#mesa">${cancha('mesa')}<h2>Tenis de mesa</h2><span class="t">Jugadores, rachas y lo que sigue.</span></a>
       <a class="p-est" href="#estrella"><span class="aro" aria-hidden="true"></span><h2>Jugada estrella</h2><span class="t">Se abre con gemas.</span></a>
     </nav>
     <div class="dos-col"><div>

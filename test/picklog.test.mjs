@@ -252,7 +252,7 @@ test('tick: cierra con el resultado, anula aplazados y, sin resultado a los 3 d�
   assert.equal(g('colombia:a:ou').status, 'ganada');
   assert.equal(g('colombia:b:dc').status, 'nula');
   assert.equal(g('colombia:b:dc').reason, 'Partido aplazado o cancelado');
-  assert.equal(g('colombia:c:dc').reason, 'ESPN no dio el resultado');
+  assert.equal(g('colombia:c:dc').reason, 'La fuente no dio el resultado');
   assert.equal(g('colombia:d:dc').status, 'pendiente'); // sin resultado todavía y hace menos de 3 días
   results[TODAY].a = { home: 0, away: 1, name: 'STATUS_FULL_TIME' };
   await db.upsertPicks([{ ...g('colombia:a:1x2'), status: 'pendiente' }]);
@@ -261,8 +261,8 @@ test('tick: cierra con el resultado, anula aplazados y, sin resultado a los 3 d�
   assert.match(g('colombia:a:1x2').reason, /^Se perdió por poco \(por 1 gol\); inicio de temporada/);
 });
 
-const ALL = LEAGUES.map((l) => l.id);
-const covNow = Object.fromEntries(LEAGUES.map((l) => [l.id, versionOf(l.sport)]));
+const ALL = LEAGUES.filter((l) => l.sport !== 'tabletennis').map((l) => l.id);
+const covNow = Object.fromEntries(LEAGUES.filter((l) => l.sport !== 'tabletennis').map((l) => [l.id, versionOf(l.sport)]));
 const steps = async (db, d, now = NOW, max = 2000) => { for (let i = 0; i < max && (i === 0 || db.state().shadow?.pass); i++) await runTick(d(db), { now }); };
 
 test('relleno sombra: la primera vez, pasada completa de 120 días, primero los deportes con versión subida; filas shadow ya calificadas con la versión en el id', async () => {

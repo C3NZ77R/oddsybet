@@ -1,11 +1,12 @@
 // Hoy: la portada. En la primera pantalla de un celular caben los tres deportes: la mejor jugada de uno en grande y las de
 // los otros dos al lado; se pasa de una a otra deslizando o tocando. Las preferencias ordenan los deportes, nunca los esconden.
-import { h, crudo, datos, noCargo, pct, cuota, num, hora, fecha, cuando, diaISO, ahora, escudo, cancha, mejorCasa, veredicto, porque, ver, datosAviso, dijimosPaso, repinta, enfoca, anuncia, DEPORTE, SIN_PRECIO } from '../base.js';
+import { h, crudo, datos, noCargo, pct, cuota, num, hora, fecha, cuando, diaISO, ahora, escudo, cancha, mejorCasa, veredicto, porque, ver, datosAviso, dijimosPaso, repinta, enfoca, anuncia, DEPORTE, DEP_CORTO, SIN_PRECIO } from '../base.js';
 import { voto } from '../voto.js';
 import { sesion as cuenta, trae } from '../sesion.js';
 
 // ── cuentas puras (test/v2-hoy.test.mjs) ──
 export const TRES = ['futbol', 'basket', 'tenis'];
+const TODOS = [...TRES, 'mesa']; // el tenis de mesa va en las listas y en su botón, no en la portada: su número es el de las casas, no una jugada nuestra
 export const enOrden = (prefiere) => [...new Set([...(prefiere ?? []).filter((d) => TRES.includes(d)), ...TRES])];
 // La mejor es la que está más cerca de valer la pena (lo que paga contra «desde»); las que no tienen precio van después, por probabilidad.
 const cerca = (j) => { const m = mejorCasa(j.casas); return m ? m.precio / j.desde : 0; };
@@ -31,7 +32,7 @@ export const sinJugada = (d, { vivos, falta, hoy, quedan }) => (vivos ? { fase: 
     : hoy && quedan === 0 ? { fase: 'fin', texto: `Por hoy se acabó el ${minus(d)}` } : { fase: 'sin', texto: hoy ? `Hoy hay ${minus(d)}, pero ninguna jugada para recomendar` : 'Todavía sin jugada para recomendar' });
 
 const minus = (d) => DEPORTE[d].toLowerCase(), R = (p) => Math.round(p * 100), dic = (n, s, p = `${s}s`) => `${num(n)} ${n === 1 ? s : p}`;
-export const balon = (d) => crudo(`<svg class="balon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.200"/>${{ futbol: '<path d="m12 8 3.700 2.700-1.400 4.300H9.700l-1.400-4.300ZM12 8V3M15.700 10.700l4.800-1.700M14.300 15l2.900 4.300M9.700 15l-2.900 4.300M8.300 10.700 3.500 9"/>', basket: '<path d="M2.800 12h18.400M12 2.800v18.400M5.600 5.400c3.400 3.700 3.400 9.500 0 13.200M18.400 5.400c-3.400 3.700-3.400 9.500 0 13.200"/>', tenis: '<path d="M5.400 5.500c4.200 3.400 4.200 9.600 0 13M18.600 5.500c-4.200 3.400-4.200 9.600 0 13"/>' }[d]}</svg>`);
+export const balon = (d) => crudo(`<svg class="balon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.200"/>${{ futbol: '<path d="m12 8 3.700 2.700-1.400 4.300H9.700l-1.400-4.300ZM12 8V3M15.700 10.700l4.800-1.700M14.300 15l2.900 4.300M9.700 15l-2.900 4.300M8.300 10.700 3.500 9"/>', basket: '<path d="M2.800 12h18.400M12 2.800v18.400M5.600 5.400c3.400 3.700 3.400 9.500 0 13.200M18.400 5.400c-3.400 3.700-3.400 9.500 0 13.200"/>', tenis: '<path d="M5.400 5.500c4.200 3.400 4.200 9.600 0 13M18.600 5.500c-4.200 3.400-4.200 9.600 0 13"/>', mesa: '<path d="M8 9.500a3 3 0 0 1 3-3"/>' }[d]}</svg>`);
 const CAMPANA = crudo('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></svg>');
 // El aro gigante: el logo hecho medidor, sobre un disco negro para que se lea igual en los tres colores
 export const disco = (p) => h`<span class="disco" style="--p:${p}" role="img" aria-label="Estimamos ${pct(p)} de probabilidad"><b class="num">${R(p)}<sup>%</sup></b></span>`;
@@ -88,7 +89,7 @@ const VER = 3; // partidos por deporte antes de «ver todos»: los tres bloques 
 const PESO = { vivo: 0, previa: 1, aplazado: 2, final: 3 };
 const bloque = (d, partidos, proximo, todo) => { const l = partidos.filter((g) => g.deporte === d).sort((a, b) => PESO[a.estado] - PESO[b.estado] || (a.estado === 'final' ? b.inicio.localeCompare(a.inicio) : a.inicio.localeCompare(b.inicio))), van = todo ? l : l.slice(0, VER); let dia = null;
   return h`<section class="bloque dep-${d}" aria-label="${DEPORTE[d]}"><header>${balon(d)}<h3>${DEPORTE[d]}</h3><span class="num">${l.length ? dic(l.length, 'partido') : ''}</span></header>
-    ${l.length ? h`<ul>${van.map((g) => { const k = g.estado === 'final' ? 'Ya terminaron' : g.estado === 'vivo' ? 'En vivo' : nombreDia(g.inicio), t = k === dia ? '' : h`<li class="dia">${dia = k}</li>`; return h`${t}${juego(g)}`; })}</ul>${l.length > van.length ? h`<button type="button" class="boton suave ancho" data-todos="${d}">Ver los ${num(l.length)} de ${minus(d)}</button>` : ''}`
+    ${l.length ? h`<ul>${van.map((g) => { const k = g.estado === 'final' ? 'Ya terminaron' : g.estado === 'vivo' ? 'En vivo' : nombreDia(g.inicio), t = k === dia ? '' : h`<li class="dia">${dia = k}</li>`; return h`${t}${juego(g)}`; })}</ul>${l.length > van.length ? h`<button type="button" class="boton suave ancho" data-todos="${d}">Ver los ${num(l.length)} de ${minus(d)}</button>` : d === 'mesa' ? h`<a class="boton suave ancho" href="#mesa">Ver los jugadores</a>` : ''}`
       : h`<div class="nada"><p><b>${proximo ? `${nombreDia(proximo.inicio)}${proximo.sinHora ? '' : `, ${hora(proximo.inicio)}`}` : 'Sin partidos cerca'}</b></p><p>${proximo ? `${dos(proximo.texto)}, ${proximo.ligaNombre}. Es lo próximo de ${minus(d)}.` : `No hay ${minus(d)} en los próximos días en las ligas que seguimos.`}</p>${d === 'tenis' ? h`<p class="botones"><a class="boton suave chico" href="#tenis">Duelo de tenistas</a></p>` : ''}</div>`}</section>`; };
 
 // ── resumen honesto ──
@@ -98,7 +99,7 @@ const honesto = (res, orden) => { const t = res?.total; if (!t?.n || t.salio == 
   return h`<header><h2>Dijimos ${R(t.dicho)} de cada 100 y se cumplieron ${R(t.salio)}</h2><a href="#registro">Ver aciertos y fallos</a></header><div class="panel cumple"><p class="mudo">Son ${num(t.n)} jugadas ya cerradas, con las que ganamos y las que perdimos.</p><ul>${orden.map((d) => { const r = deDeporte(res, d); return h`<li class="dep-${d}"><p class="de">${balon(d)}<b>${DEPORTE[d]}</b></p>${r ? h`${dijimosPaso(r.dicho, r.salio)}<p class="menor">${lee(r)}, en ${dic(r.n, 'jugada')}.</p>` : h`<p class="menor">Todavía no hay jugadas cerradas.</p>`}</li>`; })}</ul></div>`; };
 
 // Lo que la persona eligió dura toda la visita: al volver de un partido encuentra su filtro, su deporte y las listas que abrió.
-const LLAVE = 'oddsy2-hoy', FILTROS = ['todos', ...TRES];
+const LLAVE = 'oddsy2-hoy', FILTROS = ['todos', ...TODOS];
 const recuerdo = () => { try { return JSON.parse(sessionStorage.getItem(LLAVE)) ?? {}; } catch { return {}; } };
 let ESTRELLAS = null; // las últimas que llegaron y de quién son, para que al volver salgan de una vez
 const quien = () => cuenta.yo?.username ?? '';
@@ -110,8 +111,8 @@ export default {
     let filtro = FILTROS.includes(era.filtro) ? era.filtro : 'todos', elegida = TRES.includes(era.abierta), abierta = elegida ? era.abierta : orden[0], jug = null, par = null, res = null, noJug = null, noPar = null, sirve = true, cargado = 0, otra = null, intentos = 0;
     const abiertos = new Set(Array.isArray(era.abiertos) ? era.abiertos : []);
     const guarda = () => { try { sessionStorage.setItem(LLAVE, JSON.stringify({ filtro, abierta: elegida ? abierta : null, abiertos: [...abiertos] })); } catch { /* sin almacenamiento: no se recuerda y ya */ } };
-    el.innerHTML = h`<h1 class="solo-lector">Las mejores jugadas de hoy en fútbol, básquet y tenis</h1>
-      <div class="segmento" role="group" aria-label="Qué deporte ver">${['todos', ...orden].map((d) => h`<button type="button" data-filtro="${d}" class="${d === 'todos' ? '' : `dep-${d}`}">${d === 'todos' ? 'Todos' : DEPORTE[d]}</button>`)}</div>
+    el.innerHTML = h`<h1 class="solo-lector">Las mejores jugadas de hoy en fútbol, básquet, tenis y tenis de mesa</h1>
+      <div class="segmento" role="group" aria-label="Qué deporte ver">${['todos', ...orden, 'mesa'].map((d) => h`<button type="button" data-filtro="${d}" class="${d === 'todos' ? '' : `dep-${d}`}">${d === 'todos' ? 'Todos' : DEP_CORTO[d]}</button>`)}</div>
       <section class="trio" aria-label="La mejor jugada de cada deporte" data-trio>${orden.map((d) => h`<article class="campo-d dep-${d}" data-dep="${d}" aria-label="${DEPORTE[d]}" style="view-transition-name:hoy-${d}"></article>`)}</section>
       ${['estrella', 'gana', 'vivos', 'siguen', 'partidos', 'resumen'].map((k) => h`<section class="seccion" data-${k} hidden></section>`)}<section class="seccion" data-espera><p class="nota">Cargando los partidos…</p></section>`;
     const $ = (k) => el.querySelector(`[data-${k}]`), pon = (k, html) => { const x = $(k); x.hidden = !html; repinta(x, html || '', { solo: true }); };
@@ -125,7 +126,7 @@ export default {
       const s = jug.deportes?.[d], vivos = vivosDe(d), hoyes = lista().filter((g) => g.deporte === d && g.estado !== 'aplazado' && faltanDias(g.inicio) === 0), n = par ? hoyes.length : s?.hoy, sigue = porEmpezar(d)[0];
       return { sin: sinJugada(d, { vivos: par ? vivos.length : s?.vivos, falta: jug.parcial && intentos < 4, hoy: n || (jug.parcial || par?.parcial ? null : n), quedan: par ? hoyes.filter((g) => g.estado === 'previa').length : null }),
         proximo: sigue ? { inicio: sigue.inicio, texto: frente(sigue), son: sigue, ligaNombre: sigue.torneo ?? sigue.ligaNombre } : proximo(d), vivo: vivos[0], sigue: sigue && faltanDias(sigue.inicio) === 0 ? sigue : null, res }; };
-    const trio = () => { const t = $('trio'), van = [abierta, ...orden.filter((d) => d !== abierta)].map((d) => fichas.get(d)); t.classList.toggle('todos', filtro === 'todos');
+    const trio = () => { const t = $('trio'); t.hidden = filtro === 'mesa'; const van = [abierta, ...orden.filter((d) => d !== abierta)].map((d) => fichas.get(d)); t.classList.toggle('todos', filtro === 'todos');
       if (noJug && !jug) return void repinta(t, h`<h2 class="solo-lector">La mejor jugada de cada deporte</h2>${noCargo(noJug)}`);
       if (t.children.length !== van.length || van.some((c, i) => c !== t.children[i])) t.replaceChildren(...van);
       for (const [d, c] of fichas) { c.classList.toggle('abierta', d === abierta); repinta(c, campo(d, mira(d)), { solo: true }); } }; // cada ficha por aparte: la que no cambió no se vuelve a dibujar ni a animar
@@ -134,7 +135,7 @@ export default {
     const pasa = (n) => abre(orden[(orden.indexOf(abierta) + n + 3) % 3]);
 
     // 2 · lo demás
-    const muestra = (d) => filtro === 'todos' || filtro === d, deps = () => orden.filter(muestra);
+    const muestra = (d) => filtro === 'todos' || filtro === d, deps = () => [...orden, 'mesa'].filter(muestra);
     const gana = () => { const l = alterna(deps().map((d) => porEmpezar(d))).slice(0, 3);
       pon('gana', l.length && h`<header><h2>¿Quién gana?</h2><a href="#predice">Predecir más</a></header><p class="nota">Cada acierto suma a tu racha y te da gemas.</p><ul class="votar">${l.map((g) => h`<li class="panel"><p class="encima"><span class="dep-${g.deporte}">${balon(g.deporte)}${g.torneo ?? g.ligaNombre}</span><a href="#partido-${g.clave}" aria-label="Ver el partido: ${frente(g)}">Ver el partido</a></p>${voto(g, 'sin-titulo')}</li>`)}</ul>`); };
     // La estrella de cada deporte (js/gemas.js). Si esa pieza o la cuenta no responden, la portada sigue igual.
@@ -150,14 +151,14 @@ export default {
         const c = en[i]; repinta(c, dentroVivo(g), { solo: true }); if (puntos.get(g.clave) !== tanteo(g)) { c.classList.remove('cambio'); void c.offsetWidth; c.classList.add('cambio'); } });
       else pon('vivos', l.length && h`<header><h2>En vivo ahora</h2></header>${l.some((g) => g.gana) ? h`<p class="nota">El porcentaje es lo que le damos a cada uno de ganar en este momento.</p>` : ''}<div class="vivos ${l.length === 1 ? 'uno' : ''}">${l.map(enVivo)}</div>`);
       for (const g of l) puntos.set(g.clave, tanteo(g)); };
-    const SEIS = 6, siguen = () => { const ya = new Set(deps().map((d) => mejorDe(d)?.id)), l = alterna(deps().map((d) => mejores(jug?.jugadas).filter((j) => j.deporte === d && !ya.has(j.id)))), n = abiertos.has('jugadas') ? l.length : SEIS, hay = l.some((j) => mejorCasa(j.casas)), varios = new Set(l.map((j) => j.deporte)).size > 1;
+    const SEIS = 6, siguen = () => { const ya = new Set(deps().filter((d) => d !== 'mesa').map((d) => mejorDe(d)?.id)), l = alterna(deps().map((d) => mejores(jug?.jugadas).filter((j) => j.deporte === d && !ya.has(j.id)))), n = abiertos.has('jugadas') ? l.length : SEIS, hay = l.some((j) => mejorCasa(j.casas)), varios = new Set(l.map((j) => j.deporte)).size > 1;
       pon('siguen', l.length && h`<header><h2>Las que siguen</h2></header><p class="nota">${hay ? 'Primero las que están más cerca de valer la pena' : 'No hemos leído los precios de Betano. Primero las que más creemos que se dan'}${varios ? ', un deporte y otro por turnos' : ''}.</p><ul class="lista">${l.slice(0, n).map((j) => fila(j, hay))}</ul>${l.length > n ? h`<button type="button" class="boton suave" data-todos="jugadas">Ver las ${num(l.length)} jugadas</button>` : ''}`); };
     const partidos = () => pon('partidos', h`<header><h2>Partidos de hoy y lo que viene</h2></header>${par ? h`<div class="bloques ${filtro === 'todos' ? '' : 'solo'}">${deps().map((d) => bloque(d, lista(), proximo(d), abiertos.has(d) || filtro !== 'todos'))}</div>${par.parcial || jug?.parcial ? h`<p class="nota">Alguna liga no respondió a tiempo y puede faltar un partido.</p>` : ''}` : noPar ? noCargo(noPar) : h`<p class="nota">Cargando los partidos…</p>`}`);
     // Un bloque sale cuando ya se sabe qué va encima de él: así nada de lo que está a la vista se mueve al llegar lo demás.
     const abajo = () => { const a = yaEst && (par || noPar), b = a && (jug || noJug), e = $('espera');
       if (yaEst) estrella(); if (a) { gana(); vivos(); } if (b) { siguen(); partidos(); if (res) pon('resumen', honesto(res, orden)); }
       if (b) e.hidden = true; else e.replaceWith(e.cloneNode(true)); }; // otro nodo y no el mismo más abajo: ese salto sí se vería
-    const todo = () => { for (const b of el.querySelectorAll('[data-filtro]')) b.setAttribute('aria-pressed', String(b.dataset.filtro === filtro)); if (jug && !elegida) abierta = mejores(jug.jugadas)[0]?.deporte ?? abierta; trio(); luego(); guarda(); };
+    const todo = () => { for (const b of el.querySelectorAll('[data-filtro]')) b.setAttribute('aria-pressed', String(b.dataset.filtro === filtro)); if (jug && !elegida) abierta = mejores(jug.jugadas).find((j) => TRES.includes(j.deporte))?.deporte ?? abierta; trio(); luego(); guarda(); };
     // La primera vez, la portada sale en un cuadro y lo de abajo en el siguiente: juntos, un celular lento tarda el doble en mostrar algo.
     // Si todo estaba guardado (se vuelve a Hoy) sale junto, para que app.js pueda bajar hasta donde iba la persona.
     let entrando = true, aparte = false, turno = false; const yaHay = () => { aparte ||= Boolean(yaEst && (par || noPar)); abajo(); };
@@ -185,8 +186,8 @@ export default {
     const vuelve = () => { if (document.hidden) return clearTimeout(tic); if (Date.now() - cargado > 5 * 60_000) carga(true); else if (jugando()) marca(); else reloj(); };
     document.addEventListener('visibilitychange', vuelve);
 
-    const elige = (d) => { const otro = d !== 'todos' && d !== abierta, hace = () => { filtro = d; if (d !== 'todos') { abierta = d; elegida = true; } todo(); }; if (otro) conTransicion(hace); else hace();
-      if (par) { const n = lista().filter((g) => d === 'todos' || g.deporte === d).length; anuncia(`${dic(n, 'partido')} de ${d === 'todos' ? 'los tres deportes' : minus(d)}`); } };
+    const elige = (d) => { const otro = TRES.includes(d) && d !== abierta, hace = () => { filtro = d; if (TRES.includes(d)) { abierta = d; elegida = true; } todo(); }; if (otro) conTransicion(hace); else hace();
+      if (par) { const n = lista().filter((g) => d === 'todos' || g.deporte === d).length; anuncia(`${dic(n, 'partido')} de ${d === 'todos' ? 'todos los deportes' : minus(d)}`); } };
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-filtro],[data-abre],[data-todos],[data-reintenta]'); if (!b) return; const d = b.dataset;
       if (d.filtro) elige(d.filtro); else if (d.abre) abre(d.abre, true);
       else if (d.todos) { abiertos.add(d.todos); todo(); enfoca(d.todos === 'jugadas' ? el.querySelectorAll('.lista .fila')[SEIS] : el.querySelectorAll(`.bloque.dep-${d.todos} .juego`)[VER]); } // el botón ya no está: el foco sigue en el primero de los nuevos
